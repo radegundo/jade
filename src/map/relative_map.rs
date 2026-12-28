@@ -1,6 +1,5 @@
-use bevy::prelude::*;
 use crate::{
-    map::{ Map, MapGizmos, find_player_sector },
+    map::{Map, MapGizmos, find_player_sector},
     ray::get_hit_sector,
     systems::get_relative_coords,
     *,
@@ -9,14 +8,17 @@ pub struct RelativeMapPlugin;
 
 impl Plugin for RelativeMapPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, (draw_walls, draw_rays, draw_player));
+        app.add_systems(
+            Update,
+            (draw_walls, draw_rays, draw_player).after(crate::map::update_eye_height),
+        );
     }
 }
 
 pub fn draw_walls(
     map: Res<Map>,
     mut gizmos: Gizmos<MapGizmos>,
-    player_cache: Res<PlayerCameraCache>
+    player_cache: Res<PlayerCameraCache>,
 ) {
     let transform = &player_cache.transform;
     for sector in &map.sectors {
@@ -44,12 +46,13 @@ pub fn draw_rays(
     mut gizmos: Gizmos<MapGizmos>,
     player_cache: Res<PlayerCameraCache>,
     map: Res<Map>,
-    view_info: Res<ViewInfo>
+    view_info: Res<ViewInfo>,
 ) {
     if let Some(sector) = find_player_sector(player_cache.transform.translation.truncate(), &map) {
         for i in 0..RAY_COUNT {
-            if let Some(hit) = get_hit_sector(&player_cache.transform, &view_info, sector, &map, i) {
-                let rel_hit_pos = get_relative_coords(&player_cache.transform, hit.pos);
+            if let Some(hit) = get_hit_sector(&player_cache.transform, &view_info, sector, &map, i)
+            {
+                let rel_hit_pos = get_relative_coords(&player_cache.transform, hit);
                 gizmos.line_2d(Vec2::ZERO, rel_hit_pos, Color::srgb(1.0, 0.0, 0.0));
             }
         }

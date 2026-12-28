@@ -74,7 +74,7 @@
           "end_idx": 1,
           "front": {
             "upper": null,
-            "middle": "texture.png",
+            "middle": "jade/wall.png",
             "lower": null,
             "facing": 0
           },
@@ -85,7 +85,7 @@
           "end_idx": 2,
           "front": {
             "upper": null,
-            "middle": "texture.png",
+            "middle": "jade/wall.png",
             "lower": null,
             "facing": 0
           },
@@ -95,15 +95,15 @@
           "start_idx": 2,
           "end_idx": 3,
           "front": {
-            "upper": "texture.png",
+            "upper": "jade/gate.png",
             "middle": null,
-            "lower": "texture.png",
+            "lower": "jade/gate.png",
             "facing": 0
           },
           "back": {
-            "upper": "texture.png",
+            "upper": "jade/gate.png",
             "middle": null,
-            "lower": "texture.png",
+            "lower": "jade/gate.png",
             "facing": 1
           }
         },
@@ -112,7 +112,7 @@
           "end_idx": 4,
           "front": {
             "upper": null,
-            "middle": "texture.png",
+            "middle": "jade/wall.png",
             "lower": null,
             "facing": 0
           },
@@ -123,7 +123,7 @@
           "end_idx": 5,
           "front": {
             "upper": null,
-            "middle": "texture.png",
+            "middle": "jade/wall.png",
             "lower": null,
             "facing": 0
           },
@@ -134,7 +134,7 @@
           "end_idx": 0,
           "front": {
             "upper": null,
-            "middle": "texture.png",
+            "middle": "jade/wall.png",
             "lower": null,
             "facing": 0
           },
@@ -150,7 +150,7 @@
               "end_idx": 7,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -161,7 +161,7 @@
               "end_idx": 8,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -172,7 +172,7 @@
               "end_idx": 9,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -183,7 +183,7 @@
               "end_idx": 6,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -192,9 +192,9 @@
           ],
           "bottom": 0.0,
           "top": 8.0,
-          "side_texture": "texture.png",
-          "top_texture": "floor_texture.png",
-          "bottom_texture": "floor_texture.png"
+          "side_texture": "jade/crate.png",
+          "top_texture": "jade/floor.png",
+          "bottom_texture": "jade/roof.png"
         },
         {
           "id": 1,
@@ -204,7 +204,7 @@
               "end_idx": 11,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -215,7 +215,7 @@
               "end_idx": 12,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -226,7 +226,7 @@
               "end_idx": 13,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -237,7 +237,7 @@
               "end_idx": 10,
               "front": {
                 "upper": null,
-                "middle": "texture.png",
+                "middle": "jade/wall.png",
                 "lower": null,
                 "facing": 0
               },
@@ -246,15 +246,15 @@
           ],
           "bottom": 5.0,
           "top": 7.0,
-          "side_texture": "texture.png",
-          "top_texture": "floor_texture.png",
-          "bottom_texture": "floor_texture.png"
+          "side_texture": "jade/crate.png",
+          "top_texture": "jade/floor.png",
+          "bottom_texture": "jade/roof.png"
         }
       ],
       "floor_height": 0.0,
       "ceiling_height": 20.0,
-      "floor_texture": "floor_texture.png",
-      "ceiling_texture": "TEXTURES/BAMBOO/BAM70002.jpg",
+      "floor_texture": "jade/floor.png",
+      "ceiling_texture": "jade/roof.png",
       "id": 0
     },
     {
@@ -264,7 +264,7 @@
           "end_idx": 14,
           "front": {
             "upper": null,
-            "middle": "TEXTURES/BAMBOO/BAM70003.jpg",
+            "middle": "jade/gate.png",
             "lower": null,
             "facing": 1
           },
@@ -275,7 +275,7 @@
           "end_idx": 15,
           "front": {
             "upper": null,
-            "middle": "TEXTURES/SNOW/SNO70002.jpg",
+            "middle": "jade/gate.png",
             "lower": null,
             "facing": 1
           },
@@ -286,7 +286,7 @@
           "end_idx": 3,
           "front": {
             "upper": null,
-            "middle": "texture.png",
+            "middle": "jade/gate.png",
             "lower": null,
             "facing": 1
           },
@@ -296,15 +296,15 @@
           "start_idx": 3,
           "end_idx": 2,
           "front": {
-            "upper": "texture.png",
+            "upper": "jade/gate.png",
             "middle": null,
-            "lower": "texture.png",
+            "lower": "jade/gate.png",
             "facing": 1
           },
           "back": {
-            "upper": "texture.png",
+            "upper": "jade/gate.png",
             "middle": null,
-            "lower": "texture.png",
+            "lower": "jade/gate.png",
             "facing": 0
           }
         }
@@ -312,8 +312,8 @@
       "obstacles": [],
       "floor_height": 7.0,
       "ceiling_height": 20.0,
-      "floor_texture": "TEXTURES/TECH_HD/TECA075.png",
-      "ceiling_texture": "TEXTURES/TECH_HD/TECA075.png",
+      "floor_texture": "jade/floor.png",
+      "ceiling_texture": "jade/roof.png",
       "id": 1
     }
   ]

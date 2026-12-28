@@ -5,13 +5,13 @@
 //! model — the JSON is the shared contract, so keep the two files in sync.
 //!
 //! Which map is loaded is controlled by [`MAP_NAME`] (change it to switch
-//! levels) and `setup_map` falls back to `test_map` when the file is missing.
+//! levels) and `setup_map` falls back to the embedded sample when the file is missing.
 
 use bevy::math::Vec2;
 use bevy::prelude::*;
-use serde::{ Deserialize, Serialize };
+use serde::{Deserialize, Serialize};
 
-use super::{ LineDef, Map, Obstacle, Sector, SideDef, SideDefTextures, WallId };
+use super::{LineDef, Map, Obstacle, Sector, SideDef, SideDefTextures, WallId};
 
 //------------------------------CONFIG--------------------------------
 
@@ -19,7 +19,7 @@ use super::{ LineDef, Map, Obstacle, Sector, SideDef, SideDefTextures, WallId };
 pub const MAPS_DIR: &str = "assets/maps";
 
 /// Name of the map to load at startup, e.g. `"sample"` → `assets/maps/sample.json`.
-/// Set to `""` to always fall back to the built-in `test_map`.
+/// Invalid or missing maps produce a warning and use the embedded sample.
 pub const MAP_NAME: &str = "test";
 
 //------------------------------DISK MODEL---------------------------
@@ -82,7 +82,11 @@ pub fn map_path(name: &str) -> String {
         .trim()
         .chars()
         .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
         })
         .collect();
     let file = if clean.is_empty() { "unnamed" } else { &clean };
@@ -90,18 +94,21 @@ pub fn map_path(name: &str) -> String {
 }
 
 /// Disk model → renderer `Map` (path strings become handles). `server.load`
-/// deduplicates by path, so shared textures stay shared, matching `test_map`.
+/// deduplicates by path, so shared textures stay shared, including in the embedded sample.
 fn from_save(save: SaveMap, server: &AssetServer) -> Map {
     let vertices = save.vertices;
-    let sectors = save.sectors
+    let sectors = save
+        .sectors
         .into_iter()
         .map(|s| Sector {
-            walls: s.walls
+            walls: s
+                .walls
                 .into_iter()
                 .enumerate()
                 .map(|(i, w)| line_from_save(w, WallId::new(s.id, i), server))
                 .collect(),
-            obstacles: s.obstacles
+            obstacles: s
+                .obstacles
                 .into_iter()
                 .map(|o| obstacle_from_save(o, s.id, server))
                 .collect(),
@@ -117,15 +124,16 @@ fn from_save(save: SaveMap, server: &AssetServer) -> Map {
 }
 
 fn line_from_save(w: SaveLine, id: WallId, server: &AssetServer) -> LineDef {
-    let side = |s: SaveSide|
+    let side = |s: SaveSide| {
         SideDef::new(
             SideDefTextures {
                 upper: s.upper.map(|t| server.load(&t)),
                 middle: s.middle.map(|t| server.load(&t)),
                 lower: s.lower.map(|t| server.load(&t)),
             },
-            s.facing
-        );
+            s.facing,
+        )
+    };
 
     LineDef {
         start_idx: w.start_idx,
@@ -137,7 +145,8 @@ fn line_from_save(w: SaveLine, id: WallId, server: &AssetServer) -> LineDef {
 }
 
 fn obstacle_from_save(o: SaveObstacle, sector_id: usize, server: &AssetServer) -> Obstacle {
-    let edges = o.edges
+    let edges = o
+        .edges
         .into_iter()
         .enumerate()
         .map(|(i, w)| line_from_save(w, WallId::new(sector_id, i), server))
@@ -154,13 +163,166 @@ fn obstacle_from_save(o: SaveObstacle, sector_id: usize, server: &AssetServer) -
     }
 }
 
-/// Load and build the named map. `None` if the file is missing, unparsable,
-/// or written by a newer format than this binary understands.
-pub fn load_map(name: &str, server: &AssetServer) -> Option<Map> {
-    let json = std::fs::read_to_string(map_path(name)).ok()?;
-    let save: SaveMap = serde_json::from_str(&json).ok()?;
+pub fn load_map(name: &str, server: &AssetServer) -> Result<Map, String> {
+    let json = std::fs::read_to_string(map_path(name)).map_err(|e| e.to_string())?;
+    Ok(from_save(parse_map(&json)?, server))
+}
+
+pub(super) fn fallback(server: &AssetServer) -> Map {
+    let sample = parse_map(include_str!("../../assets/maps/sample.json"))
+        .expect("embedded sample must be valid");
+    from_save(sample, server)
+}
+
+fn parse_map(json: &str) -> Result<SaveMap, String> {
+    let save: SaveMap = serde_json::from_str(json).map_err(|e| e.to_string())?;
     if save.version > SAVE_VERSION {
-        return None;
+        return Err(format!("unsupported map version {}", save.version));
     }
-    Some(from_save(save, server))
+    let texture = |name: &str| -> Result<(), String> {
+        if name.contains([':', '#', '\\', '\0'])
+            || name.split('/').any(|part| matches!(part, "" | "." | ".."))
+        {
+            return Err("expected a relative texture path under assets/".into());
+        }
+        Ok(())
+    };
+    let mut spawn_ok = false;
+    for (index, sector) in save.sectors.iter().enumerate() {
+        if sector.id != index || sector.ceiling_height - sector.floor_height <= crate::EYE_OFFSET {
+            return Err(format!("sector {index}: invalid id or headroom"));
+        }
+        texture(&sector.floor_texture)?;
+        texture(&sector.ceiling_texture)?;
+        for wall in &sector.walls {
+            if let Some(back) = &wall.back
+                && !save.sectors.get(back.facing).is_some_and(|other| {
+                    other.walls.iter().any(|w| {
+                        w.start_idx == wall.end_idx
+                            && w.end_idx == wall.start_idx
+                            && w.back.as_ref().is_some_and(|s| s.facing == index)
+                    })
+                })
+            {
+                return Err(format!("sector {index}: missing return portal"));
+            }
+        }
+        let check_loop = |lines: &[SaveLine]| -> Result<bool, String> {
+            if lines.len() < 3 {
+                return Err(format!("sector {index}: incomplete polygon"));
+            }
+            let mut inside = false;
+            let point = crate::SPAWN;
+            for (i, line) in lines.iter().enumerate() {
+                for side in std::iter::once(&line.front).chain(line.back.as_ref()) {
+                    for path in [&side.upper, &side.middle, &side.lower]
+                        .into_iter()
+                        .flatten()
+                    {
+                        texture(path)?;
+                    }
+                }
+                let error = || format!("sector {index}, edge {i}: invalid vertex, loop or portal");
+                let a = save.vertices.get(line.start_idx).ok_or_else(error)?;
+                let b = save.vertices.get(line.end_idx).ok_or_else(error)?;
+                if a == b
+                    || line.end_idx != lines[(i + 1) % lines.len()].start_idx
+                    || line.back.as_ref().is_some_and(|side| {
+                        side.facing >= save.sectors.len() || side.facing == index
+                    })
+                {
+                    return Err(error());
+                }
+                if (a.y > point.y) != (b.y > point.y)
+                    && point.x < a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x)
+                {
+                    inside = !inside;
+                }
+            }
+            Ok(inside)
+        };
+        let contains_spawn = check_loop(&sector.walls)?;
+        let mut ids = std::collections::HashSet::new();
+        for obstacle in &sector.obstacles {
+            texture(&obstacle.side_texture)?;
+            texture(&obstacle.top_texture)?;
+            texture(&obstacle.bottom_texture)?;
+            if !ids.insert(obstacle.id) || obstacle.top <= obstacle.bottom {
+                return Err(format!("sector {index}: invalid obstacle"));
+            }
+            if check_loop(&obstacle.edges)?
+                && contains_spawn
+                && obstacle.bottom < sector.floor_height + crate::EYE_OFFSET
+                && obstacle.top > sector.floor_height
+            {
+                return Err(format!("sector {index}: spawn inside obstacle"));
+            }
+        }
+        spawn_ok |= contains_spawn;
+    }
+    if !spawn_ok {
+        return Err("spawn outside level".into());
+    }
+    Ok(save)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_maps_load_but_invalid_references_are_rejected() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        let server = app.world().resource::<AssetServer>();
+        for name in ["test", "sample"] {
+            assert!(load_map(name, server).is_ok());
+        }
+        let original: SaveMap =
+            serde_json::from_str(include_str!("../../assets/maps/test.json")).unwrap();
+        let rejected = |map: SaveMap| parse_map(&serde_json::to_string(&map).unwrap()).is_err();
+        let mut map = original.clone();
+        map.sectors[0].walls[0].start_idx = map.vertices.len();
+        assert!(rejected(map), "wall vertex");
+        let mut map = original.clone();
+        map.sectors[0].obstacles[0].edges[0].end_idx = map.vertices.len();
+        assert!(rejected(map), "obstacle vertex");
+        let mut map = original.clone();
+        let portal = map.sectors[0]
+            .walls
+            .iter_mut()
+            .find_map(|wall| wall.back.as_mut())
+            .unwrap();
+        portal.facing = usize::MAX;
+        assert!(rejected(map), "portal target");
+        let mut map = original.clone();
+        map.sectors[0].id = 1;
+        assert!(rejected(map), "sector id");
+        let mut map = original;
+        map.version = SAVE_VERSION + 1;
+        assert!(rejected(map), "future version");
+    }
+}
+#[test]
+fn reject_degenerate_and_unreachable_maps() {
+    let mut map: SaveMap =
+        serde_json::from_str(include_str!("../../assets/maps/test.json")).unwrap();
+    let mut bad = map.clone();
+    bad.sectors[0].walls[0].end_idx = 0;
+    assert!(parse_map(&serde_json::to_string(&bad).unwrap()).is_err());
+    for vertex in &mut map.vertices {
+        vertex.x += 500.;
+    }
+    assert!(parse_map(&serde_json::to_string(&map).unwrap()).is_err());
+}
+#[test]
+fn reject_one_way_portals_and_unsafe_texture_names() {
+    let mut map: SaveMap =
+        serde_json::from_str(include_str!("../../assets/maps/test.json")).unwrap();
+    let mut bad = map.clone();
+    bad.sectors[1].walls[3].back = None;
+    assert!(parse_map(&serde_json::to_string(&bad).unwrap()).is_err());
+    map.sectors[0].floor_texture = "../private.png".into();
+    assert!(parse_map(&serde_json::to_string(&map).unwrap()).is_err());
 }

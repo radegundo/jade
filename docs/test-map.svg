@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-labelledby="title desc">
+<title id="title">Jade · the two sectors of test.json</title><desc id="desc">The player faces east from (50,50) through a portal to a raised room. Two obstacles are shown in gold. Selected rays continue through the opening.</desc>
+<defs><pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#223939"/></pattern></defs>
+<rect width="960" height="360" rx="16" fill="#0c191c"/>
+<g transform="translate(54 40)">
+<path fill="url(#grid)" stroke="#b6dad4" stroke-width="3" d="M0 0H280V112H392V168H280V280H0Z"/>
+<path fill="#e9b55b" fill-opacity=".22" stroke="#e9b55b" stroke-width="2" d="M112 140h28v28h-28zM168 28h56v56h-56z"/>
+<path d="M140 140L280 0V112H392V168H280V280Z" fill="#48f2b1" opacity=".1"/>
+<path d="M140 140L280 0M140 140L280 56M140 140L280 98M140 140L392 112M140 140H392M140 140L392 168M140 140L280 182M140 140L280 224M140 140L280 280" stroke="#48f2b1" opacity=".68" fill="none"/>
+<path d="M280 112V168" stroke="#fff" stroke-dasharray="5 5" stroke-width="3"/>
+<path d="M154 140l-20 -9v18z" fill="#63ffbf"/>
+<g font-family="monospace" font-size="16" fill="#d4eee7"><text x="16" y="260">Z = 0</text><text x="310" y="99">Z = 7</text></g></g>
+<g font-family="sans-serif"><text x="520" y="89" fill="#63ffbf" font-size="17" letter-spacing="3">JADE / TEST.JSON</text><text x="518" y="146" fill="#edfff9" font-size="39" font-weight="bold">Through the portal</text>
+<g fill="#c1d9d4" font-size="20"><text x="520" y="193">Two rooms share a 20-unit opening.</text><text x="520" y="225">The floor rises by 7 units.</text></g>
+<g font-size="17"><text x="520" y="283" fill="#63ffbf">▸ Sight lines</text><text x="654" y="283" fill="#e9b55b">□ Obstacles</text><text x="792" y="283" fill="#edfff9">┆ Portal</text></g></g></svg>

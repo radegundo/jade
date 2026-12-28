@@ -1,5 +1,5 @@
-use bevy::{ camera::visibility::RenderLayers, prelude::* };
-use crate::{ EYE_OFFSET, PlayerCameraCache, ViewInfo, map::{ relative_map::RelativeMapPlugin } };
+use crate::{EYE_OFFSET, PlayerCameraCache, ViewInfo, map::relative_map::RelativeMapPlugin};
+use bevy::{camera::visibility::RenderLayers, prelude::*};
 
 pub mod relative_map;
 pub mod save;
@@ -10,7 +10,6 @@ impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_gizmo_layers)
             .add_systems(Startup, setup_map)
-            .add_systems(Update, update_eye_height)
             .init_gizmo_group::<MapGizmos>()
             .add_plugins(RelativeMapPlugin);
     }
@@ -78,17 +77,6 @@ impl LineDef {
     }
 }
 
-/// Adds a vertex to the pool. Returns the index of an existing vertex
-/// if the exact Vec2 already exists (required so portals share vertices).
-fn add_vertex(pool: &mut Vec<Vec2>, pos: Vec2) -> usize {
-    if let Some(idx) = pool.iter().position(|&v| v == pos) {
-        idx
-    } else {
-        pool.push(pos);
-        pool.len() - 1
-    }
-}
-
 #[derive(Clone)]
 pub struct SideDef {
     pub textures: SideDefTextures,
@@ -116,96 +104,16 @@ fn setup_gizmo_layers(mut config_store: ResMut<GizmoConfigStore>) {
 
 fn setup_map(mut commands: Commands, asset_server: Res<AssetServer>) {
     let map = match save::load_map(save::MAP_NAME, &asset_server) {
-        Some(map) => map,
-        None => test_map(asset_server),
+        Ok(map) => map,
+        Err(reason) => {
+            warn!(
+                "{}: {reason}; loading embedded sample instead",
+                save::map_path(save::MAP_NAME)
+            );
+            save::fallback(&asset_server)
+        }
     };
     commands.insert_resource(map);
-}
-
-//------------HELPER FUNCTIONS FOR SECTOR BUILDING----------------
-
-#[allow(dead_code)]
-pub fn rect_sector(
-    vertex_pool: &mut Vec<Vec2>,
-    id: usize,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    floor_height: f32,
-    ceiling_height: f32,
-    floor_texture: Handle<Image>,
-    wall_texture: Handle<Image>,
-    ceiling_texture: Handle<Image>
-) -> Sector {
-    SectorBuilder::new(vertex_pool, id, floor_height, ceiling_height, floor_texture, ceiling_texture)
-        .wall(x0, y0, x1, y0, 0, wall_texture.clone())
-        .wall(x1, y0, x1, y1, 1, wall_texture.clone())
-        .wall(x1, y1, x0, y1, 2, wall_texture.clone())
-        .wall(x0, y1, x0, y0, 3, wall_texture.clone())
-        .build()
-}
-
-pub fn wall(
-    vertex_pool: &mut Vec<Vec2>,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    texture: Handle<Image>,
-    id: WallId
-) -> LineDef {
-    let start_idx = add_vertex(vertex_pool, Vec2::new(x0, y0));
-    let end_idx = add_vertex(vertex_pool, Vec2::new(x1, y1));
-    LineDef {
-        start_idx,
-        end_idx,
-        front_side_def: SideDef::new(
-            SideDefTextures { upper: None, middle: Some(texture), lower: None },
-            id.sector
-        ),
-        back_side_def: None,
-        id,
-    }
-}
-
-pub fn portal(
-    vertex_pool: &mut Vec<Vec2>,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    upper_texture: Handle<Image>,
-    lower_texture: Handle<Image>,
-    id: WallId,
-    front_sector: usize,
-    back_sector: usize
-) -> LineDef {
-    let start_idx = add_vertex(vertex_pool, Vec2::new(x0, y0));
-    let end_idx = add_vertex(vertex_pool, Vec2::new(x1, y1));
-    LineDef {
-        start_idx,
-        end_idx,
-        front_side_def: SideDef::new(
-            SideDefTextures {
-                upper: Some(upper_texture.clone()),
-                middle: None,
-                lower: Some(lower_texture.clone()),
-            },
-            front_sector
-        ),
-        back_side_def: Some(
-            SideDef::new(
-                SideDefTextures {
-                    upper: Some(upper_texture.clone()),
-                    middle: None,
-                    lower: Some(lower_texture.clone()),
-                },
-                back_sector
-            )
-        ),
-        id,
-    }
 }
 
 impl SideDef {
@@ -214,227 +122,9 @@ impl SideDef {
     }
 }
 
-//------------- OBSTACLE BUILDER ---------------
-
-pub struct ObstacleBuilder<'a> {
-    vertex_pool: &'a mut Vec<Vec2>,
-    edges: Vec<LineDef>,
-    bottom: f32,
-    top: f32,
-    id: usize,
-    sector_id: usize,
-    wall_counter: usize,
-    side_texture: Handle<Image>,
-    top_texture: Handle<Image>,
-    bottom_texture: Handle<Image>,
-}
-
-impl<'a> ObstacleBuilder<'a> {
-    pub fn new(
-        vertex_pool: &'a mut Vec<Vec2>,
-        id: usize,
-        sector_id: usize,
-        bottom: f32,
-        top: f32,
-        side_texture: Handle<Image>,
-        top_texture: Handle<Image>,
-        bottom_texture: Handle<Image>
-    ) -> Self {
-        Self {
-            vertex_pool,
-            edges: Vec::new(),
-            bottom,
-            top,
-            id,
-            sector_id,
-            wall_counter: 0,
-            side_texture,
-            top_texture,
-            bottom_texture,
-        }
-    }
-
-    pub fn edge(mut self, x0: f32, y0: f32, x1: f32, y1: f32) -> Self {
-        let wall_id = WallId::new(self.sector_id, 1000 + self.id * 100 + self.wall_counter);
-        let edge = wall(self.vertex_pool, x0, y0, x1, y1, self.side_texture.clone(), wall_id);
-        self.edges.push(edge);
-        self.wall_counter += 1;
-        self
-    }
-
-    pub fn build(self) -> Obstacle {
-        Obstacle {
-            id: self.id,
-            edges: self.edges,
-            bottom: self.bottom,
-            top: self.top,
-            side_texture: self.side_texture,
-            top_texture: self.top_texture,
-            bottom_texture: self.bottom_texture,
-        }
-    }
-}
-
-/// Builds a rectangular box obstacle.
-/// Edges wound CLOCKWISE so normals face OUTWARD.
-/// side_texture: the four vertical faces
-/// top_texture:  the top horizontal cap
-/// bottom_texture: the bottom horizontal cap
-pub fn rect_obstacle(
-    vertex_pool: &mut Vec<Vec2>,
-    id: usize,
-    sector_id: usize,
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    bottom: f32,
-    top: f32,
-    side_texture: Handle<Image>,
-    top_texture: Handle<Image>,
-    bottom_texture: Handle<Image>
-) -> Obstacle {
-    ObstacleBuilder::new(vertex_pool, id, sector_id, bottom, top, side_texture, top_texture, bottom_texture)
-        .edge(x1, y0, x0, y0) // bottom face (reversed)
-        .edge(x0, y0, x0, y1) // left face   (reversed)
-        .edge(x0, y1, x1, y1) // top face    (reversed)
-        .edge(x1, y1, x1, y0) // right face  (reversed)
-        .build()
-}
-
-//------------- SECTOR BUILDER ---------------
-
-pub struct SectorBuilder<'a> {
-    vertex_pool: &'a mut Vec<Vec2>,
-    walls: Vec<LineDef>,
-    obstacles: Vec<Obstacle>,
-    floor_height: f32,
-    ceiling_height: f32,
-    id: usize,
-    floor_texture: Handle<Image>,
-    ceiling_texture: Handle<Image>,
-}
-
-impl<'a> SectorBuilder<'a> {
-    pub fn new(
-        vertex_pool: &'a mut Vec<Vec2>,
-        id: usize,
-        floor_height: f32,
-        ceiling_height: f32,
-        floor_texture: Handle<Image>,
-        ceiling_texture: Handle<Image>
-    ) -> Self {
-        SectorBuilder {
-            vertex_pool,
-            walls: Vec::new(),
-            obstacles: Vec::new(),
-            floor_height,
-            ceiling_height,
-            id,
-            floor_texture,
-            ceiling_texture,
-        }
-    }
-
-    pub fn wall(
-        mut self,
-        x0: f32,
-        y0: f32,
-        x1: f32,
-        y1: f32,
-        wall_index: usize,
-        texture: Handle<Image>
-    ) -> Self {
-        let wall_id = WallId::new(self.id, wall_index);
-        let w = wall(self.vertex_pool, x0, y0, x1, y1, texture, wall_id);
-        self.walls.push(w);
-        self
-    }
-
-    pub fn portal(
-        mut self,
-        x0: f32,
-        y0: f32,
-        x1: f32,
-        y1: f32,
-        wall_index: usize,
-        upper_texture: Handle<Image>,
-        lower_texture: Handle<Image>,
-        front_sector: usize,
-        back_sector: usize
-    ) -> Self {
-        let wall_id = WallId::new(self.id, wall_index);
-        let p = portal(
-            self.vertex_pool,
-            x0,
-            y0,
-            x1,
-            y1,
-            upper_texture,
-            lower_texture,
-            wall_id,
-            front_sector,
-            back_sector
-        );
-        self.walls.push(p);
-        self
-    }
-
-    pub fn obstacle(mut self, obstacle: Obstacle) -> Self {
-        self.obstacles.push(obstacle);
-        self
-    }
-
-    /// Convenience builder for a rectangular box obstacle with separate
-    /// textures for sides, top cap, and bottom cap.
-    pub fn rect_obstacle(
-        self,
-        id: usize,
-        x0: f32,
-        y0: f32,
-        x1: f32,
-        y1: f32,
-        bottom: f32,
-        top: f32,
-        side_texture: Handle<Image>,
-        top_texture: Handle<Image>,
-        bottom_texture: Handle<Image>
-    ) -> Self {
-        let obs = rect_obstacle(
-            self.vertex_pool,
-            id,
-            self.id,
-            x0,
-            y0,
-            x1,
-            y1,
-            bottom,
-            top,
-            side_texture,
-            top_texture,
-            bottom_texture
-        );
-        self.obstacle(obs)
-    }
-
-    pub fn build(self) -> Sector {
-        Sector {
-            walls: self.walls,
-            obstacles: self.obstacles,
-            floor_height: self.floor_height,
-            ceiling_height: self.ceiling_height,
-            floor_texture: self.floor_texture,
-            ceiling_texture: self.ceiling_texture,
-            id: self.id,
-        }
-    }
-}
-
-//---------------SYSTEMS----------------------
-
-pub fn point_in_sector(point: Vec2, sector: &Sector, vertices: &[Vec2]) -> bool {
+pub fn inside_loop(point: Vec2, walls: &[LineDef], vertices: &[Vec2]) -> bool {
     let mut inside = false;
-    for wall in &sector.walls {
+    for wall in walls {
         let start = wall.start(vertices);
         let end = wall.end(vertices);
         let (x1, y1) = (start.x, start.y);
@@ -452,7 +142,7 @@ pub fn point_in_sector(point: Vec2, sector: &Sector, vertices: &[Vec2]) -> bool 
 
 pub fn find_player_sector(player_pos: Vec2, map: &Map) -> Option<usize> {
     for (i, sector) in map.sectors.iter().enumerate() {
-        if point_in_sector(player_pos, sector, &map.vertices) {
+        if inside_loop(player_pos, &sector.walls, &map.vertices) {
             return Some(i);
         }
     }
@@ -463,73 +153,19 @@ pub fn update_eye_height(
     player_cache: Res<PlayerCameraCache>,
     map: Res<Map>,
     mut view_info: ResMut<ViewInfo>,
-    time: Res<Time>
+    time: Res<Time>,
 ) {
     let pos = player_cache.transform.translation.truncate();
     if let Some(sector_idx) = find_player_sector(pos, &map) {
         let sector = &map.sectors[sector_idx];
         let target_eye_height = sector.floor_height + EYE_OFFSET;
         let speed = 8.0;
-        view_info.eye_height =
-            view_info.eye_height +
-            (target_eye_height - view_info.eye_height) * (speed * time.delta_secs()).min(1.0);
+        // Do not interpolate through a raised floor or a lowered ceiling.
+        view_info.eye_height = (view_info.eye_height
+            + (target_eye_height - view_info.eye_height) * (speed * time.delta_secs()).min(1.0))
+        .clamp(
+            target_eye_height,
+            (sector.ceiling_height - 0.01).max(target_eye_height),
+        );
     }
-}
-
-//-------------- MAP DATA ------------------------
-
-pub fn test_map(asset_server: Res<AssetServer>) -> Map {
-    let wall_tex: Handle<Image> = asset_server.load("texture.png");
-    let floor_tex: Handle<Image> = asset_server.load("floor_texture.png");
-    let ceil_tex: Handle<Image> = asset_server.load("floor_texture.png");
-    let obstacle_top_tex: Handle<Image> = asset_server.load("floor_texture.png");
-    let obstacle_bottom_tex: Handle<Image> = asset_server.load("floor_texture.png");
-
-    let mut vertices = Vec::new();
-
-    let sectors = vec![
-        SectorBuilder::new(&mut vertices, 0, 0.0, 20.0, floor_tex.clone(), ceil_tex.clone())
-                .wall(0.0, 0.0, 100.0, 0.0, 0, wall_tex.clone())
-                .wall(100.0, 0.0, 100.0, 40.0, 1, wall_tex.clone())
-                .portal(100.0, 40.0, 100.0, 60.0, 2, wall_tex.clone(), wall_tex.clone(), 0, 1)
-                .wall(100.0, 60.0, 100.0, 100.0, 3, wall_tex.clone())
-                .wall(100.0, 100.0, 0.0, 100.0, 4, wall_tex.clone())
-                .wall(0.0, 100.0, 0.0, 0.0, 5, wall_tex.clone())
-                // Box sitting on the floor — sides, top cap, bottom cap
-                .rect_obstacle(
-                    0,
-                    40.0,
-                    40.0,
-                    50.0,
-                    50.0,
-                    0.0,
-                    8.0,
-                    wall_tex.clone(),
-                    obstacle_top_tex.clone(),
-                    obstacle_bottom_tex.clone()
-                )
-                // Floating platform — sides, top cap, bottom cap
-                .rect_obstacle(
-                    1,
-                    60.0,
-                    70.0,
-                    80.0,
-                    90.0,
-                    5.0,
-                    7.0,
-                    wall_tex.clone(),
-                    obstacle_top_tex.clone(),
-                    obstacle_bottom_tex.clone()
-                )
-                .build(),
-
-            SectorBuilder::new(&mut vertices, 1, 10.0, 20.0, floor_tex.clone(), ceil_tex.clone())
-                .wall(100.0, 40.0, 140.0, 40.0, 0, wall_tex.clone())
-                .wall(140.0, 40.0, 140.0, 60.0, 1, wall_tex.clone())
-                .wall(140.0, 60.0, 100.0, 60.0, 2, wall_tex.clone())
-                .portal(100.0, 60.0, 100.0, 40.0, 3, wall_tex.clone(), wall_tex.clone(), 1, 0)
-                .build()
-    ];
-
-    Map { vertices, sectors }
 }

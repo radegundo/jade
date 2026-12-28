@@ -1,20 +1,22 @@
 use bevy::{
-    camera::{ Viewport, visibility::RenderLayers },
+    camera::{Viewport, visibility::RenderLayers},
     prelude::*,
-    window::{ PresentMode, WindowResolution },
+    window::{PresentMode, WindowResolution},
 };
 
-use crate::{ input::OwnInputPlugin, map::MapPlugin, render::RenderPlugin };
+use crate::{input::OwnInputPlugin, map::MapPlugin, render::RenderPlugin};
 
-mod ray;
+mod collision;
+mod input;
 mod map;
+mod ray;
 mod render;
 mod systems;
-mod input;
 
 const WINDOW_WIDTH: usize = 1920;
 const WINDOW_HEIGHT: u32 = 1080;
 
+const SPAWN: Vec2 = Vec2::new(50.0, 50.0);
 const EYE_OFFSET: f32 = 1.6;
 
 const RAY_COUNT: usize = WINDOW_WIDTH;
@@ -22,16 +24,27 @@ const RAY_COUNT: usize = WINDOW_WIDTH;
 fn main() {
     App::new()
         .add_plugins(
-            DefaultPlugins.set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: "My Bevy App".to_string(),
-                    resolution: WindowResolution::new(WINDOW_WIDTH as u32, WINDOW_HEIGHT),
-                    present_mode: PresentMode::AutoVsync,
-                    resizable: false,
+            DefaultPlugins
+                .set(bevy::render::RenderPlugin {
+                    // Prepare the first frame before presenting a swapchain image.
+                    synchronous_pipeline_compilation: true,
+                    render_creation: bevy::render::settings::WgpuSettings {
+                        priority: bevy::render::settings::WgpuSettingsPriority::WebGPU,
+                        ..default()
+                    }
+                    .into(),
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Jade".into(),
+                        resolution: WindowResolution::new(WINDOW_WIDTH as u32, WINDOW_HEIGHT),
+                        present_mode: PresentMode::AutoVsync,
+                        resizable: false,
+                        ..default()
+                    }),
                     ..default()
                 }),
-                ..default()
-            })
         )
         .add_systems(Startup, setup)
         .add_plugins(RenderPlugin)
@@ -40,8 +53,16 @@ fn main() {
         .insert_resource(ViewInfo::default())
         .insert_resource(PlayerCameraCache::default())
         .insert_resource(FpsState::default())
-        .add_systems(Update, sync_camera_to_player)
-        .add_systems(Update, update_player_cache)
+        .add_systems(
+            Update,
+            (
+                update_player_cache,
+                map::update_eye_height,
+                sync_camera_to_player,
+            )
+                .chain()
+                .after(input::input),
+        )
         .add_systems(Update, update_fps)
         .add_systems(Update, toggle_fps_visible)
         .run();
@@ -63,7 +84,12 @@ pub struct FpsState {
 
 impl Default for FpsState {
     fn default() -> Self {
-        Self { visible: true, frame_count: 0, elapsed: 0.0, display_value: 0.0 }
+        Self {
+            visible: true,
+            frame_count: 0,
+            elapsed: 0.0,
+            display_value: 0.0,
+        }
     }
 }
 
@@ -71,7 +97,6 @@ impl Default for FpsState {
 pub struct ViewInfo {
     pub fov: f32,
     pub max_distance: f32,
-    pub view_distance: f32,
     pub eye_height: f32,
     pub pitch: f32,
 }
@@ -79,10 +104,14 @@ pub struct ViewInfo {
 impl Default for ViewInfo {
     fn default() -> Self {
         let fov: f32 = 90.0;
-        let view_distance = (WINDOW_WIDTH as f32) / 2.0 / (fov.to_radians() / 2.0).tan();
         let eye_height = 1.8;
         let pitch = 0.0;
-        ViewInfo { fov, max_distance: 300.0, view_distance, eye_height, pitch }
+        ViewInfo {
+            fov,
+            max_distance: 300.0,
+            eye_height,
+            pitch,
+        }
     }
 }
 
@@ -93,7 +122,7 @@ pub struct PlayerCameraCache {
 
 fn update_player_cache(
     mut player_cache: ResMut<PlayerCameraCache>,
-    transform_query: Query<&Transform, With<Player>>
+    transform_query: Query<&Transform, With<Player>>,
 ) {
     let transform = transform_query.single().unwrap();
     player_cache.transform = *transform;
@@ -109,7 +138,10 @@ fn setup(mut commands: Commands) {
         Camera {
             order: 1,
             viewport: Some(Viewport {
-                physical_position: UVec2::new(1920 - minimap_size.x - margin, margin),
+                physical_position: UVec2::new(
+                    WINDOW_WIDTH as u32 - minimap_size.x - margin,
+                    margin,
+                ),
                 physical_size: minimap_size,
                 ..default()
             }),
@@ -131,13 +163,13 @@ fn setup(mut commands: Commands) {
         FpsCounterMarker,
     ));
 
-    commands.spawn((Player, Transform::from_xyz(50.0, 50.0, 0.0)));
+    commands.spawn((Player, Transform::from_translation(SPAWN.extend(0.0))));
 }
 
 fn sync_camera_to_player(
     player_query: Query<&Transform, With<Player>>,
     mut camera_query: Query<&mut Transform, (With<Camera3d>, Without<Player>)>,
-    view_info: Res<ViewInfo>
+    view_info: Res<ViewInfo>,
 ) {
     if let (Ok(player), Ok(mut camera)) = (player_query.single(), camera_query.single_mut()) {
         let pos = player.translation;
@@ -148,7 +180,7 @@ fn sync_camera_to_player(
         let look_target = Vec3::new(
             pos.x + angle.cos(),
             pos.y + angle.sin(),
-            view_info.eye_height + view_info.pitch
+            view_info.eye_height + view_info.pitch,
         );
         camera.look_at(look_target, Vec3::Z);
     }
@@ -179,7 +211,11 @@ fn toggle_fps_visible(
     if keyboard.just_pressed(KeyCode::F1) {
         state.visible = !state.visible;
         if let Ok(mut vis) = query.single_mut() {
-            *vis = if state.visible { Visibility::Visible } else { Visibility::Hidden };
+            *vis = if state.visible {
+                Visibility::Visible
+            } else {
+                Visibility::Hidden
+            };
         }
     }
 }

@@ -1,8 +1,8 @@
-use bevy::prelude::*;
 use bevy::input::mouse::AccumulatedMouseMotion;
-use bevy::window::{ CursorGrabMode, CursorOptions, PrimaryWindow };
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
-use crate::{ Player, ViewInfo };
+use crate::{Player, ViewInfo};
 
 const YAW_SENSITIVITY: f32 = 0.002;
 const PITCH_SENSITIVITY: f32 = 0.002;
@@ -12,8 +12,7 @@ pub struct OwnInputPlugin;
 impl Plugin for OwnInputPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, grab_cursor)
-            .add_systems(Update, input)
-            .add_systems(Update, mouse_look);
+            .add_systems(Update, (mouse_look, input).chain());
     }
 }
 
@@ -25,7 +24,8 @@ fn grab_cursor(mut cursor_options: Single<&mut CursorOptions, With<PrimaryWindow
 pub fn input(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     mut player_query: Query<&mut Transform, With<Player>>,
-    time: Res<Time>
+    time: Res<Time>,
+    map: Res<crate::map::Map>,
 ) {
     if let Ok(mut transform) = player_query.single_mut() {
         let angle = transform.rotation.to_euler(EulerRot::XYZ).2;
@@ -50,7 +50,8 @@ pub fn input(
 
         if movement != Vec2::ZERO {
             movement = movement.normalize() * speed * time.delta_secs();
-            transform.translation += movement.extend(0.0);
+            let pos = transform.translation.truncate();
+            transform.translation = crate::collision::walk(&map, pos, movement).extend(0.0);
         }
     }
 }
@@ -58,7 +59,7 @@ pub fn input(
 fn mouse_look(
     mut player_query: Query<&mut Transform, With<Player>>,
     accumulated: Res<AccumulatedMouseMotion>,
-    mut view_info: ResMut<ViewInfo>
+    mut view_info: ResMut<ViewInfo>,
 ) {
     let delta = accumulated.delta;
 

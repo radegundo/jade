@@ -2,7 +2,7 @@ use bevy::input::mouse::AccumulatedMouseMotion;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
-use crate::{Player, ViewInfo, menu};
+use crate::{LevelName, Player, ViewInfo, course::Course, map::Map, menu, relay::Phase};
 
 const YAW_SENSITIVITY: f32 = 0.002;
 const PITCH_SENSITIVITY: f32 = 0.002;
@@ -11,15 +11,55 @@ pub struct OwnInputPlugin;
 
 impl Plugin for OwnInputPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Controls>().add_systems(
-            Update,
-            (
-                menu::navigate,
-                controls,
-                (mouse_look, input).chain().run_if(playing),
-            )
-                .chain(),
-        );
+        app.init_resource::<Controls>()
+            .init_resource::<Course>()
+            .add_systems(
+                Update,
+                (
+                    menu::navigate,
+                    controls,
+                    (relay_controls, mouse_look, input).chain().run_if(playing),
+                )
+                    .chain(),
+            );
+    }
+}
+
+enum Action {
+    Cancel,
+    Reset,
+    Start,
+    Walk,
+}
+
+// All systems read the same keyboard snapshot. Cancel consumes the whole
+// movement frame, including a simultaneous retry or reset.
+fn action(keys: &ButtonInput<KeyCode>) -> Action {
+    if keys.just_pressed(KeyCode::KeyC) {
+        Action::Cancel
+    } else if keys.just_pressed(KeyCode::KeyR) {
+        Action::Reset
+    } else if keys.just_pressed(KeyCode::KeyT) {
+        Action::Start
+    } else {
+        Action::Walk
+    }
+}
+
+// Same gate as movement: no clock or actions in the picker, on lost focus,
+// while paused, or on the recapture frame. Charge real (unclamped) frame time.
+fn relay_controls(
+    keys: Res<ButtonInput<KeyCode>>,
+    time: Res<Time<Real>>,
+    level: Res<LevelName>,
+    map: Res<Map>,
+    mut course: ResMut<Course>,
+) {
+    match action(&keys) {
+        Action::Cancel | Action::Reset => course.run.clear(),
+        Action::Start => course.start(&map, &level.0),
+        Action::Walk if course.run.phase == Phase::Running => course.run.tick(time.delta()),
+        Action::Walk => {}
     }
 }
 
@@ -27,9 +67,10 @@ pub fn input(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     mut player_query: Query<&mut Transform, With<Player>>,
     time: Res<Time>,
-    map: Res<crate::map::Map>,
+    map: Res<Map>,
+    mut course: ResMut<Course>,
 ) {
-    if keyboard_input.just_pressed(KeyCode::KeyR) {
+    if !matches!(action(&keyboard_input), Action::Walk) {
         return;
     }
     if let Ok(mut transform) = player_query.single_mut() {
@@ -60,7 +101,12 @@ pub fn input(
         if movement != Vec2::ZERO {
             movement = movement.normalize() * speed * time.delta_secs();
             let pos = transform.translation.truncate();
-            transform.translation = crate::collision::walk(&map, pos, movement).extend(0.0);
+            transform.translation = if course.run.phase == Phase::Running {
+                course.walk(&map, pos, movement)
+            } else {
+                crate::collision::walk(&map, pos, movement)
+            }
+            .extend(0.0);
         }
     }
 }
@@ -117,12 +163,11 @@ fn controls(
     next.sprint = sprinting(&keys);
     next.minimap ^= next.captured && keys.just_pressed(KeyCode::KeyM);
     next.hud ^= next.captured && keys.just_pressed(KeyCode::F1);
-    next.reset = if next.resuming {
-        0.
-    } else if next.captured && keys.just_pressed(KeyCode::KeyR) {
-        0.8
-    } else {
-        (state.reset - time.delta_secs()).max(0.)
+    next.reset = match action(&keys) {
+        _ if next.resuming => 0.,
+        Action::Start | Action::Cancel if next.captured => 0.,
+        Action::Reset if next.captured => 0.8,
+        _ => (state.reset - time.delta_secs()).max(0.),
     };
     if next != *state {
         *state = next;
@@ -135,12 +180,16 @@ fn mouse_look(
     accumulated: Res<AccumulatedMouseMotion>,
     mut view_info: ResMut<ViewInfo>,
 ) {
-    if keys.just_pressed(KeyCode::KeyR) {
-        if let Ok(mut transform) = player_query.single_mut() {
-            *transform = Transform::from_translation(crate::SPAWN.extend(0.));
+    match action(&keys) {
+        Action::Cancel => return,
+        Action::Reset | Action::Start => {
+            if let Ok(mut transform) = player_query.single_mut() {
+                *transform = Transform::from_translation(crate::SPAWN.extend(0.));
+            }
+            view_info.pitch = 0.;
+            return;
         }
-        view_info.pitch = 0.;
-        return;
+        Action::Walk => {}
     }
     let delta = accumulated.delta;
 
@@ -155,4 +204,179 @@ fn mouse_look(
 
     view_info.pitch += -delta.y * PITCH_SENSITIVITY;
     view_info.pitch = view_info.pitch.clamp(-2.0, 2.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{SPAWN, map::save};
+    use std::time::Duration;
+
+    fn frame(app: &mut App, keys: &[KeyCode]) {
+        let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        input.reset_all();
+        for &key in keys {
+            input.press(key);
+        }
+        let dt = Duration::from_millis(200);
+        app.world_mut().resource_mut::<Time>().advance_by(dt);
+        app.world_mut().resource_mut::<Time<Real>>().advance_by(dt);
+        app.update();
+    }
+
+    fn course(app: &App) -> &Course {
+        app.world().resource::<Course>()
+    }
+
+    #[test]
+    fn relay_pauses_on_focus_loss_and_resets_only_on_committed_actions() {
+        use KeyCode::*;
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Image>()
+            .insert_resource(menu::Menu::new(false))
+            .insert_resource(LevelName("test".into()))
+            .init_resource::<Time>()
+            .init_resource::<Time<Real>>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ViewInfo>()
+            .add_plugins(OwnInputPlugin)
+            .init_resource::<crate::PlayerCameraCache>()
+            .init_resource::<crate::FpsState>()
+            .add_systems(
+                Update,
+                (crate::update_player_cache, crate::update_hud)
+                    .chain()
+                    .after(input),
+            );
+        let hud = app
+            .world_mut()
+            .spawn((
+                Text::default(),
+                Visibility::Visible,
+                crate::FpsCounterMarker,
+            ))
+            .id();
+        let radar = app.world_mut().spawn(Camera2d).id();
+        let message = |app: &App| app.world().get::<Text>(hud).unwrap().0.clone();
+        let map = save::load_map("test", app.world().resource::<AssetServer>()).unwrap();
+        app.insert_resource(map);
+        let window = app
+            .world_mut()
+            .spawn((Window::default(), PrimaryWindow, CursorOptions::default()))
+            .id();
+        let player = app
+            .world_mut()
+            .spawn((Player, Transform::from_xyz(65., 50., 0.)))
+            .id();
+        let pos = |app: &App| {
+            app.world()
+                .get::<Transform>(player)
+                .unwrap()
+                .translation
+                .truncate()
+        };
+        frame(&mut app, &[KeyT, KeyW]);
+        assert_eq!(pos(&app), SPAWN);
+        assert!(course(&app).run.elapsed.is_zero());
+        assert!(message(&app).contains("Cross into room 2"));
+        assert!(message(&app).contains("Straight ahead"));
+        for _ in 0..3 {
+            frame(&mut app, &[KeyW]);
+        }
+        assert_eq!(course(&app).run.step, 1);
+        assert!(message(&app).contains("Turn around"));
+        let before = pos(&app);
+        app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+        frame(&mut app, &[KeyS, KeyR]);
+        assert_eq!(
+            *app.world().get::<Visibility>(hud).unwrap(),
+            Visibility::Hidden
+        );
+        assert!(!app.world().get::<Camera>(radar).unwrap().is_active);
+        app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+        frame(&mut app, &[KeyS, KeyC]);
+        frame(&mut app, &[Escape, KeyS, KeyT]);
+        assert_eq!(pos(&app), before);
+        assert_eq!(course(&app).run.step, 1);
+        assert_eq!(course(&app).run.elapsed, Duration::from_millis(600));
+        for _ in 0..3 {
+            frame(&mut app, &[KeyS]);
+        }
+        let pb = Some(Duration::from_millis(1200));
+        assert_eq!(course(&app).run.phase, Phase::Finished);
+        assert!(message(&app).contains("RELAY COMPLETE"));
+        assert!(message(&app).contains("Best 00:01.20"));
+        assert!(app.world().get::<Camera>(radar).unwrap().is_active);
+        frame(&mut app, &[F1]);
+        assert_eq!(
+            *app.world().get::<Visibility>(hud).unwrap(),
+            Visibility::Hidden
+        );
+        assert!(app.world().get::<Camera>(radar).unwrap().is_active);
+        frame(&mut app, &[F1, KeyM]);
+        assert_eq!(
+            *app.world().get::<Visibility>(hud).unwrap(),
+            Visibility::Visible
+        );
+        assert!(!app.world().get::<Camera>(radar).unwrap().is_active);
+        assert_eq!(course(&app).run.best("test"), pb);
+        frame(&mut app, &[KeyT]);
+        assert_eq!(course(&app).run.step, 0);
+        frame(&mut app, &[KeyW]);
+        frame(&mut app, &[KeyC]);
+        assert_eq!(course(&app).run.phase, Phase::Free);
+        assert_ne!(pos(&app), SPAWN);
+        for other in [KeyT, KeyR] {
+            frame(&mut app, &[KeyT]);
+            frame(&mut app, &[KeyW]);
+            let before = *app.world().get::<Transform>(player).unwrap();
+            app.world_mut().resource_mut::<ViewInfo>().pitch = 1.;
+            app.world_mut()
+                .resource_mut::<AccumulatedMouseMotion>()
+                .delta = Vec2::splat(100.);
+            frame(&mut app, &[KeyC, other, KeyW]);
+            assert_eq!(course(&app).run.phase, Phase::Free);
+            assert_eq!(*app.world().get::<Transform>(player).unwrap(), before);
+            assert_eq!(app.world().resource::<ViewInfo>().pitch, 1.);
+            assert_eq!(app.world().resource::<Controls>().reset, 0.);
+            app.world_mut()
+                .resource_mut::<AccumulatedMouseMotion>()
+                .delta = Vec2::ZERO;
+        }
+        for action in [
+            vec![KeyR],
+            vec![Escape, ArrowDown, Enter],
+            vec![Escape, ArrowDown, ArrowDown, Enter],
+        ] {
+            frame(&mut app, &[KeyT]);
+            frame(&mut app, &[KeyW]);
+            for key in action {
+                frame(&mut app, &[key]);
+            }
+            assert_eq!(pos(&app), SPAWN);
+            assert_eq!(course(&app).run.phase, Phase::Free);
+            assert_eq!(course(&app).run.gates(), 0);
+            assert_eq!(course(&app).run.best("test"), pb);
+        }
+        assert_eq!(app.world().resource::<LevelName>().0, "atrium");
+        assert_eq!(course(&app).run.best("atrium"), None);
+        for (up, name, gates, first) in [(1, "cloister", 10, 0), (2, "observatory", 8, 1)] {
+            frame(&mut app, &[Escape]);
+            for _ in 0..up {
+                frame(&mut app, &[ArrowUp]);
+            }
+            frame(&mut app, &[Enter]);
+            assert_eq!(app.world().resource::<LevelName>().0, name);
+            assert_eq!(course(&app).run.phase, Phase::Free);
+            frame(&mut app, &[KeyT]);
+            assert_eq!(course(&app).run.gates(), gates);
+            frame(&mut app, &[KeyW]);
+            assert_eq!(pos(&app), Vec2::new(70., 50.));
+            assert_eq!(course(&app).run.step, first);
+            frame(&mut app, &[KeyW]);
+            assert_eq!(course(&app).run.step, 1);
+        }
+    }
 }

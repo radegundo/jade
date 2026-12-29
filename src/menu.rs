@@ -7,12 +7,18 @@ use crate::{
 
 const MINT: Color = Color::srgb(0.42, 1., 0.79);
 const MIST: Color = Color::srgb(0.72, 0.83, 0.85);
-const LEVELS: [(&str, &str, Color); 5] = [
+const LEVELS: [(&str, &str, Color); 7] = [
     ("atrium", "Nine-room loop", Color::srgb(0.17, 0.93, 0.81)),
     ("foundry", "Furnace zigzag", Color::srgb(1., 0.55, 0.22)),
     ("tidal", "Forked docks", Color::srgb(0.36, 0.69, 1.)),
     ("test", "Test grounds", MIST),
     ("sample", "Sample map", MIST),
+    (
+        "observatory",
+        "The Hanging Sun",
+        Color::srgb(1., 0.79, 0.42),
+    ),
+    ("cloister", "Sunken Cloister", MINT),
 ];
 const FIRST_LEVEL: usize = 2;
 const END: usize = FIRST_LEVEL + LEVELS.len();
@@ -89,7 +95,7 @@ pub(crate) struct Row(usize);
 fn label(value: &str, size: f32, color: Color) -> impl Bundle + use<> {
     (
         Text::new(value),
-        TextFont::from_font_size(size),
+        TextFont::from_font_size(Val::VMin(size)),
         TextColor(color),
     )
 }
@@ -105,42 +111,52 @@ pub(crate) fn setup(mut commands: Commands) {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
-                row_gap: px(10),
+                row_gap: Val::VMin(0.8),
                 ..default()
             },
             BackgroundColor(Color::srgba(0.008, 0.025, 0.045, 0.89)),
         ))
         .with_children(|panel| {
-            panel.spawn(label("J A D E", 64., MINT));
-            panel.spawn((Heading, label("", 21., MIST)));
+            panel.spawn(label("J A D E", 6., MINT));
+            panel.spawn((Heading, label("", 2.6, MIST)));
             for i in 0..END {
                 let (name, detail, accent) = match i {
                     0 => ("resume", "Esc", MINT),
-                    1 => ("restart", "Return to spawn", MINT),
+                    1 => ("restart", "Free walk from spawn", MINT),
                     _ => LEVELS[i - FIRST_LEVEL],
                 };
                 panel.spawn((
                     Button,
                     Row(i),
                     Node {
-                        width: px(560),
-                        height: px(58),
+                        width: Val::VMin(76.),
+                        height: Val::VMin(6.),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::SpaceBetween,
-                        padding: UiRect::horizontal(px(22)),
-                        border: UiRect::left(px(6)),
+                        padding: UiRect::horizontal(Val::VMin(2.5)),
+                        border: UiRect::left(Val::VMin(0.7)),
                         border_radius: BorderRadius::all(px(5)),
                         ..default()
                     },
                     BorderColor::all(accent),
                     BackgroundColor::default(),
                     children![
-                        label(&name.to_uppercase(), 23., accent),
-                        label(detail, 18., Color::WHITE)
+                        label(&name.to_uppercase(), 3., accent),
+                        label(detail, 2.4, Color::WHITE)
                     ],
                 ));
             }
-            panel.spawn((Hint, label("", 17., MIST)));
+            panel.spawn(label(
+                "Free walk by default    /    In play: T starts Relay",
+                2.5,
+                MINT,
+            ));
+            panel.spawn(label(
+                "Cross the marked doors in order, then return to spawn.",
+                2.2,
+                Color::WHITE,
+            ));
+            panel.spawn((Hint, label("", 2.2, MIST)));
         });
 }
 
@@ -155,6 +171,7 @@ pub(crate) fn navigate(
     mut level: ResMut<LevelName>,
     mut player: Single<&mut Transform, With<Player>>,
     mut view: ResMut<ViewInfo>,
+    mut course: ResMut<crate::course::Course>,
 ) {
     if !window.focused {
         if menu.playing() {
@@ -212,6 +229,7 @@ pub(crate) fn navigate(
         }
     }
     if *selected != 0 {
+        course.run.clear();
         **player = Transform::from_translation(SPAWN.extend(0.));
         *view = ViewInfo::default();
     }
@@ -259,7 +277,7 @@ pub(crate) fn paint(
             } else {
                 Display::None
             };
-            node.width = px(if active { 594 } else { 560 });
+            node.width = Val::VMin(if active { 80. } else { 76. });
         }
         let fill = if active {
             Color::srgb(0.08, 0.28, 0.31)
@@ -281,6 +299,18 @@ mod tests {
             panic!("expected menu")
         };
         *selected
+    }
+
+    #[test]
+    fn picker_and_direct_play_share_the_same_names() {
+        for (name, rooms) in [("observatory", 8), ("cloister", 10)] {
+            assert_eq!(LEVELS.iter().filter(|row| row.0 == name).count(), 1);
+            let (selected, map) = crate::cli::select(&["--map".into(), name.into()])
+                .unwrap()
+                .unwrap();
+            assert_eq!(selected, name);
+            assert_eq!(map.sectors.len(), rooms);
+        }
     }
 
     #[test]

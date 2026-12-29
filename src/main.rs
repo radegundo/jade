@@ -8,10 +8,12 @@ use crate::{input::OwnInputPlugin, map::MapPlugin, render::RenderPlugin};
 
 mod cli;
 mod collision;
+mod course;
 mod input;
 mod map;
 mod menu;
 mod ray;
+mod relay;
 mod render;
 mod systems;
 
@@ -83,7 +85,7 @@ fn main() {
                 .chain()
                 .after(input::input),
         )
-        .add_systems(Update, update_hud.after(input::input));
+        .add_systems(Update, update_hud.after(update_player_cache));
     let map = map::save::from_save(save, app.world().resource::<AssetServer>());
     app.insert_resource(map).run();
 }
@@ -196,11 +198,15 @@ fn sync_camera_to_player(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn update_hud(
     time: Res<Time>,
     mut state: ResMut<FpsState>,
     level: Res<LevelName>,
     controls: Res<input::Controls>,
+    course: Res<course::Course>,
+    map: Res<map::Map>,
+    player: Res<PlayerCameraCache>,
     mut hud: Single<(&mut Text, &mut Visibility), With<FpsCounterMarker>>,
     mut minimap: Single<&mut Camera, With<Camera2d>>,
 ) {
@@ -212,16 +218,22 @@ fn update_hud(
         state.frame_count = 0;
         state.elapsed = 0.;
     }
-    if !refresh && !controls.is_changed() {
+    if !refresh && !controls.is_changed() && !course.is_changed() {
         return;
     }
-    minimap.is_active = controls.captured && controls.minimap;
+    let show_map = controls.captured && controls.minimap;
+    if minimap.is_active != show_map {
+        minimap.is_active = show_map;
+    }
     let (text, visibility) = &mut *hud;
-    **visibility = if controls.hud && controls.captured {
+    visibility.set_if_neq(if controls.hud && controls.captured {
         Visibility::Visible
     } else {
         Visibility::Hidden
-    };
+    });
+    if !controls.hud || !controls.captured {
+        return;
+    }
     let status = if controls.reset > 0. {
         "RESET  /  Back at spawn"
     } else if controls.sprint {
@@ -230,8 +242,58 @@ fn update_hud(
         "WALK"
     };
     let radar = if controls.minimap { "on" } else { "off" };
-    text.0 = format!(
-        "JADE   /   {}     {status}     {:.0} FPS\nWASD move   Shift sprint   R reset   M map: {radar}   F1 HUD   Esc pause",
+    let run = &course.run;
+    let best = run
+        .best(&level.0)
+        .map_or_else(|| "--:--.--".into(), relay::clock);
+    let line = match run.phase {
+        relay::Phase::Free => format!(
+            "T  Start Relay    /    Cross marked doors and return to spawn    /    Best {best}"
+        ),
+        relay::Phase::Unavailable => {
+            "Free walk    /    No reachable doors for Relay on this map    /    C dismiss".into()
+        }
+        relay::Phase::Finished => format!(
+            "RELAY COMPLETE    {}    /    Best {best}    /    T retry    C free walk",
+            relay::clock(run.elapsed)
+        ),
+        relay::Phase::Running => {
+            let goal = course
+                .target(&map)
+                .expect("a running course has a connected target");
+            let offset = systems::get_relative_coords(&player.transform, goal.point);
+            // At a turnaround the same doorway is now behind the player.
+            // Aim through it, not at a point coincident with the camera.
+            let aim = if offset.length() < 3. {
+                systems::get_relative_coords(&player.transform, goal.point + goal.through * 3.)
+            } else {
+                offset
+            };
+            let bearing = aim.x.atan2(aim.y).to_degrees();
+            let turn = if bearing.abs() > 170. {
+                "Turn around".into()
+            } else if bearing.abs() < 8. {
+                "Straight ahead".into()
+            } else if bearing > 0. {
+                format!("Right {bearing:.0} deg")
+            } else {
+                format!("Left {:.0} deg", -bearing)
+            };
+            format!(
+                "RELAY    {} / {} doors    {}    /    Best {best}    /    T restart    C cancel\n{}    /    {turn}    /    {:.0} units",
+                run.step,
+                run.gates(),
+                relay::clock(run.elapsed),
+                goal.label,
+                offset.length()
+            )
+        }
+    };
+    let message = format!(
+        "JADE   /   {}     {status}     {:.0} FPS\n{line}\nWASD move   Shift sprint   R reset   M map: {radar}   F1 HUD   Esc pause",
         level.0, state.display_value
     );
+    if text.0 != message {
+        text.0 = message;
+    }
 }

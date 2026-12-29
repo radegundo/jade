@@ -1,5 +1,5 @@
 use crate::{EYE_OFFSET, PlayerCameraCache, ViewInfo, map::relative_map::RelativeMapPlugin};
-use bevy::{camera::visibility::RenderLayers, prelude::*};
+use bevy::{camera::visibility::RenderLayers, math::DVec2, prelude::*};
 
 pub mod relative_map;
 pub mod save;
@@ -105,22 +105,36 @@ impl SideDef {
     }
 }
 
-pub fn inside_loop(point: Vec2, walls: &[LineDef], vertices: &[Vec2]) -> bool {
+// Test the rounded height that the camera can actually occupy.
+pub(crate) fn headroom(floor: f32, ceiling: f32) -> bool {
+    let eye = floor + EYE_OFFSET;
+    floor < eye && eye < ceiling
+}
+
+// Half-open containment for both the loader and the player. Promote before
+// subtracting: a point between adjacent f32 positions must not round to a wall.
+fn crosses_ray(point: DVec2, a: DVec2, b: DVec2) -> bool {
+    if (a.y > point.y) == (b.y > point.y) {
+        return false;
+    }
+    let side = (b - a).perp_dot(point - a);
+    if b.y > a.y { side > 0. } else { side < 0. }
+}
+
+pub(crate) fn inside_loop64(point: DVec2, walls: &[LineDef], vertices: &[Vec2]) -> bool {
     let mut inside = false;
     for wall in walls {
-        let start = wall.start(vertices);
-        let end = wall.end(vertices);
-        let (x1, y1) = (start.x, start.y);
-        let (x2, y2) = (end.x, end.y);
-        let crosses = (y1 > point.y) != (y2 > point.y);
-        if crosses {
-            let x_intersect = x1 + ((point.y - y1) / (y2 - y1)) * (x2 - x1);
-            if point.x < x_intersect {
-                inside = !inside;
-            }
-        }
+        inside ^= crosses_ray(
+            point,
+            wall.start(vertices).as_dvec2(),
+            wall.end(vertices).as_dvec2(),
+        );
     }
     inside
+}
+
+pub fn inside_loop(point: Vec2, walls: &[LineDef], vertices: &[Vec2]) -> bool {
+    inside_loop64(point.as_dvec2(), walls, vertices)
 }
 
 pub fn find_player_sector(player_pos: Vec2, map: &Map) -> Option<usize> {
@@ -148,7 +162,10 @@ pub fn update_eye_height(
             + (target_eye_height - view_info.eye_height) * (speed * time.delta_secs()).min(1.0))
         .clamp(
             target_eye_height,
-            (sector.ceiling_height - 0.01).max(target_eye_height),
+            // At high elevations the normal margin can round away.
+            (sector.ceiling_height - 0.01)
+                .min(sector.ceiling_height.next_down())
+                .max(target_eye_height),
         );
     }
 }

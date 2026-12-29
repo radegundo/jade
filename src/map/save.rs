@@ -191,7 +191,7 @@ fn parse_map(json: &str) -> Result<SaveMap, String> {
         if !sector.floor_height.is_finite()
             || !sector.ceiling_height.is_finite()
             || sector.id != index
-            || sector.ceiling_height - sector.floor_height <= crate::EYE_OFFSET
+            || !super::headroom(sector.floor_height, sector.ceiling_height)
         {
             return Err(format!("sector {index}: invalid id or headroom"));
         }
@@ -236,15 +236,30 @@ fn parse_map(json: &str) -> Result<SaveMap, String> {
                 {
                     return Err(error());
                 }
-                if (a.y > point.y) != (b.y > point.y)
-                    && point.x < a.x + (point.y - a.y) / (b.y - a.y) * (b.x - a.x)
-                {
-                    inside = !inside;
-                }
+                inside ^= super::crosses_ray(point.as_dvec2(), a.as_dvec2(), b.as_dvec2());
             }
             Ok(inside)
         };
         let contains_spawn = check_loop(&sector.walls)?;
+        // Check every incident sector, not just the half-open owner. At t=0
+        // collision permits departure; only a passable seam is unambiguous.
+        for wall in &sector.walls {
+            let a = save.vertices[wall.start_idx].as_dvec2();
+            let b = save.vertices[wall.end_idx].as_dvec2();
+            let p = crate::SPAWN.as_dvec2();
+            if (b - a).perp_dot(p - a) == 0.
+                && (p - a).dot(p - b) <= 0.
+                && !wall.back.as_ref().is_some_and(|back| {
+                    let other = &save.sectors[back.facing];
+                    super::headroom(
+                        sector.floor_height.max(other.floor_height),
+                        sector.ceiling_height.min(other.ceiling_height),
+                    )
+                })
+            {
+                return Err(format!("sector {index}: spawn on blocking wall"));
+            }
+        }
         let mut ids = std::collections::HashSet::new();
         for obstacle in &sector.obstacles {
             texture(&obstacle.side_texture)?;
@@ -278,6 +293,48 @@ fn parse_map(json: &str) -> Result<SaveMap, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn play_spawn_requires_an_open_seam_or_room_interior() {
+        let mut m = read_map("test").unwrap();
+        m.sectors[0].obstacles.clear();
+        for v in &mut m.vertices {
+            v.x -= 50.;
+        }
+        let loads = |m: &SaveMap| parse_map(&serde_json::to_string(m).unwrap()).is_ok();
+        assert!(loads(&m));
+        m.sectors[0].ceiling_height = m.sectors[1].floor_height + crate::EYE_OFFSET;
+        assert!(!loads(&m));
+        for x in [50_f32.next_down(), 50_f32.next_up()] {
+            m.vertices[2].x = x;
+            m.vertices[3].x = x;
+            assert!(loads(&m));
+        }
+        m.vertices[2].x = 50.;
+        m.vertices[3].x = 50.;
+        m.sectors[0].ceiling_height = 20.;
+        m.vertices[2].y = 50.; // portal jamb: also touches solid
+        assert!(!loads(&m));
+        m.vertices[2].y = 40.;
+        for v in &mut m.vertices {
+            v.x += 100.;
+        }
+        assert!(!loads(&m)); // solid west wall, even though half-open containment says inside
+    }
+
+    #[test]
+    fn room_eye_must_be_representable_between_surfaces() {
+        let mut m = read_map("test").unwrap();
+        for floor in [0., 7., 10., 67_108_864.] {
+            let eye = floor + crate::EYE_OFFSET;
+            m.sectors[1].floor_height = floor;
+            for ceiling in [eye, eye.next_up()] {
+                m.sectors[1].ceiling_height = ceiling;
+                let loaded = parse_map(&serde_json::to_string(&m).unwrap()).is_ok();
+                assert_eq!(loaded, floor < eye && eye < ceiling);
+            }
+        }
+    }
 
     #[test]
     fn bundled_maps_load_but_invalid_references_are_rejected() {

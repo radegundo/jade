@@ -65,6 +65,7 @@ fn walk(x: f32, y: f32, dx: f32) -> f32 {
     app.insert_resource(fixture())
         .insert_resource(time)
         .insert_resource(keys)
+        .init_resource::<course::Course>()
         .add_systems(Update, crate::input::input);
     let id = app
         .world_mut()
@@ -133,6 +134,7 @@ fn camera_follows_input_above_the_new_floor_in_one_tick() {
         .insert_resource(keys)
         .init_resource::<ViewInfo>()
         .init_resource::<PlayerCameraCache>()
+        .init_resource::<course::Course>()
         .add_systems(Update, crate::input::input)
         .add_systems(
             Update,
@@ -236,6 +238,7 @@ fn pause_recapture_sprint_and_reset_drive_the_player() {
         .init_resource::<ButtonInput<MouseButton>>()
         .init_resource::<AccumulatedMouseMotion>()
         .init_resource::<ViewInfo>()
+        .init_resource::<Time<Real>>()
         .add_plugins(OwnInputPlugin);
     let window = app
         .world_mut()

@@ -9,7 +9,6 @@ pub struct MapPlugin;
 impl Plugin for MapPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, setup_gizmo_layers)
-            .add_systems(Startup, setup_map)
             .init_gizmo_group::<MapGizmos>()
             .add_plugins(RelativeMapPlugin);
     }
@@ -98,22 +97,6 @@ pub struct MapGizmos;
 fn setup_gizmo_layers(mut config_store: ResMut<GizmoConfigStore>) {
     let (config, _) = config_store.config_mut::<MapGizmos>();
     config.render_layers = RenderLayers::layer(1);
-}
-
-//-----------------------------MAP SETUP--------------------------------
-
-fn setup_map(mut commands: Commands, asset_server: Res<AssetServer>) {
-    let map = match save::load_map(save::MAP_NAME, &asset_server) {
-        Ok(map) => map,
-        Err(reason) => {
-            warn!(
-                "{}: {reason}; loading embedded sample instead",
-                save::map_path(save::MAP_NAME)
-            );
-            save::fallback(&asset_server)
-        }
-    };
-    commands.insert_resource(map);
 }
 
 impl SideDef {

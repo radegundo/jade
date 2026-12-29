@@ -23,18 +23,45 @@ impl Plugin for RenderPlugin {
         );
         app.add_systems(Update, render.after(map::update_eye_height))
             .add_systems(
-                PostStartup,
+                Update,
                 (
+                    clear_geometry,
                     spawn_obstacle_entities,
                     spawn_viss_entities,
                     spawn_wall_entities,
-                ),
+                )
+                    .chain()
+                    .after(map::update_eye_height)
+                    .before(render)
+                    .run_if(resource_changed::<Map>),
             )
             .insert_resource(VissEntities::default())
             .insert_resource(ObstacleEntities::default())
             .insert_resource(WallEntities::default())
             .insert_resource(MaterialCache::default());
     }
+}
+
+// First frame and successful level changes only. Flush commands before culling.
+fn clear_geometry(
+    mut commands: Commands,
+    mut obstacles: ResMut<ObstacleEntities>,
+    mut walls: ResMut<WallEntities>,
+    mut planes: ResMut<VissEntities>,
+    mut materials: ResMut<MaterialCache>,
+) {
+    // Opposite sides of a portal share a single frame entity.
+    let old: HashSet<Entity> = obstacles
+        .edges
+        .drain()
+        .map(|(_, e)| e)
+        .chain(walls.by_key.drain().map(|(_, e)| e))
+        .chain(planes.by_key.drain().map(|(_, e)| e))
+        .collect();
+    for entity in old {
+        commands.entity(entity).despawn();
+    }
+    materials.by_texture.clear();
 }
 
 //------------------OBSTACLE STARTUP SPAWNING--------------------
@@ -58,13 +85,13 @@ pub(crate) struct ObstacleEdgeKey {
 }
 
 // Resource that holds the pre-spawned entity for every obstacle edge.
-// Built once at PostStartup, never modified.
+// Built once per level.
 #[derive(Resource, Default)]
 pub(crate) struct ObstacleEntities {
     pub(crate) edges: HashMap<ObstacleEdgeKey, Entity>,
 }
 
-// Runs once after startup.
+// Runs once per level.
 // For every obstacle edge in the map, builds the full mesh and spawns
 // a Hidden entity. Each entity is stored by ObstacleEdgeKey.
 // The render system only toggles Visibility — no mesh work at runtime.
@@ -185,13 +212,13 @@ pub(crate) struct WallKey {
 }
 
 // Resource that holds the pre-spawned entity for every wall.
-// Built once at PostStartup, never modified.
+// Built once per level.
 #[derive(Resource, Default)]
 pub(crate) struct WallEntities {
     pub(crate) by_key: HashMap<WallKey, Entity>,
 }
 
-// Runs once after startup. For every wall in the map, builds the full mesh and
+// Runs once per level. For every wall in the map, builds the full mesh and
 // spawns a Hidden entity. The render system only toggles Visibility.
 fn spawn_wall_entities(
     mut commands: Commands,
@@ -335,13 +362,13 @@ pub(crate) struct VissKey {
 }
 
 // Resource that holds the pre-spawned floor/ceiling entity for every sector.
-// Built once at PostStartup, never modified.
+// Built once per level.
 #[derive(Resource, Default)]
 pub(crate) struct VissEntities {
     pub(crate) by_key: HashMap<VissKey, Entity>,
 }
 
-// Runs once after startup. Floor/ceiling geometry is static, so meshes and
+// Runs once per level. Floor/ceiling geometry is static, so meshes and
 // materials are built once. The render system only toggles Visibility.
 fn spawn_viss_entities(
     mut commands: Commands,
@@ -394,21 +421,46 @@ fn spawn_viss_entities(
 
 //------------------MAIN RENDER FUNCTIONS------------------------
 
-pub fn render(
+// Visibility depends on the horizontal view frustum, not interpolated eye height.
+// Compare values rather than resource ticks: the camera cache is updated every frame.
+#[derive(PartialEq)]
+struct FrustumKey {
+    position: Vec2,
+    rotation: Quat,
+    width: f32,
+    range: f32,
+}
+
+fn render(
     player_cache: Res<PlayerCameraCache>,
     map: Res<Map>,
     view_info: Res<ViewInfo>,
-    viss_entities: Res<VissEntities>,
-    obstacle_entities: Res<ObstacleEntities>,
-    wall_entities: Res<WallEntities>,
+    entities: (Res<VissEntities>, Res<ObstacleEntities>, Res<WallEntities>),
+    mut previous: Local<Option<FrustumKey>>,
     mut query: Query<&mut Visibility>,
 ) {
     let transform = &player_cache.transform;
-    let mut visible = Visible::default();
+    let (viss_entities, obstacle_entities, wall_entities) = entities;
     let start = transform.translation.truncate();
+    let width = effective_fov(&view_info).to_radians();
+    let key = FrustumKey {
+        position: start,
+        rotation: transform.rotation,
+        width,
+        range: view_info.max_distance,
+    };
+    if previous.as_ref() == Some(&key)
+        && !map.is_changed()
+        && !viss_entities.is_changed()
+        && !obstacle_entities.is_changed()
+        && !wall_entities.is_changed()
+    {
+        return;
+    }
+    *previous = Some(key);
+    let mut visible = Visible::default();
     if let Some(sector) = find_player_sector(start, &map) {
         let yaw = transform.rotation.to_euler(EulerRot::XYZ).2;
-        let width = effective_fov(&view_info).to_radians();
         let step = width / (RAY_COUNT - 1) as f32;
         // Cull closed blocks by distance once per frame, not once per ray.
         let blocks: Vec<_> = map

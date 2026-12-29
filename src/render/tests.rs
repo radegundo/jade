@@ -218,3 +218,147 @@ fn portal_minimap_east() {
 fn portal_minimap_west() {
     doorway(false, true);
 }
+
+#[test]
+fn pause_recapture_sprint_and_reset_drive_the_player() {
+    use bevy::input::mouse::AccumulatedMouseMotion;
+    use bevy::window::{CursorOptions, PrimaryWindow};
+    let mut app = App::new();
+    let mut time = Time::<()>::default();
+    time.advance_by(std::time::Duration::from_millis(20));
+    app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+        .init_asset::<Image>()
+        .insert_resource(menu::Menu::new(false))
+        .insert_resource(LevelName("test".into()))
+        .insert_resource(fixture())
+        .insert_resource(time)
+        .init_resource::<ButtonInput<KeyCode>>()
+        .init_resource::<ButtonInput<MouseButton>>()
+        .init_resource::<AccumulatedMouseMotion>()
+        .init_resource::<ViewInfo>()
+        .add_plugins(OwnInputPlugin);
+    let window = app
+        .world_mut()
+        .spawn((Window::default(), PrimaryWindow, CursorOptions::default()))
+        .id();
+    let player = app
+        .world_mut()
+        .spawn((Player, Transform::from_xyz(65., 50., 0.)))
+        .id();
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    for key in [
+        KeyCode::Escape,
+        KeyCode::KeyW,
+        KeyCode::ShiftLeft,
+        KeyCode::KeyM,
+        KeyCode::F1,
+    ] {
+        keys.press(key);
+    }
+    app.update();
+    assert!(app.world().get::<CursorOptions>(window).unwrap().visible);
+    let state = app.world().resource::<input::Controls>();
+    assert!(state.minimap && state.hud);
+    assert_eq!(
+        app.world().get::<Transform>(player).unwrap().translation.x,
+        65.
+    );
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .reset_all();
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::Escape);
+    app.update();
+    assert!(!app.world().get::<CursorOptions>(window).unwrap().visible);
+    let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+    keys.reset_all();
+    keys.press(KeyCode::KeyW);
+    keys.press(KeyCode::ShiftLeft);
+    keys.press(KeyCode::KeyM);
+    keys.press(KeyCode::F1);
+    app.update();
+    let state = app.world().resource::<input::Controls>();
+    assert!(!state.minimap && !state.hud);
+    assert!((app.world().get::<Transform>(player).unwrap().translation.x - 68.3).abs() < 0.001);
+    app.world_mut().resource_mut::<ViewInfo>().pitch = 1.;
+    app.world_mut()
+        .resource_mut::<ButtonInput<KeyCode>>()
+        .press(KeyCode::KeyR);
+    app.update();
+    assert_eq!(
+        app.world().get::<Transform>(player).unwrap().translation,
+        SPAWN.extend(0.)
+    );
+    assert_eq!(app.world().resource::<ViewInfo>().pitch, 0.);
+    // Repeatedly switch via the same systems used by the live pause menu.
+    for (steps, name, count) in [(3, "foundry", 8), (4, "tidal", 10), (2, "atrium", 9)] {
+        let mut tap = |key| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(key);
+            app.update();
+        };
+        tap(KeyCode::Escape);
+        for _ in 0..steps {
+            tap(KeyCode::ArrowDown);
+        }
+        tap(KeyCode::Enter);
+        assert_eq!(app.world().resource::<LevelName>().0, name);
+        assert_eq!(app.world().resource::<Map>().sectors.len(), count);
+        assert!(app.world().resource::<menu::Menu>().playing());
+    }
+}
+
+#[test]
+fn idle_frames_reuse_visibility_but_view_changes_recast() {
+    #[derive(Resource, Default)]
+    struct Writes(usize);
+    let mut app = App::new();
+    app.init_resource::<ViewInfo>()
+        .init_resource::<PlayerCameraCache>()
+        .init_resource::<VissEntities>()
+        .init_resource::<ObstacleEntities>()
+        .init_resource::<Writes>()
+        .add_systems(Update, render)
+        .add_systems(
+            Update,
+            (|changed: Query<(), Changed<Visibility>>, mut writes: ResMut<Writes>| {
+                writes.0 += changed.iter().count()
+            })
+            .after(render),
+        );
+    let id = app.world_mut().spawn(Visibility::Hidden).id();
+    let mut walls = WallEntities::default();
+    walls.by_key.insert(
+        WallKey {
+            sector_id: 0,
+            wall_index: 0,
+            surface: WallSurface::Lower,
+        },
+        id,
+    );
+    app.insert_resource(fixture()).insert_resource(walls);
+    app.world_mut()
+        .resource_mut::<PlayerCameraCache>()
+        .transform = Transform::from_xyz(50., 50., 0.);
+    app.update();
+    app.update();
+    assert_eq!(app.world().resource::<Writes>().0, 1);
+    app.world_mut().resource_mut::<ViewInfo>().pitch = 0.25;
+    app.update();
+    app.world_mut()
+        .resource_mut::<PlayerCameraCache>()
+        .transform
+        .translation
+        .x = -20.;
+    app.update();
+    assert_eq!(app.world().resource::<Writes>().0, 3);
+    assert_eq!(
+        *app.world().get::<Visibility>(id).unwrap(),
+        Visibility::Hidden
+    );
+    app.insert_resource(fixture());
+    app.update();
+    assert_eq!(app.world().resource::<Writes>().0, 4);
+}

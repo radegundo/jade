@@ -10,7 +10,9 @@ impl Plugin for RelativeMapPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (draw_walls, draw_rays, draw_player).after(crate::map::update_eye_height),
+            (draw_walls, draw_rays, draw_player)
+                .after(crate::map::update_eye_height)
+                .run_if(|controls: Res<input::Controls>| controls.minimap),
         );
     }
 }
@@ -49,7 +51,11 @@ pub fn draw_rays(
     view_info: Res<ViewInfo>,
 ) {
     if let Some(sector) = find_player_sector(player_cache.transform.translation.truncate(), &map) {
-        for i in 0..RAY_COUNT {
+        // The 250 px inset doesn't need one ray per full-screen column.
+        // Sample both edges of the fan; leave the 3D visibility pass untouched.
+        const INTERVALS: usize = 480;
+        for sample in 0..=INTERVALS {
+            let i = sample * (RAY_COUNT - 1) / INTERVALS;
             if let Some(hit) = get_hit_sector(&player_cache.transform, &view_info, sector, &map, i)
             {
                 let rel_hit_pos = get_relative_coords(&player_cache.transform, hit);

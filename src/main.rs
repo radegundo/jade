@@ -6,9 +6,11 @@ use bevy::{
 
 use crate::{input::OwnInputPlugin, map::MapPlugin, render::RenderPlugin};
 
+mod cli;
 mod collision;
 mod input;
 mod map;
+mod menu;
 mod ray;
 mod render;
 mod systems;
@@ -21,8 +23,24 @@ const EYE_OFFSET: f32 = 1.6;
 
 const RAY_COUNT: usize = WINDOW_WIDTH;
 
+#[derive(Resource)]
+struct LevelName(String);
+
 fn main() {
-    App::new()
+    let args = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    let (name, save) = match cli::select(&args) {
+        Ok(Some(level)) => level,
+        Ok(None) => return,
+        Err(reason) => {
+            eprintln!("jade: {reason}");
+            std::process::exit(1);
+        }
+    };
+    let mut app = App::new();
+    app.insert_resource(LevelName(name))
         .add_plugins(
             DefaultPlugins
                 .set(bevy::render::RenderPlugin {
@@ -46,7 +64,9 @@ fn main() {
                     ..default()
                 }),
         )
-        .add_systems(Startup, setup)
+        .insert_resource(menu::Menu::new(args.is_empty()))
+        .add_systems(Startup, (setup, menu::setup))
+        .add_systems(Update, menu::paint.after(menu::navigate))
         .add_plugins(RenderPlugin)
         .add_plugins(MapPlugin)
         .add_plugins(OwnInputPlugin)
@@ -63,9 +83,9 @@ fn main() {
                 .chain()
                 .after(input::input),
         )
-        .add_systems(Update, update_fps)
-        .add_systems(Update, toggle_fps_visible)
-        .run();
+        .add_systems(Update, update_hud.after(input::input));
+    let map = map::save::from_save(save, app.world().resource::<AssetServer>());
+    app.insert_resource(map).run();
 }
 
 #[derive(Component)]
@@ -74,23 +94,11 @@ pub struct Player;
 #[derive(Component)]
 struct FpsCounterMarker;
 
-#[derive(Resource)]
-pub struct FpsState {
-    pub visible: bool,
+#[derive(Resource, Default)]
+struct FpsState {
     frame_count: u32,
     elapsed: f32,
     display_value: f32,
-}
-
-impl Default for FpsState {
-    fn default() -> Self {
-        Self {
-            visible: true,
-            frame_count: 0,
-            elapsed: 0.0,
-            display_value: 0.0,
-        }
-    }
 }
 
 #[derive(Resource)]
@@ -129,7 +137,7 @@ fn update_player_cache(
 }
 
 fn setup(mut commands: Commands) {
-    commands.spawn(Camera3d::default());
+    commands.spawn((Camera3d::default(), IsDefaultUiCamera));
 
     let minimap_size = UVec2::new(250, 250);
     let margin = 20;
@@ -151,12 +159,14 @@ fn setup(mut commands: Commands) {
     ));
 
     commands.spawn((
-        Text::new("FPS: --"),
+        Text::new("Jade"),
+        BackgroundColor(Color::srgba(0.01, 0.04, 0.05, 0.86)),
         TextFont::from_font_size(18.0),
-        TextColor(Color::srgb(0.3, 1.0, 0.3)),
+        TextColor(Color::srgb(0.6, 1.0, 0.85)),
         Node {
             position_type: PositionType::Absolute,
-            bottom: Val::Px(10.0),
+            padding: UiRect::all(Val::Px(12.0)),
+            bottom: Val::Px(16.0),
             left: Val::Px(10.0),
             ..default()
         },
@@ -186,36 +196,42 @@ fn sync_camera_to_player(
     }
 }
 
-fn update_fps(
+fn update_hud(
     time: Res<Time>,
     mut state: ResMut<FpsState>,
-    mut query: Query<&mut Text, With<FpsCounterMarker>>,
+    level: Res<LevelName>,
+    controls: Res<input::Controls>,
+    mut hud: Single<(&mut Text, &mut Visibility), With<FpsCounterMarker>>,
+    mut minimap: Single<&mut Camera, With<Camera2d>>,
 ) {
     state.frame_count += 1;
     state.elapsed += time.delta_secs();
-    if state.elapsed >= 0.4 {
+    let refresh = state.elapsed >= 0.4;
+    if refresh {
         state.display_value = state.frame_count as f32 / state.elapsed;
         state.frame_count = 0;
-        state.elapsed = 0.0;
-        if let Ok(mut text) = query.single_mut() {
-            text.0 = format!("FPS: {:.1}", state.display_value);
-        }
+        state.elapsed = 0.;
     }
-}
-
-fn toggle_fps_visible(
-    keyboard: Res<ButtonInput<KeyCode>>,
-    mut state: ResMut<FpsState>,
-    mut query: Query<&mut Visibility, With<FpsCounterMarker>>,
-) {
-    if keyboard.just_pressed(KeyCode::F1) {
-        state.visible = !state.visible;
-        if let Ok(mut vis) = query.single_mut() {
-            *vis = if state.visible {
-                Visibility::Visible
-            } else {
-                Visibility::Hidden
-            };
-        }
+    if !refresh && !controls.is_changed() {
+        return;
     }
+    minimap.is_active = controls.captured && controls.minimap;
+    let (text, visibility) = &mut *hud;
+    **visibility = if controls.hud && controls.captured {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    };
+    let status = if controls.reset > 0. {
+        "RESET  /  Back at spawn"
+    } else if controls.sprint {
+        "SPRINT"
+    } else {
+        "WALK"
+    };
+    let radar = if controls.minimap { "on" } else { "off" };
+    text.0 = format!(
+        "JADE   /   {}     {status}     {:.0} FPS\nWASD move   Shift sprint   R reset   M map: {radar}   F1 HUD   Esc pause",
+        level.0, state.display_value
+    );
 }

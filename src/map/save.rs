@@ -4,8 +4,7 @@
 //! The `Save*` structs below are a byte-for-byte copy of that project's disk
 //! model — the JSON is the shared contract, so keep the two files in sync.
 //!
-//! Which map is loaded is controlled by [`MAP_NAME`] (change it to switch
-//! levels) and `setup_map` falls back to the embedded sample when the file is missing.
+//! Explicit selections and headless checks use the same validated disk model.
 
 use bevy::math::Vec2;
 use bevy::prelude::*;
@@ -76,26 +75,25 @@ pub struct SaveObstacle {
 
 //------------------------------LOADING------------------------------
 
-/// Sanitize a map name and build its `.json` path (mirrors `jade-ed`).
-pub fn map_path(name: &str) -> String {
-    let clean: String = name
-        .trim()
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let file = if clean.is_empty() { "unnamed" } else { &clean };
-    format!("{MAPS_DIR}/{file}.json")
+pub fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+}
+
+pub fn read_map(name: &str) -> Result<SaveMap, String> {
+    if !valid_name(name) {
+        return Err("expected a map name using only A-Z, a-z, 0-9, _ or -".into());
+    }
+    let path = format!("{MAPS_DIR}/{name}.json");
+    let json = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    parse_map(&json).map_err(|e| format!("{path}: {e}"))
 }
 
 /// Disk model → renderer `Map` (path strings become handles). `server.load`
 /// deduplicates by path, so shared textures stay shared, including in the embedded sample.
-fn from_save(save: SaveMap, server: &AssetServer) -> Map {
+pub(crate) fn from_save(save: SaveMap, server: &AssetServer) -> Map {
     let vertices = save.vertices;
     let sectors = save
         .sectors
@@ -163,21 +161,22 @@ fn obstacle_from_save(o: SaveObstacle, sector_id: usize, server: &AssetServer) -
     }
 }
 
+#[cfg(test)]
 pub fn load_map(name: &str, server: &AssetServer) -> Result<Map, String> {
-    let json = std::fs::read_to_string(map_path(name)).map_err(|e| e.to_string())?;
-    Ok(from_save(parse_map(&json)?, server))
+    Ok(from_save(read_map(name)?, server))
 }
 
-pub(super) fn fallback(server: &AssetServer) -> Map {
-    let sample = parse_map(include_str!("../../assets/maps/sample.json"))
-        .expect("embedded sample must be valid");
-    from_save(sample, server)
+pub fn fallback() -> SaveMap {
+    parse_map(include_str!("../../assets/maps/sample.json")).expect("embedded sample must be valid")
 }
 
 fn parse_map(json: &str) -> Result<SaveMap, String> {
     let save: SaveMap = serde_json::from_str(json).map_err(|e| e.to_string())?;
     if save.version > SAVE_VERSION {
         return Err(format!("unsupported map version {}", save.version));
+    }
+    if save.vertices.iter().any(|v| !v.is_finite()) {
+        return Err("nonfinite vertex".into());
     }
     let texture = |name: &str| -> Result<(), String> {
         if name.contains([':', '#', '\\', '\0'])
@@ -189,7 +188,11 @@ fn parse_map(json: &str) -> Result<SaveMap, String> {
     };
     let mut spawn_ok = false;
     for (index, sector) in save.sectors.iter().enumerate() {
-        if sector.id != index || sector.ceiling_height - sector.floor_height <= crate::EYE_OFFSET {
+        if !sector.floor_height.is_finite()
+            || !sector.ceiling_height.is_finite()
+            || sector.id != index
+            || sector.ceiling_height - sector.floor_height <= crate::EYE_OFFSET
+        {
             return Err(format!("sector {index}: invalid id or headroom"));
         }
         texture(&sector.floor_texture)?;
@@ -247,7 +250,13 @@ fn parse_map(json: &str) -> Result<SaveMap, String> {
             texture(&obstacle.side_texture)?;
             texture(&obstacle.top_texture)?;
             texture(&obstacle.bottom_texture)?;
-            if !ids.insert(obstacle.id) || obstacle.top <= obstacle.bottom {
+            if !obstacle.top.is_finite()
+                || !obstacle.bottom.is_finite()
+                || obstacle.id == usize::MAX
+                || obstacle.edges.iter().any(|w| w.back.is_some())
+                || !ids.insert(obstacle.id)
+                || obstacle.top <= obstacle.bottom
+            {
                 return Err(format!("sector {index}: invalid obstacle"));
             }
             if check_loop(&obstacle.edges)?
@@ -325,4 +334,96 @@ fn reject_one_way_portals_and_unsafe_texture_names() {
     assert!(parse_map(&serde_json::to_string(&bad).unwrap()).is_err());
     map.sectors[0].floor_texture = "../private.png".into();
     assert!(parse_map(&serde_json::to_string(&map).unwrap()).is_err());
+}
+
+#[test]
+fn atrium_all_portals_are_walkable_in_both_directions() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>();
+    let map = load_map("atrium", app.world().resource::<AssetServer>()).unwrap();
+    let center = |i: usize| Vec2::new(10.0 + 40.0 * (i % 3) as f32, 10.0 + 40.0 * (i / 3) as f32);
+    assert_eq!(map.sectors.len(), 9);
+    let mut traversed = 0;
+    for (i, s) in map.sectors.iter().enumerate() {
+        for wall in &s.walls {
+            let Some(back) = &wall.back_side_def else {
+                continue;
+            };
+            let start = center(i);
+            let end = center(back.facing);
+            let step = (end - start) / 8.0;
+            let mut pos = start;
+            for _ in 0..8 {
+                pos = crate::collision::walk(&map, pos, step);
+            }
+            assert_eq!(pos, end, "sector {i} to {}", back.facing);
+            traversed += 1;
+        }
+    }
+    assert_eq!(traversed, 24);
+}
+
+#[test]
+fn reject_overflowing_map_numbers() {
+    let source = include_str!("../../assets/maps/test.json");
+    for key in ["ceiling_height", "floor_height", "top", "bottom"] {
+        let mut value: serde_json::Value = serde_json::from_str(source).unwrap();
+        let sector = &mut value["sectors"][0];
+        let obj = if key.ends_with("height") {
+            sector
+        } else {
+            &mut sector["obstacles"][0]
+        };
+        obj[key] = serde_json::json!(1e100);
+        assert!(parse_map(&value.to_string()).is_err(), "accepted {key}");
+    }
+    let mut value: serde_json::Value = serde_json::from_str(source).unwrap();
+    value["vertices"][0][0] = serde_json::json!(1e100);
+    assert!(parse_map(&value.to_string()).is_err());
+}
+
+#[test]
+fn gallery_routes_reach_every_room_in_both_directions() {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>();
+    for (name, n) in [("foundry", 8), ("tidal", 10)] {
+        let map = load_map(name, app.world().resource::<AssetServer>()).unwrap();
+        assert_eq!(map.sectors.len(), n);
+        let centers: Vec<_> = map
+            .sectors
+            .iter()
+            .map(|s| {
+                let mut low = Vec2::splat(f32::INFINITY);
+                let mut high = -low;
+                for wall in &s.walls {
+                    let p = map.vertices[wall.start_idx];
+                    low = low.min(p);
+                    high = high.max(p);
+                }
+                (low + high) * 0.5
+            })
+            .collect();
+        assert_eq!(centers[0], crate::SPAWN);
+        let mut seen = std::collections::HashSet::new();
+        let mut queue = vec![0];
+        while let Some(i) = queue.pop() {
+            if !seen.insert(i) {
+                continue;
+            }
+            for wall in &map.sectors[i].walls {
+                if let Some(back) = &wall.back_side_def {
+                    let j = back.facing;
+                    let mut pos = centers[i];
+                    for _ in 0..8 {
+                        pos = crate::collision::walk(&map, pos, (centers[j] - centers[i]) / 8.);
+                    }
+                    assert_eq!(pos, centers[j], "{name}: {i} to {j}");
+                    queue.push(j);
+                }
+            }
+        }
+        assert_eq!(seen.len(), n);
+    }
 }

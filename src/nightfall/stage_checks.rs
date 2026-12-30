@@ -464,3 +464,94 @@ fn the_platform_resolves_the_deadline_and_boarding_before_an_incoming_hit() {
         }
     }
 }
+#[test]
+fn the_last_catch_tick_a_miss_and_a_double_arrival_share_one_clock() {
+    let (map, base) = station("nightfall");
+    for hz in [30_u32, 60, 120, 240] {
+        for (range, count, caught, hull) in [(7.45, 1, 1, 100), (7.50, 1, 0, 80), (2.4, 2, 1, 80)] {
+            let mut f = Fight::load_sheet(base.route.sheet.clone(), &map, 0.);
+            let mut p = f.route.sheet.spawn;
+            f.dash = DASH;
+            f.started = true;
+            let at = p.extend(1.6) + Vec3::X * range;
+            f.shots = vec![
+                Bolt {
+                    pos: at,
+                    start: at,
+                    dir: Vec3::NEG_X,
+                    passed: false
+                };
+                count
+            ];
+            for i in 0..hz / 2 {
+                f.guard.input(i == 0, true);
+                f.advance(1. / f64::from(hz), &map, &mut p, forward());
+            }
+            assert_eq!(f.guard.attempts, 1);
+            assert_eq!(
+                (f.guard.caught, f.hull, f.dash == 0.),
+                (caught, hull, caught == 1)
+            );
+            assert_eq!(
+                f.cues
+                    .iter()
+                    .filter(|c| matches!(c, Cue::Return(_)))
+                    .count(),
+                caught as usize
+            );
+            assert!(f.shots.is_empty());
+            assert_eq!(f.combat_ticks, 60);
+            eprintln!(
+                "Hz {hz} range {range} incoming {count} catches {caught} hull {hull} dash {:.3}",
+                f.dash
+            );
+        }
+    }
+}
+
+#[test]
+fn final_return_arms_boarding_and_the_next_tick_races_the_bell() {
+    let (map, base) = station("nf_platform");
+    let mut reference = None;
+    for hz in [30_u32, 60, 120, 240] {
+        let mut f = Fight::load_sheet(base.route.sheet.clone(), &map, 0.);
+        let mut p = f.route.sheet.exit.unwrap();
+        f.crossing(Vec2::new(70., 50.), p);
+        f.hp = [0, 0, 3];
+        f.started = true;
+        f.cues.clear();
+        let eye = p.extend(crate::map::combat_eye(p, &map).unwrap());
+        let target = f.centers[2];
+        let dir = (eye - target).normalize();
+        let c = Control {
+            front: -dir.xy().normalize(),
+            eye: eye.z,
+            ..default()
+        };
+        f.shots.push(Bolt {
+            start: target,
+            pos: eye - dir * 2.7,
+            dir,
+            passed: false,
+        });
+        assert!(!f.ready_to_leave());
+        for i in 0..hz / 2 {
+            f.guard.input(i == 0, true);
+            f.advance(1. / f64::from(hz), &map, &mut p, c);
+        }
+        let outcome = (
+            f.combat_ticks,
+            f.guard.caught,
+            f.guard.hits,
+            f.stage(),
+            f.hull,
+            f.route.extracted,
+        );
+        assert_eq!(outcome, *reference.get_or_insert(outcome));
+        assert_eq!((f.guard.caught, f.guard.hits, f.hull), (1, 1, 100));
+        assert_eq!((f.stage(), f.route.extracted), (Stage::Cleared, true));
+        assert!(f.shots.is_empty() && f.guard.darts.is_empty());
+        assert_eq!(f.cues.iter().filter(|c| **c == Cue::Clear).count(), 1);
+        eprintln!("Hz {hz} return by platform {outcome:?}");
+    }
+}

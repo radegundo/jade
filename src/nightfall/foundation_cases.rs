@@ -727,3 +727,58 @@ fn unfocusing_cancels_pressed_edges_and_restarting_requires_trigger_release() {
     assert!(f.locked && f.shots.is_empty());
     assert_eq!(position(&app, player), SPAWN);
 }
+
+fn weapon_lane(map: &Map, burst: bool, distance: f32) -> (Fight, Vec2, Control) {
+    let pos = Vec2::new(45., 50.);
+    let eye = crate::map::combat_eye(pos, map).unwrap();
+    let mut fight = Fight {
+        burst,
+        want: burst,
+        timers: [80.; 3],
+        hp: [3, 0, 0],
+        hull: 60,
+        ..default()
+    };
+    fight.centers[0] = (pos + Vec2::X * distance).extend(eye);
+    let held = Control {
+        front: Vec2::X,
+        eye,
+        hold: true,
+        ..default()
+    };
+    (fight, pos, held)
+}
+
+#[test]
+fn weapon_range_and_recovery_bound_the_number_of_ticks_to_kill() {
+    let map = step_room();
+    for burst in [false, true] {
+        let recovery = if burst { 78 } else { 20 };
+        for distance in [3., 8., 12., 15., 16., 17., 22., 30., 32., 33., 42.] {
+            let (mut f, mut pos, held) = weapon_lane(&map, burst, distance);
+            let mut fired = Vec::new();
+            for tick in 0..=240 {
+                let serial = f.serial;
+                f.advance(1. / 120., &map, &mut pos, held);
+                if f.serial != serial {
+                    fired.push(tick);
+                }
+                f.cues.clear();
+                if f.ended() {
+                    break;
+                }
+            }
+            assert_eq!(fired.first(), Some(&0));
+            assert!(fired.windows(2).all(|pair| pair[1] - pair[0] == recovery));
+            if burst && distance > 32. {
+                assert_eq!((f.hp[0], f.landed, f.hull), (3, 0, 60));
+            } else {
+                let triggers = if burst && distance <= 15. { 1 } else { 3 };
+                assert_eq!(f.hp[0], 0);
+                assert_eq!(fired.len(), triggers, "burst={burst}, distance={distance}");
+                // Repair checks armour contact rather than the centre of the machine.
+                assert_eq!(f.hull, if distance <= 16. { 80 } else { 60 });
+            }
+        }
+    }
+}

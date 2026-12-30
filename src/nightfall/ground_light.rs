@@ -44,7 +44,33 @@ impl Plate {
             .clamp(Vec2::ZERO, Vec2::splat((SIZE - 1) as f32))
             .as_uvec2()
     }
-    fn strip(&mut self, a: Vec2, b: Vec2, radius: f32, channel: usize, gain: f32) {
+    fn stamp(&mut self, map: &Map, geo: &Geo, moon: Vec2) {
+        let mut strokes = Strokes::default();
+        strokes.gather(map, geo, moon);
+        let spacing = self.span / SIZE as f32;
+        let xs: [f32; SIZE as usize] =
+            std::array::from_fn(|x| self.lo.x + (x as f32 + 0.5) * spacing.x);
+        let mut nearest = vec![f32::INFINITY; self.pixels.len()];
+        for Layer { brush, spans } in strokes.layers {
+            nearest.fill(f32::INFINITY);
+            for (a, b) in spans {
+                self.distance_to_span(&mut nearest, &xs, spacing.y, a, b, brush.radius);
+            }
+            for (pixel, &distance) in self.pixels.iter_mut().zip(&nearest) {
+                let t = sat(1. - distance.sqrt() / brush.radius);
+                pixel[brush.channel] = pixel[brush.channel].max((t * t * brush.gain * 255.) as u8);
+            }
+        }
+    }
+    fn distance_to_span(
+        &self,
+        nearest: &mut [f32],
+        xs: &[f32],
+        row_height: f32,
+        a: Vec2,
+        b: Vec2,
+        radius: f32,
+    ) {
         let u = a.min(b) - Vec2::splat(radius);
         let v = a.max(b) + Vec2::splat(radius);
         if u.cmpgt(self.lo + self.span).any() || v.cmplt(self.lo).any() {
@@ -52,18 +78,52 @@ impl Plate {
         }
         let start = self.grid(u);
         let end = self.grid(v);
+        let columns = start.x as usize..=end.x as usize;
         let edge = b - a;
         let inv = 1. / edge.length_squared().max(0.0001);
         for y in start.y..=end.y {
-            for x in start.x..=end.x {
-                let p = self.lo + (Vec2::new(x as f32, y as f32) + 0.5) * (self.span / SIZE as f32);
-                let d = p - a;
-                let len = (d - edge * sat(d.dot(edge) * inv)).length();
-                let t = sat(1. - len / radius);
-                let intensity = t * t * gain;
-                let dst = &mut self.pixels[(y * SIZE + x) as usize][channel];
-                *dst = (*dst).max((intensity * 255.) as u8);
+            let dy = self.lo.y + (y as f32 + 0.5) * row_height - a.y;
+            let row = &mut nearest[(y * SIZE) as usize..((y + 1) * SIZE) as usize];
+            for (&x, best) in xs[columns.clone()].iter().zip(&mut row[columns.clone()]) {
+                let dx = x - a.x;
+                let along = sat((dx * edge.x + dy * edge.y) * inv);
+                let x_dist = dx - edge.x * along;
+                let y_dist = dy - edge.y * along;
+                *best = best.min(x_dist * x_dist + y_dist * y_dist);
             }
+        }
+    }
+}
+
+/// Maximum intensity for a given brush is its falloff at the nearest span.
+#[derive(Clone, Copy, PartialEq)]
+struct Brush {
+    channel: usize,
+    radius: f32,
+    gain: f32,
+}
+struct Layer {
+    brush: Brush,
+    spans: Vec<(Vec2, Vec2)>,
+}
+#[derive(Default)]
+struct Strokes {
+    layers: Vec<Layer>,
+}
+impl Strokes {
+    fn strip(&mut self, a: Vec2, b: Vec2, radius: f32, channel: usize, gain: f32) {
+        let brush = Brush {
+            channel,
+            radius,
+            gain,
+        };
+        if let Some(layer) = self.layers.iter_mut().find(|layer| layer.brush == brush) {
+            layer.spans.push((a, b));
+        } else {
+            self.layers.push(Layer {
+                brush,
+                spans: vec![(a, b)],
+            });
         }
     }
     fn edge(&mut self, map: &Map, w: &LineDef, height: f32, moon: Vec2) {
@@ -79,7 +139,7 @@ impl Plate {
             self.strip(a + drift * t, b + drift * t, 2.4 + t, 3, 1. - 0.65 * t);
         }
     }
-    fn stamp(&mut self, map: &Map, geo: &Geo, moon: Vec2) {
+    fn gather(&mut self, map: &Map, geo: &Geo, moon: Vec2) {
         for sector in &map.sectors {
             for w in &sector.walls {
                 if collision::passage(map, sector, w).is_none() {
@@ -98,6 +158,7 @@ impl Plate {
                 }
             }
         }
+        let mut seen = std::collections::HashSet::new();
         for (a, b, ink) in geo.fixtures() {
             if a.z.max(b.z) < 2.4 {
                 continue;
@@ -108,7 +169,16 @@ impl Plate {
                 MOON => (1, 8.5, 0.63),
                 _ => (1, 10.4, 1.),
             };
-            self.strip(a.xy(), b.xy(), radius, channel, strength);
+            let a = a.xy();
+            let b = b.xy();
+            let key = (
+                ink,
+                a.to_array().map(f32::to_bits),
+                b.to_array().map(f32::to_bits),
+            );
+            if seen.insert(key) {
+                self.strip(a, b, radius, channel, strength);
+            }
         }
     }
 }

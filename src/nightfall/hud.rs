@@ -398,7 +398,14 @@ impl Draw<'_> {
             }
         };
         if f.damage > 0. {
-            mark(alert(f.hit_dir), Vec2::new(91., 65.), 11., 4);
+            // A pressure vent has no horizontal bearing. Point down to the
+            // grate underfoot instead of painting a red point over the sight.
+            let direction = if f.hit_dir == Vec2::ZERO {
+                Vec2::Y
+            } else {
+                alert(f.hit_dir)
+            };
+            mark(direction, Vec2::new(91., 65.), 11., 4);
         }
         if !f.started || f.ended() {
             return;
@@ -426,7 +433,60 @@ impl Draw<'_> {
         let points = [tip, base + n, base - n].map(|v| v.round().as_ivec2().into());
         self.cut(&points, c);
     }
-    fn speed(&mut self, f: &Fight, front: Vec2) {
+    // Broken ink along the struck edge. The grain is fixed on the paper:
+    // only the width of the band recedes, with no cycling noise or full flash.
+    fn bruise(&mut self, f: &Fight, front: Vec2, opt: &Options) {
+        if f.damage <= 0. || opt.calm || !opt.prefs.flashes || f.paused || f.ended() {
+            return;
+        }
+        let source = if f.hit_dir == Vec2::ZERO {
+            Vec2::Y
+        } else {
+            Vec2::new(-f.hit_dir.dot(front.perp()), -f.hit_dir.dot(front))
+        };
+        let pressure = ease(f.damage / 0.38);
+        for (face, span) in [
+            (Vec2::NEG_Y, W),
+            (Vec2::Y, W),
+            (Vec2::NEG_X, H),
+            (Vec2::X, H),
+        ] {
+            let force = face.dot(source).max(0.);
+            if force < 0.01 {
+                continue;
+            }
+            for a in 0..span {
+                let along = (a as f32 + 0.5) * 2. / span as f32 - 1.;
+                let bias = if span == W { source.x } else { source.y };
+                let falloff = (1. - (along - bias).abs() * 0.72).max(0.);
+                let nick = ((a / 7 * 37 + a / 13 * 19).rem_euclid(17)) as f32;
+                let extent = (15. + nick) * pressure * force * falloff;
+                for z in 0..extent as i32 {
+                    let hatch = (a + z * 2).rem_euclid(11);
+                    let grain = ((a * 39 + z * 71 + (a ^ (z * 5)) * 11).rem_euclid(29)) as f32;
+                    let density = 1. - z as f32 / extent;
+                    if grain > 28. * density || hatch == 0 {
+                        continue;
+                    }
+                    let ink = if z < 2 || hatch < 4 {
+                        BLACK
+                    } else if hatch < 7 {
+                        press::SUN
+                    } else {
+                        press::LIVERY
+                    };
+                    let (x, y) = if span == W {
+                        (a, if face.y < 0. { z } else { H - 1 - z })
+                    } else {
+                        (if face.x < 0. { z } else { W - 1 - z }, a)
+                    };
+                    self.rect(x, y, 1, 1, ink);
+                }
+            }
+        }
+    }
+
+    fn speed(&mut self, f: &Fight, front: Vec2, flashes: bool) {
         let c = Vec2::new(319.5, 179.5);
         let edge = |a: f32| {
             let u = Vec2::from_angle(a);
@@ -466,19 +526,23 @@ impl Draw<'_> {
                 }
             }
         }
-        if f.damage > 0. {
-            let d = Vec2::new(-f.hit_dir.dot(front.perp()), -f.hit_dir.dot(front));
+        if flashes && f.damage > 0. {
+            let d = if f.hit_dir == Vec2::ZERO {
+                Vec2::Y
+            } else {
+                Vec2::new(-f.hit_dir.dot(front.perp()), -f.hit_dir.dot(front))
+            };
             let age = 0.38 - f.damage;
             let off = d.to_angle();
             let strength = tail(age, 0.38);
-            for k in -13i32..=13 {
-                let r = k as f32 / 13.;
+            for k in -9i32..=9 {
+                let r = k as f32 / 9.;
                 let jitter = ((k * 19).rem_euclid(11) as f32 / 10.).powi(2);
                 let dir = edge(off + r * 1.19);
-                let length = (0.065 + 0.29 * jitter) * strength * (1. - r * r * 0.62);
+                let length = (0.046 + 0.18 * jitter) * strength * (1. - r * r * 0.62);
                 let a = c + dir * (1. - length);
                 let b = c + dir * 1.09;
-                let w = (8. + jitter * 19.) * strength;
+                let w = (4. + jitter * 10.) * strength;
                 self.sliver(
                     a,
                     b,
@@ -1157,8 +1221,10 @@ pub(super) fn paint(
     if f.paused || f.ended() {
         d.banner(&f, &opt, &book, audio.silent());
     } else {
+        let front = (player.rotation * Vec3::X).xy();
+        d.bruise(&f, front, &opt);
         if !opt.calm && opt.prefs.streaks {
-            d.speed(&f, (player.rotation * Vec3::X).xy());
+            d.speed(&f, front, opt.prefs.flashes);
         }
         d.tally(&f, opt.calm);
         d.vitals(&f);
@@ -1166,7 +1232,7 @@ pub(super) fn paint(
             d.print(16, 292, "ASSIST", 1, MOON);
         }
         d.aim(&f, opt.calm);
-        d.direction(&f, (player.rotation * Vec3::X).xy(), opt.calm);
+        d.direction(&f, front, opt.calm);
         if opt.prefs.large_sight {
             for dx in [-1, 1] {
                 d.rect(318 + dx * 13, 178, 5, 4, BLACK);
@@ -1262,6 +1328,49 @@ mod tests {
             assert!(lit(&one) > 85);
             assert_eq!(lit(&both), 2 * lit(&one));
         }
+    }
+
+    #[test]
+    fn damage_stays_on_the_incoming_edge_and_vent_marks_point_below_the_sight() {
+        let mut pixels = vec![0; (W * H * 4) as usize];
+        let mut d = Draw(&mut pixels, EDITIONS[0], false);
+        let mut f = Fight {
+            damage: 0.38,
+            hit_dir: Vec2::Y,
+            ..default()
+        };
+        let mut opt = Options::default();
+        for (dir, side) in [
+            (Vec2::Y, 0),
+            (-Vec2::Y, 1),
+            (Vec2::X, 2),
+            (Vec2::NEG_X, 3),
+            (Vec2::ZERO, 3),
+        ] {
+            d.0.fill(0);
+            f.hit_dir = dir;
+            d.bruise(&f, Vec2::X, &opt);
+            let mut n = 0;
+            for (p, colour) in d.0.as_chunks::<4>().0.iter().enumerate() {
+                if colour[3] == 0 {
+                    continue;
+                }
+                let (x, y) = (p as i32 % W, p as i32 / W);
+                assert!([x < 32, x >= W - 32, y < 32, y >= H - 32][side]);
+                n += 1;
+            }
+            assert!(n > 300);
+        }
+        d.0.fill(0);
+        opt.prefs.flashes = false;
+        d.bruise(&f, Vec2::X, &opt);
+        opt.prefs.flashes = true;
+        opt.calm = true;
+        d.bruise(&f, Vec2::X, &opt);
+        assert!(d.0.iter().all(|v| *v == 0));
+        d.direction(&f, Vec2::X, true);
+        assert!(d.0[..(W * 204 * 4) as usize].iter().all(|v| *v == 0));
+        assert!(d.0.iter().any(|v| *v != 0));
     }
 
     #[test]

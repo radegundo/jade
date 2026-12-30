@@ -75,8 +75,15 @@ impl Draw<'_> {
             let selected = row == i;
             let col = if selected { BONE } else { LIGHT };
             if selected {
-                self.rect(115, y - 4, 410, if page.title() { 26 } else { 15 }, SHADE);
-                self.rect(115, y - 4, 4, if page.title() { 26 } else { 15 }, SUN);
+                let height = if page.title() {
+                    26
+                } else if page == Page::Keys {
+                    14
+                } else {
+                    15
+                };
+                self.rect(115, y - 4, 410, height, SHADE);
+                self.rect(115, y - 4, 4, height, SUN);
             }
             if page.title() {
                 self.print(141, y, page.label(i), 2, col);

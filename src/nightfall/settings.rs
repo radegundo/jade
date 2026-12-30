@@ -326,7 +326,7 @@ impl Page {
     }
     pub(super) fn y(self, r: usize) -> i32 {
         match self {
-            Keys => 85 + 15 * r as i32,
+            Keys => 85 + 14 * r as i32,
             Motion => 90 + 24 * r as i32,
             Audio => 92 + 23 * r as i32,
             Mouse => 92 + 29 * r as i32,
@@ -653,7 +653,7 @@ impl Desk {
         let hit = (0..total).find(|r| {
             let y = self.page.y(*r) as f32;
             let h = if self.page == Keys {
-                15.
+                14.
             } else if self.page.title() {
                 30.
             } else {

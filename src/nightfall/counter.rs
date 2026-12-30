@@ -2,6 +2,7 @@
 //! A tap survives render frames with no simulation step, never a focus change.
 use super::*;
 
+pub(super) const SPEED: f32 = 21.;
 pub(super) const REACH: f32 = 4.5;
 pub(super) const OPEN: u8 = 18;
 pub(super) const RECOVER: u8 = 84;
@@ -11,12 +12,23 @@ const RANGE: f32 = 96.;
 // At most seven darts can be airborne at once, even with frame-perfect input.
 pub(super) const RETURNS: usize = 8;
 
+/// Sight brackets are advisory. A strafe can still take the bolt off course.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum Signal {
+    #[default]
+    Quiet,
+    Track,
+    Now,
+}
+
 #[derive(Default)]
 pub(super) struct Guard {
     queued: bool,
     require_release: bool,
     pub(super) open: u8,
     pub(super) cooldown: u8,
+    pub(super) attempts: u32,
+    pub(super) signal: Signal,
     pub(super) caught: u32,
     pub(super) hits: u32,
     pub(super) darts: Vec<Bolt>,
@@ -41,6 +53,7 @@ impl Guard {
         self.cooldown = self.cooldown.saturating_sub(1);
         self.open = self.open.saturating_sub(1);
         if std::mem::take(&mut self.queued) && self.cooldown == 0 {
+            self.attempts = self.attempts.saturating_add(1);
             self.open = OPEN;
             self.cooldown = RECOVER;
         }
@@ -66,6 +79,40 @@ impl Fight {
             .map(|(i, _)| i)
     }
 
+    fn cue_range(&self, map: &Map, eye: Vec3, aim: Vec3) -> Signal {
+        // Predict the next 18 ticks from here. A glancing pass that will
+        // never enter the catch volume should not ask for a press.
+        let mut signal = Signal::Quiet;
+        for bolt in &self.shots {
+            let at = bolt.pos - eye;
+            let approach = -at.dot(bolt.dir);
+            if approach <= 0.
+                || at.length_squared() > 13. * 13.
+                || at.dot(aim) <= 0.55 * at.length()
+                || trace::surface(map, eye, bolt.pos).is_some()
+            {
+                continue;
+            }
+            let miss2 = (at.length_squared() - approach * approach).max(0.);
+            if miss2 >= REACH * REACH {
+                continue;
+            }
+            let travel = (approach - (REACH * REACH - miss2).sqrt()).max(0.);
+            let to = bolt.pos + travel * bolt.dir;
+            if (to - eye).dot(aim) <= 0.55 * to.distance(eye)
+                || (travel > 0. && trace::surface(map, bolt.pos, to).is_some())
+            {
+                continue;
+            }
+            // One step to the next tick, then the open steps including that tick.
+            if travel <= f32::from(OPEN) * SPEED * DT {
+                return Signal::Now;
+            }
+            signal = Signal::Track;
+        }
+        signal
+    }
+
     pub(super) fn counter(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
         // A gun kill resolves before the return, which resolves before a
         // hostile impact. A final strike cannot trade with a bolt in flight.
@@ -73,10 +120,15 @@ impl Fight {
             return;
         }
         self.advance_returns(map, eye);
-        self.guard.step();
         if self.ended() {
             return;
         }
+        self.guard.step();
+        self.guard.signal = if self.guard.cooldown <= 1 {
+            self.cue_range(map, eye, aim)
+        } else {
+            Signal::Quiet
+        };
         if self.guard.open == 0 {
             return;
         }
@@ -290,6 +342,31 @@ mod tests {
         g.input(true, true);
         g.step();
         assert_eq!(g.open, OPEN);
+    }
+    #[test]
+    fn warning_waits_for_a_catchable_lane_and_counts_only_accepted_edges() {
+        let (m, mut f) = trial();
+        let eye = SPAWN.extend(1.6);
+        for (x, y, signal) in [
+            (12., 0., Signal::Track),
+            (7.5, 0., Signal::Now),
+            (7.5, 3.2, Signal::Track),
+            (7.5, 4.8, Signal::Quiet),
+            (-4., 0., Signal::Quiet),
+        ] {
+            f.shots = vec![bolt(eye + Vec3::new(x, y, 0.), Vec3::NEG_X)];
+            assert_eq!(f.cue_range(&m, eye, Vec3::X), signal);
+        }
+        f.shots.clear();
+        for _ in 0..RECOVER {
+            f.guard.input(true, true);
+            f.counter(&m, eye, Vec3::X);
+        }
+        assert_eq!((f.guard.attempts, f.guard.caught), (1, 0));
+        f.shots.push(bolt(eye + Vec3::X * 4., Vec3::NEG_X));
+        f.guard.input(true, true);
+        f.counter(&m, eye, Vec3::X);
+        assert_eq!((f.guard.attempts, f.guard.caught), (2, 1));
     }
     #[test]
     fn only_a_visible_inbound_bolt_in_the_facing_cone_can_be_caught() {

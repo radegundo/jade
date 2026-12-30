@@ -200,6 +200,85 @@ impl Draw<'_> {
             }
         }
     }
+    fn guard_sight(&mut self, f: &Fight, opt: &Options) {
+        use counter::Signal::*;
+        let g = &f.guard;
+        let caught = g
+            .contact
+            .is_some_and(|(t, _)| f.age - t < 0.29 && g.raised_at.is_none_or(|a| t >= a));
+        if g.signal == Quiet && g.cooldown == 0 && !caught {
+            return;
+        }
+        let open = g.open > 0;
+        let bright = caught || open || g.signal == Now;
+        let ink = if caught {
+            BONE
+        } else if bright {
+            press::SUN
+        } else {
+            MOON
+        };
+        // Paired cut feathers pinch inward on the first useful press. There
+        // is always clear space for the large reticle, even at full extension.
+        let reach = if opt.calm {
+            22
+        } else if caught {
+            28
+        } else if bright {
+            19
+        } else {
+            26
+        };
+        for s in [-1, 1] {
+            let at = |r| if s < 0 { 319 - r } else { 320 + r };
+            if g.signal != Quiet || caught || open {
+                let x = at(reach);
+                self.cut(
+                    &[
+                        (x - s * 2, 182),
+                        (x + s * 3, 174),
+                        (x + s * 14, 170),
+                        (x + s * 6, 181),
+                    ],
+                    BLACK,
+                );
+                self.cut(
+                    &[
+                        (x, 180),
+                        (x + s * 4, 175),
+                        (x + s * 11, 173),
+                        (x + s * 4, 180),
+                    ],
+                    ink,
+                );
+                if bright {
+                    self.line(IVec2::new(x + s, 183), IVec2::new(x + s * 7, 182), BONE);
+                }
+            }
+            if g.cooldown > 0 && !caught {
+                let frac = if open {
+                    f32::from(g.open) / f32::from(counter::OPEN)
+                } else {
+                    1. - f32::from(g.cooldown) / f32::from(counter::RECOVER - counter::OPEN)
+                };
+                let width = (frac * 16.).round() as i32;
+                self.rect(at(2).min(at(17)) - 1, 198, 18, 4, BLACK);
+                if width > 0 {
+                    self.rect(at(2).min(at(1 + width)), 199, width, 2, ink);
+                }
+            }
+        }
+        if caught {
+            self.label(210, "RETURN", BONE);
+        } else if opt.prefs.tutorial && g.signal == Now {
+            self.label(
+                210,
+                &format!("{}  COUNTER", opt.prefs.label(Counter)),
+                press::SUN,
+            );
+        }
+    }
+
     fn title_plate(&mut self, s: &screen::Screen) {
         self.rect(116, 109, 408, 1, MOON);
         self.rect(116, 239, 408, 1, MOON);
@@ -699,10 +778,11 @@ impl Draw<'_> {
             self.centered(
                 y + 88,
                 &format!(
-                    "{} KESTREL    {} KILN    {} SWAP",
+                    "{} KESTREL   {} KILN   {} SWAP   {} COUNTER",
                     k(Primary),
                     k(Secondary),
-                    k(Swap)
+                    k(Swap),
+                    k(Counter)
                 ),
                 1,
                 BONE,
@@ -839,8 +919,21 @@ impl Draw<'_> {
             } else {
                 "F2 SETTINGS   /   PLAY FOR ASSISTS"
             };
-            self.centered(y + 149, detail, 1, MOON);
-            self.rect(128, y + 168, 384, 1, SHADE);
+            if f.guard.attempts > 0 {
+                self.centered(
+                    y + 146,
+                    &format!(
+                        "COUNTERS {}/{}     RETURN HITS {}",
+                        f.guard.caught, f.guard.attempts, f.guard.hits
+                    ),
+                    1,
+                    LIGHT,
+                );
+                self.centered(y + 161, detail, 1, MOON);
+            } else {
+                self.centered(y + 149, detail, 1, MOON);
+            }
+            self.rect(128, y + 172, 384, 1, SHADE);
             let again = if book.practice && win {
                 format!("{}  PRACTICE AGAIN", k(Use))
             } else if !win || s.ordinal().is_none() {
@@ -949,6 +1042,7 @@ pub(super) fn paint(
             }
             d.rect(318, 178, 4, 4, BONE);
         }
+        d.guard_sight(&f, &opt);
         d.route(&f, &player, &opt.prefs);
         if opt.prefs.captions || opt.needs_captions(audio.silent()) {
             d.captions(&f, &player);

@@ -742,3 +742,44 @@ fn warnings_make_room_in_the_score_without_losing_the_riff() {
     assert!(m.duck > 0.99);
     assert_eq!(m.music_position, 33600);
 }
+
+#[test]
+fn simultaneous_warnings_reach_either_speaker_with_the_other_silent() {
+    // All renders use the same warning flags, room and first beat. Subtract
+    // a take with one emitter absent to isolate it in the final, limited mix.
+    fn volley(mask: u8, moving: bool, slow: bool) -> Vec<[f32; 2]> {
+        let mut p = Packet {
+            combat: true,
+            long_tells: slow,
+            warning: [true, true, false],
+            ..default()
+        };
+        if mask & 1 != 0 {
+            p.tell(Charge, 1, 0, -1., 1.);
+        }
+        if mask & 2 != 0 {
+            p.tell(if moving { Flank } else { Charge }, 1, 1, 1., 1.);
+        }
+        let mut m = Mixer::new();
+        m.update(&p);
+        render(&mut m, RATE / 4)
+    }
+    let start = RATE / 120;
+    for moving in [false, true] {
+        for slow in [false, true] {
+            let both = volley(3, moving, slow);
+            assert!(peak(&both) <= 0.752);
+            for solo in [1, 2] {
+                let one = volley(solo, moving, slow);
+                for ch in [0, 1] {
+                    let delta = |i: usize| (both[i][ch] - one[i][ch]).abs();
+                    assert!((0..start).all(|i| delta(i) < 1e-6));
+                    assert!((start..start + RATE / 60).any(|i| delta(i) > 0.003));
+                    let energy: f32 = (start..both.len()).map(|i| delta(i).powi(2)).sum();
+                    let rms = (energy / (both.len() - start) as f32).sqrt();
+                    assert!(rms > 0.004, "missing cue {moving} {slow} {solo} {ch} {rms}");
+                }
+            }
+        }
+    }
+}

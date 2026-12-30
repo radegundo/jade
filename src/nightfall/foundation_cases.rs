@@ -782,3 +782,18 @@ fn weapon_range_and_recovery_bound_the_number_of_ticks_to_kill() {
         }
     }
 }
+
+#[test]
+fn a_spread_can_break_three_targets_and_repair_once_for_each() {
+    let map = step_room();
+    let (mut f, mut pos, held) = weapon_lane(&map, true, 14.5);
+    f.hp = [1; 3];
+    f.hull = 20;
+    // Place the outer targets ahead of the centre target's armour.
+    f.centers[1] = Vec3::new(55., 52.25, held.eye);
+    f.centers[2] = Vec3::new(55., 47.75, held.eye);
+    f.advance(1. / 120., &map, &mut pos, held);
+    assert_eq!(f.hp, [0; 3]);
+    assert_eq!((f.serial, f.landed, f.hull), (1, 1, 80));
+    assert_eq!(f.cues.iter().filter(|cue| **cue == Cue::Repair).count(), 3);
+}

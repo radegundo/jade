@@ -325,7 +325,7 @@ impl Fight {
         }
         if self.started && self.route.sheet.deadline > 0. && self.elapsed >= self.deadline() {
             self.route.timeout = true;
-            self.shots.clear();
+            self.clear_projectiles();
             self.cues.push(Cue::Loss);
             return;
         }
@@ -338,7 +338,7 @@ impl Fight {
                 .is_some_and(|q| q.distance(p) < BOARD_RADIUS)
             {
                 self.route.extracted = true;
-                self.shots.clear();
+                self.clear_projectiles();
                 self.cues.push(Cue::Clear);
             }
         } else {

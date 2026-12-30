@@ -21,7 +21,7 @@ impl Fight {
             self.burst = self.want;
         }
     }
-    fn trace_round(
+    pub(super) fn trace_round(
         &self,
         map: &Map,
         p: Vec3,

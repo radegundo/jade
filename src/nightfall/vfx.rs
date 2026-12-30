@@ -18,6 +18,7 @@ pub(super) enum Effect {
     Foil(usize, usize),
     Tell(usize),
     Comet(usize),
+    Return(usize),
     Platform,
     Boarding,
     Ripple(usize),
@@ -171,6 +172,53 @@ fn wake() -> Geo {
     }
     g
 }
+// The return has a split ivory tail. Hostile, gold bolts keep their round core.
+// Normalized depth lets the tail grow from the contact without crossing the player.
+fn return_dart() -> Geo {
+    let mut g = Geo::default();
+    for j in 0..4 {
+        let v = Vec2::from_angle(j as f32 * PI * 0.5);
+        let point = |x: f32, y: f32, z: f32| (v * x + v.perp() * y).extend(z);
+        let p = point(0.27, 0., -0.09);
+        let q = point(0., 0.27, -0.09);
+        g.face(&[p, q, Vec3::ZERO], BONE);
+        g.face(&[q, p, point(0., 0., -0.41)], MOON);
+        g.face(
+            &[
+                point(0.20, -0.07, -0.04),
+                point(0.73, 0., -0.32),
+                point(0.38, 0., -0.31),
+                point(0.20, 0., -0.25),
+            ],
+            BLACK,
+        );
+        g.face(
+            &[
+                point(0.22, 0., -0.07),
+                point(0.63, 0., -0.30),
+                point(0.24, 0., -0.20),
+            ],
+            BONE,
+        );
+        g.face(
+            &[
+                point(0.29, -0.05, -0.18),
+                point(0.41, 0.04, -0.31),
+                point(0.32, 0., -1.),
+            ],
+            BONE,
+        );
+        g.face(
+            &[
+                point(0.18, 0., -0.13),
+                point(0.31, 0.06, -0.25),
+                point(0.14, 0., -0.78),
+            ],
+            SUN,
+        );
+    }
+    g
+}
 fn boarding(arrow: bool) -> Geo {
     let mut g = Geo::default();
     if arrow {
@@ -241,6 +289,10 @@ pub(super) fn setup(
     let stain = meshes.add(imprint().mesh());
     let tell = meshes.add(arc(SIGNAL, BLACK, 4).mesh());
     let tracer = meshes.add(wake().mesh());
+    let dart = meshes.add(return_dart().mesh());
+    for i in 0..counter::RETURNS {
+        set(Effect::Return(i), &dart);
+    }
     let pulse = meshes.add(arc(MOON, LIVERY, 6).mesh());
     for i in 0..3 {
         set(Effect::Cut(i), &crack);
@@ -422,6 +474,20 @@ fn place(effect: Effect, f: &Fight, eye: Vec3, calm: bool) -> Option<Transform> 
                 s * weight(p, eye),
             )
         }
+        Effect::Return(i) => {
+            let b = f.guard.darts.get(i)?;
+            let length = b
+                .pos
+                .distance(b.start)
+                .clamp(0.15, if calm { 1.65 } else { 5.3 });
+            let radius = sat(0.1 + eye.distance(b.pos) * 0.1);
+            let spin = if calm { 0. } else { length * 0.22 };
+            Some(pose(
+                b.pos,
+                Quat::from_rotation_arc(Vec3::Z, b.dir) * Quat::from_rotation_z(spin),
+                Vec3::new(radius, radius, length),
+            ))
+        }
         Effect::Comet(i) => {
             let b = f.shots.get(i)?;
             let distance = b.pos.distance(b.start).min(4.7);
@@ -556,6 +622,7 @@ mod tests {
             arc(SIGNAL, BLACK, 4),
             arc(MOON, LIVERY, 6),
             wake(),
+            return_dart(),
             boarding(true),
             boarding(false),
         ] {

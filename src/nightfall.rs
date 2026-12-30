@@ -348,7 +348,7 @@ impl Fight {
         }
         if self.ended() {
             self.cues.push(Cue::Clear);
-            self.shots.clear();
+            self.clear_projectiles();
             return;
         }
         // Keep the departure bell, splits and the last legal step on one
@@ -439,7 +439,7 @@ impl Fight {
             self.cues.push(Cue::Pain);
             if self.hull == 0 {
                 self.cues.push(Cue::Loss);
-                self.shots.clear();
+                self.clear_projectiles();
             }
         }
     }

@@ -6,6 +6,10 @@ pub(super) const REACH: f32 = 4.5;
 pub(super) const OPEN: u8 = 18;
 pub(super) const RECOVER: u8 = 84;
 const FOLLOW_THROUGH: u8 = 32;
+const RETURN_STEP: f32 = 52. * DT;
+const RANGE: f32 = 96.;
+// At most seven darts can be airborne at once, even with frame-perfect input.
+pub(super) const RETURNS: usize = 8;
 
 #[derive(Default)]
 pub(super) struct Guard {
@@ -14,6 +18,8 @@ pub(super) struct Guard {
     pub(super) open: u8,
     pub(super) cooldown: u8,
     pub(super) caught: u32,
+    pub(super) hits: u32,
+    pub(super) darts: Vec<Bolt>,
 }
 impl Guard {
     pub(super) fn input(&mut self, edge: bool, held: bool) {
@@ -59,7 +65,16 @@ impl Fight {
     }
 
     pub(super) fn counter(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
+        // A gun kill resolves before the return, which resolves before a
+        // hostile impact. A final strike cannot trade with a bolt in flight.
+        if self.ended() {
+            return;
+        }
+        self.advance_returns(map, eye);
         self.guard.step();
+        if self.ended() {
+            return;
+        }
         if self.guard.open == 0 {
             return;
         }
@@ -72,6 +87,46 @@ impl Fight {
         self.guard.cooldown = FOLLOW_THROUGH;
         self.dash = 0.;
         self.fx.burst(bolt.pos, self.guard.caught, fx::Kind::Hit);
+        // Keep the exact contact and reverse the velocity, without tracking.
+        // Moving guards can dodge and other machines can take the hit.
+        debug_assert!(self.guard.darts.len() < RETURNS);
+        self.guard.darts.push(Bolt {
+            start: bolt.pos,
+            pos: bolt.pos,
+            dir: -bolt.dir,
+            passed: false,
+        });
+    }
+
+    fn advance_returns(&mut self, map: &Map, eye: Vec3) {
+        let mut i = 0;
+        while i < self.guard.darts.len() {
+            let b = self.guard.darts[i];
+            let left = RANGE - b.pos.distance(b.start);
+            let (at, victim, wall) = self.trace_round(map, b.pos, b.dir, RETURN_STEP.min(left));
+            if let Some((target, _)) = victim {
+                self.guard.hits = self.guard.hits.saturating_add(1);
+                self.contact[target] = at;
+                self.fx.burst(at, self.guard.caught, fx::Kind::Hit);
+                for _ in 0..3 {
+                    self.strike(target, eye.distance(at));
+                }
+            } else if wall {
+                self.fx
+                    .burst(at - b.dir * 0.05, self.guard.caught, fx::Kind::Miss);
+            } else if left > RETURN_STEP {
+                self.guard.darts[i].pos = at;
+                i += 1;
+                continue;
+            }
+            self.guard.darts.remove(i);
+        }
+    }
+
+    pub(super) fn clear_projectiles(&mut self) {
+        self.shots.clear();
+        self.guard.darts.clear();
+        self.guard.open = 0;
     }
 }
 #[cfg(test)]
@@ -101,6 +156,71 @@ mod tests {
             eye: 1.6,
             ..default()
         }
+    }
+    #[test]
+    fn the_return_flies_back_over_time_and_does_not_count_as_gun_accuracy() {
+        let (m, mut f) = trial();
+        let mut p = SPAWN;
+        let eye = p.extend(1.6);
+        f.shots.push(bolt(eye + Vec3::X * 3., Vec3::NEG_X));
+        f.guard.input(true, true);
+        f.tick(&m, &mut p, front());
+        assert_eq!(f.hp, [3; 3]);
+        assert_eq!(f.guard.darts[0].pos, eye + Vec3::X * 3.);
+        f.tick(&m, &mut p, front());
+        assert!(f.guard.darts[0].pos.x > 53.);
+        f.paused = true;
+        let here = f.guard.darts[0].pos;
+        f.advance(0.25, &m, &mut p, front());
+        assert_eq!(f.guard.darts[0].pos, here);
+        f.paused = false;
+        for _ in 0..60 {
+            f.tick(&m, &mut p, front());
+        }
+        assert_eq!(f.hp, [0, 3, 3]);
+        assert_eq!(
+            (f.guard.caught, f.guard.hits, f.serial, f.landed),
+            (1, 1, 0, 0)
+        );
+        assert!(f.guard.darts.is_empty());
+    }
+    #[test]
+    fn deflected_rounds_stop_on_cover_and_on_the_first_live_target() {
+        let (m, mut f) = trial();
+        let eye = Vec3::new(52., 29., 1.);
+        f.centers[0] = Vec3::new(62., 29., 1.);
+        f.guard.darts.push(bolt(eye, Vec3::X));
+        for _ in 0..40 {
+            f.advance_returns(&m, eye);
+        }
+        assert!(f.guard.darts.is_empty() && f.guard.hits == 0);
+        let eye = SPAWN.extend(1.6);
+        f.centers[0] = eye + Vec3::X * 20.;
+        f.centers[1] = eye + Vec3::X * 8.;
+        f.guard.darts.push(bolt(eye, Vec3::X));
+        for _ in 0..65 {
+            f.advance_returns(&m, eye);
+        }
+        assert_eq!(f.hp, [3, 0, 3]);
+        assert_eq!(f.guard.hits, 1);
+    }
+    #[test]
+    fn final_return_clears_all_projectiles_before_incoming_damage() {
+        let (m, mut f) = trial();
+        let mut p = SPAWN;
+        let eye = p.extend(1.6);
+        f.hull = 20;
+        f.hp = [3, 0, 0];
+        f.guard
+            .darts
+            .push(bolt(f.centers[0] - Vec3::X * 1.7, Vec3::X));
+        f.guard.darts.push(bolt(eye + Vec3::X * 4., Vec3::X));
+        f.shots.push(bolt(eye + Vec3::X * 1.21, Vec3::NEG_X));
+        f.tick(&m, &mut p, front());
+        assert_eq!(f.stage(), Stage::Cleared);
+        assert!(f.guard.darts.is_empty() && f.shots.is_empty());
+        assert_eq!((f.hull, f.taken), (20, 0));
+        assert_eq!(f.cues.last(), Some(&Cue::Clear));
     }
     #[test]
     fn one_press_catches_only_the_closest_incoming_bolt_and_refills_dash() {

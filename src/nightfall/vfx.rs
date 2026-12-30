@@ -366,7 +366,9 @@ fn place(effect: Effect, f: &Fight, eye: Vec3, calm: bool) -> Option<Transform> 
                 spread,
             )
         }
-        _ if calm => None,
+        // A return is live ordnance. Keep the compact, unspun version
+        // visible even when the decorative impact layers are disabled.
+        _ if calm && !matches!(effect, Effect::Return(_)) => None,
         Effect::Cut(i) => {
             let t = f.hurt[i];
             let end = if f.hp[i] == 0 { 0.139 } else { 0.103 };
@@ -610,6 +612,26 @@ pub(super) fn expose(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reduced_motion_keeps_a_real_return_on_its_lane_without_spinning() {
+        let mut f = Fight::default();
+        let start = Vec3::new(1., 0., 0.);
+        f.guard.darts.push(Bolt {
+            start,
+            pos: Vec3::X * 6.,
+            dir: Vec3::X,
+            passed: false,
+        });
+        let low = place(Effect::Return(0), &f, Vec3::ZERO, true).unwrap();
+        let full = place(Effect::Return(0), &f, Vec3::ZERO, false).unwrap();
+        assert_eq!(low.translation, full.translation);
+        assert_eq!(low.scale.z, 1.65);
+        assert_eq!(low.rotation, Quat::from_rotation_arc(Vec3::Z, Vec3::X));
+        assert!(low.scale.z < full.scale.z);
+        assert!(place(Effect::Comet(0), &f, Vec3::ZERO, true).is_none());
+        f.clear_projectiles();
+        assert!(place(Effect::Return(0), &f, Vec3::ZERO, true).is_none());
+    }
     #[test]
     fn all_prints_are_indexed_and_finite() {
         for g in [

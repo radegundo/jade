@@ -706,6 +706,11 @@ impl Draw<'_> {
                         ),
                         BONE,
                     );
+                    self.label(
+                        35,
+                        &format!("HOLD {} THROUGH LANDING TO SLIDE", k(Dash)),
+                        MOON,
+                    );
                 }
             }
         }

@@ -24,6 +24,7 @@ mod screen;
 mod settings;
 mod shutter;
 mod silhouette;
+mod slide;
 mod sound;
 #[cfg(test)]
 mod stage_checks;
@@ -150,6 +151,7 @@ pub(super) struct Fight {
     fired_kiln: bool,
     dash_age: f32,
     dash_dir: Vec2,
+    slide: slide::Slide,
     hit_dir: Vec2,
     aim_end: Vec3,
     muzzle: Vec3,
@@ -213,6 +215,7 @@ impl Default for Fight {
             fired_kiln: false,
             dash_age: 10.,
             dash_dir: Vec2::ZERO,
+            slide: default(),
             hit_dir: Vec2::ZERO,
             aim_end: Vec3::ZERO,
             muzzle: Vec3::ZERO,
@@ -333,6 +336,7 @@ impl Fight {
             self.dash_dir = if v == Vec2::ZERO { c.front } else { v };
             self.dash = DASH;
             self.dash_age = 0.;
+            self.slide.launch();
             self.cues.push(Cue::Dash);
         }
         self.jump = false;
@@ -341,7 +345,11 @@ impl Fight {
             *p = self.walk(map, *p, self.dash_dir * d);
         }
         let old = *p;
-        *p = self.walk(map, *p, v * DT * RUN_SPEED);
+        let speed = self.slide.stride(self.dash_age, self.dash_dir, v);
+        *p = self.walk(map, *p, v * DT * speed);
+        if self.slide.weight > 0. && p.distance_squared(old) < 1e-8 {
+            self.slide.grip(false);
+        }
         self.update_route(*p);
         if self.ended() {
             return;
@@ -624,6 +632,7 @@ pub(super) fn play(
     let focused = window.0.focused;
     if book.screen.stop_input || !window.0.focused || f.paused || book.desk.open || book.title {
         f.guard.interrupt();
+        f.slide.grip(false);
     }
     if book.screen.stop_input {
         return;
@@ -697,6 +706,7 @@ pub(super) fn play(
                 f.locked = true;
                 f.trigger = false;
                 f.jump = false;
+                f.slide.grip(false);
             }
             window.1.visible = true;
             window.1.grab_mode = CursorGrabMode::None;
@@ -869,6 +879,7 @@ pub(super) fn play(
         f.locked = true;
         f.trigger = false;
         f.jump = false;
+        f.slide.grip(false);
         f.sway = Vec2::ZERO;
         f.guard.interrupt();
         return;
@@ -894,6 +905,7 @@ pub(super) fn play(
         f.sway = (f.sway + mouse.delta * 0.0016).clamp_length_max(0.2);
         f.guard.input(pressed(Counter), held(Counter));
         f.jump |= pressed(Dash);
+        f.slide.grip(held(Dash));
         f.trigger |= !f.locked && pressed(Fire);
     }
     let front = (player.rotation * Vec3::X).xy();

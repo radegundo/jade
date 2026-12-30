@@ -876,3 +876,75 @@ fn an_open_counter_cannot_survive_pause_or_focus_loss_in_practice_or_combat() {
         }
     }
 }
+
+#[test]
+fn the_current_dash_key_carries_only_while_held_in_both_view_modes() {
+    use KeyCode::*;
+    for calm in [false, true] {
+        for hold in [false, true] {
+            let (mut app, player, _) = play_fixture(room("nightfall"), SPAWN);
+            {
+                let mut o = app.world_mut().resource_mut::<Options>();
+                o.calm = calm;
+                let mut prefs = serde_json::to_value(o.prefs).unwrap();
+                // Reassign Dash to E through the same format as a saved binding.
+                prefs["keys"][settings::Action::Dash as usize] = 12.into();
+                o.prefs = serde_json::from_value(prefs).unwrap();
+                assert!(o.prefs.valid());
+                assert_eq!(o.prefs.label(settings::Action::Dash), "E");
+            }
+            keys(&mut app, &[KeyW, KeyE]);
+            frame(&mut app);
+            if !hold {
+                // Even keeping Space down cannot extend a remapped dash.
+                keys(&mut app, &[KeyW, Space]);
+            }
+            for _ in 1..60 {
+                frame(&mut app);
+            }
+            let extra = if hold { 4.5 } else { 0. };
+            close(
+                position(&app, player).x - SPAWN.x,
+                0.5 * RUN_SPEED + DASH_RANGE + extra,
+            );
+            assert!(app.world().resource::<Fight>().dash > 0.);
+        }
+    }
+}
+
+#[test]
+fn pausing_opening_settings_or_losing_focus_breaks_a_slide() {
+    use KeyCode::*;
+    for menu in [Some(Escape), Some(F2), None] {
+        let (mut app, player, window) = play_fixture(room("nightfall"), SPAWN);
+        keys(&mut app, &[KeyW, Space]);
+        for _ in 0..21 {
+            frame(&mut app);
+        }
+        assert!(app.world().resource::<Fight>().slide.weight > 0.9);
+        let at = position(&app, player);
+        let cd = app.world().resource::<Fight>().dash;
+        if let Some(key) = menu {
+            keys(&mut app, &[KeyW, Space, key]);
+        } else {
+            app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+        }
+        frame(&mut app);
+        let f = app.world().resource::<Fight>();
+        assert!(f.paused && f.slide.weight == 0.);
+        assert_eq!(position(&app, player), at);
+        assert_eq!(f.dash, cd);
+        app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+        if menu == Some(F2) {
+            keys(&mut app, &[Escape]);
+            frame(&mut app);
+        }
+        keys(&mut app, &[Escape]);
+        frame(&mut app);
+        assert!(!app.world().resource::<Fight>().paused);
+        keys(&mut app, &[KeyW, Space]);
+        frame(&mut app);
+        close(position(&app, player).distance(at), DT * RUN_SPEED);
+        assert!(app.world().resource::<Fight>().dash < cd);
+    }
+}

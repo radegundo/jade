@@ -163,6 +163,8 @@ impl Draw<'_> {
             } else {
                 "ARROWS ADJUST   /   TEST MIX PLAYS A SAMPLE"
             })
+        } else if page == Page::Keys && settings::ACTIONS[row] == settings::Action::Dash {
+            Some("TAP TO DASH    /    HOLD TO SLIDE")
         } else if page == Page::Practice {
             Some(if row == drill::ROW {
                 "RETURN THREE BOLTS   /   NO HULL DAMAGE"

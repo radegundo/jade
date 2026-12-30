@@ -97,7 +97,7 @@ impl Menu {
 }
 
 mod art;
-mod lettering;
+pub(crate) mod lettering;
 
 #[derive(Component)]
 pub(crate) struct Overlay;

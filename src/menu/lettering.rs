@@ -1,6 +1,6 @@
 //! Eight scan lines per character. The leftmost column is bit 6.
 //! The serifs keep the small capitals distinct against the stone.
-pub(super) fn glyph(c: char) -> [u8; 8] {
+pub(crate) fn glyph(c: char) -> [u8; 8] {
     match c.to_ascii_uppercase() {
         'A' => [0x1c, 0x1c, 0x36, 0x36, 0x3e, 0x63, 0x63, 0x77],
         'B' => [0x7e, 0x33, 0x33, 0x3e, 0x33, 0x33, 0x33, 0x7e],

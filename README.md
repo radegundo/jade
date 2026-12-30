@@ -15,6 +15,8 @@ Choose **Test · Platform 07** and press **T** in play. Hold **W** until the cou
 - The timer starts at spawn. Esc and focus loss pause both movement and time. Resume keeps the run. Restart from the pause menu or select a level to return to free walk. Best times last only until you close Jade, separately for each map. No saves or map files are written.
 - Try **Atrium** for a loop, **Foundry** for a switchback, **Tidal** for three branches or **Sample** for a straight run to the cinema screen. On custom maps, Relay follows paired doors with enough headroom. It cannot plan around arbitrary obstacles. No reachable door? Free walk stays available.
 
+**[Play Nightfall](docs/Nightfall.md)** with `cargo run --release --locked -- --nightfall-menu`. Fight through three stations, take the gallery shortcut and catch the last train.
+
 ## Take a walk
 
 Use a recent stable Rust toolchain with Cargo and a graphics-capable desktop. The checked-in lockfile was tested on Linux with Rust 1.96.1 and Bevy 0.19.0. On Linux, install [Bevy’s native build dependencies](https://github.com/bevyengine/bevy/blob/v0.19.0/docs/linux_dependencies.md) first.

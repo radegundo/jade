@@ -1,0 +1,45 @@
+# Nightfall • The Heron Line
+
+Three stations. One departing train. The station stays quiet until your first shot. Read the sight lines, choose your route and start the fight when ready.
+
+## Play
+
+Run from the root of this checkout. See the [Jade build requirements](../README.md#take-a-walk) for Rust and Linux graphics dependencies.
+
+```sh
+cargo build --locked --release
+JADE_NIGHTFALL_SLOT=red_moon ./target/release/jade --nightfall-menu
+```
+
+Choose **New run**. **F3** opens practice and **F4** shows credits. For a short session without opening a campaign slot, use `./target/release/jade --nightfall nf_gallery`. Use `nightfall` for Boiler Floor and `nf_platform` for Last Platform. Running Jade without flags still opens the original level picker.
+
+**Light and motion.** Combat includes rapid contrast changes, recoil and bursts of debris. Press **V** at the title for low motion. Open **F2** for individual effects, display, input and mix options. **M** mutes the game.
+
+| Key | Action |
+| --- | --- |
+| Mouse and WASD | Aim and move |
+| Left mouse | Fire or hold for repeat fire |
+| 1 / 2 / Q | Kestrel / Kiln / switch weapon |
+| Space | Dash along your movement or straight ahead |
+| Esc / R | Pause / restart the current fight |
+| Enter | Board after the room is clear |
+| T | Return to the title from pause or results in episode mode |
+
+## Read the room
+
+- **Boiler Floor.** The sentry braces. Three metal catches mark its charge. Strafe away before the bolt leaves. Break a machine within 15 units to recover up to 20 hull.
+- **Gallery.** A moving guard gives two pairs of wrench clicks. Take the high relay to restore a dash and wake the guard or slip underneath. Both routes meet at the train.
+- **Last Platform.** First fire starts the 38-second clock. Clear the machines and board. The More Time option extends the limit to 58 seconds.
+
+To audition the mix, press **F2**, then **Up** for Test Mix. From Left Right, press **Left** one, two or three times to select Last Riff, Gallery Riff or Boiler Riff. **Enter** plays the selection. See the [source credits](../audio/CREDITS.md) for recording details, music attribution and licensing. Compiled samples come from `audio/bank`. Building and playing require no recording downloads. The offline audio recipe uses a separate field library.
+
+## Saves and maps
+
+On Linux the menu stores progress under `$XDG_DATA_HOME/jade-nightfall/<slot>/`, normally `~/.local/share/jade-nightfall/<slot>/`. The default slot is `main`. Give a test slot a different name. An absolute `JADE_NIGHTFALL_HOME` selects a directory directly. Keep the six stock files unchanged for campaign play. Test edited pairs separately in [Jade-ed](https://github.com/radegundo/jade-ed/blob/feature/encounter-workshop/docs/Encounters.md).
+
+Each encounter has `assets/maps/NAME.json` and `assets/encounters/NAME.json`. Check the pair before running it.
+
+```sh
+./target/release/jade --check-encounter nf_gallery
+cargo test --locked --release
+```

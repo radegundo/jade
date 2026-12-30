@@ -17,7 +17,11 @@ pub(super) fn build(
     for e in &old {
         cmds.entity(e).despawn();
     }
-    let room = f.route.sheet.ordinal();
+    let room = if f.route.sheet.map == drill::SIDING {
+        Some(3)
+    } else {
+        f.route.sheet.ordinal()
+    };
     for g in [landscape(room), architecture(&map, room)] {
         cmds.spawn((
             Station,
@@ -151,6 +155,7 @@ fn landscape(room: Option<usize>) -> Geo {
     let (offset, lift, r) = match room {
         Some(1) => (0.31, 0.12, 0.17),
         Some(2) => (-0.295, 0.152, 0.175),
+        Some(3) => (0.062, 0.175, 0.154),
         _ => (0.362, 0.112, 0.183),
     };
     let origin = Vec3::new(50., 50., 1.6);
@@ -347,6 +352,8 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
             }
             let outside = if room == Some(0) {
                 a.y == b.y && a.y == 84. || a.x == b.x && a.x == 102.
+            } else if room == Some(3) {
+                (a.y == b.y && a.y == 105.) || (a.x == b.x && (a.x == 114. || a.x == 108.))
             } else if room == Some(2) {
                 a.y == b.y && (a.y < 29. || a.y > 70.) || a.x == b.x && a.x == 150.
             } else {
@@ -698,6 +705,85 @@ fn platform(g: &mut Geo) {
     clock(g, Vec3::new(149.5, 50., 9.), 2.2);
     g.slab([150., 50., 10.61], [0.42, 14., 0.55], 0., BLACK);
 }
+// The siding has its own rail bed and semaphore. The white broken rail always
+// leads back to the yard. All upright scenery is either behind the collision
+// line, above head height, or planted in a solid from the authored map.
+fn siding(g: &mut Geo) {
+    for y in [47.8, 52.2] {
+        rect(g, 36., 113.8, y - 0.21, y + 0.21, 0.014, BLACK);
+        rect(g, 36., 113.8, y - 0.06, y + 0.06, 0.021, EDGE);
+        for x in 0..30 {
+            let at = 37. + 2.6 * x as f32;
+            rect(g, at, at + 0.20, y - 0.42, y + 0.42, 0.009, SHADE);
+        }
+    }
+    for (x, sign) in [(61., 1.), (95., -1.)] {
+        for j in 0..7 {
+            let y = 56. + j as f32 * 4.;
+            for s in [-1., 1.] {
+                g.bar(
+                    [x + 1.05 * s, y - 0.54 * sign, 0.028],
+                    [x, y + 0.36 * sign, 0.028],
+                    0.30,
+                    0.01,
+                    if j % 3 == 0 { MOON } else { LIGHT },
+                );
+            }
+        }
+        // Split-feather crosshead, visible from both ends of each passage.
+        for y in [65.6, 80.4] {
+            g.slab([x, y, 5.3], [10.45, 0.56, 1.14], 0.1, BLACK);
+            g.slab([x, y, 4.76], [10.1, 0.63, 0.13], 0.02, SIGNAL);
+            for k in -2..=2 {
+                let x0 = x + k as f32 * 0.91;
+                for face in [-1., 1.] {
+                    let y0 = y + face * 0.29;
+                    g.facet(
+                        [
+                            [x0 - 0.35, y0, 5.02],
+                            [x0 + 0.01, y0, 5.02],
+                            [x0 + 0.36, y0, 5.67],
+                            [x0 - 0.15, y0, 5.43],
+                        ],
+                        if k == 0 { SUN } else { BONE },
+                    );
+                }
+            }
+        }
+    }
+    // A row of paired stacks and a gantry across the eastern skyline.
+    for (i, y) in [36., 40., 70., 77., 88., 99.].into_iter().enumerate() {
+        let h = if i % 2 == 0 { 17. } else { 22. };
+        g.slab([123., y, 0.5 * h - 2.], [3.3, 3.3, h + 4.], 0.7, BLACK);
+        for z in [h - 2.4, h - 1.6] {
+            g.slab([123., y, z], [3.36, 3.36, 0.48], 0.7, LIVERY);
+        }
+        g.slab([123., y, h + 0.14], [3.75, 3.75, 0.3], 0.6, SHADE);
+    }
+    for y in [39., 57., 74., 91.] {
+        g.slab([117., y, 2.4], [0.68, 0.78, 15.2], 0.08, BLACK);
+        capital(g, Vec3::new(117., y, 7.8), Vec2::Y, 1.65, 2.4);
+    }
+    for z in [7.6, 10.5] {
+        g.slab([117., 65., z], [0.52, 65., 0.46], 0.07, BLACK);
+    }
+    for i in 0..14 {
+        let y = 32.5 + i as f32 * 4.6;
+        let edge = if i % 2 == 0 { 7.6 } else { 10.5 };
+        g.facet(
+            [
+                [116.83, y, edge],
+                [116.83, y + 0.43, edge],
+                [116.83, y + 4.94, 18.1 - edge],
+                [116.83, y + 4.51, 18.1 - edge],
+            ],
+            BLACK,
+        );
+    }
+    for y in [46., 54.] {
+        rect(g, 104., 112., y - 0.18, y + 0.18, 0.03, MOON);
+    }
+}
 fn architecture(map: &Map, room: Option<usize>) -> Geo {
     let mut g = Geo::default();
     envelope(&mut g, map, room);
@@ -705,6 +791,7 @@ fn architecture(map: &Map, room: Option<usize>) -> Geo {
         Some(0) => boiler(&mut g),
         Some(1) => gallery(&mut g),
         Some(2) => platform(&mut g),
+        Some(3) => siding(&mut g),
         _ => {}
     }
     g
@@ -717,7 +804,7 @@ mod tests {
         let mut a = App::new();
         a.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>();
-        for (i, name) in episode::CHAPTERS.iter().enumerate() {
+        for (i, name) in episode::CHAPTERS.iter().chain([&drill::SIDING]).enumerate() {
             let (map, _) = episode::level(name, a.world().resource::<AssetServer>(), 0.).unwrap();
             let world = architecture(&map, Some(i));
             world.verify();

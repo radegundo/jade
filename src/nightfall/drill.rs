@@ -3,6 +3,16 @@
 use super::*;
 
 pub(super) const ROW: usize = episode::CHAPTERS.len();
+pub(super) const YARD: usize = ROW + 1;
+pub(super) const SIDING: &str = "nf_siding";
+
+pub(super) fn level(row: usize) -> &'static str {
+    match row {
+        ROW => episode::CHAPTERS[0],
+        YARD => SIDING,
+        _ => episode::CHAPTERS[row],
+    }
+}
 
 impl Fight {
     pub(super) fn set_drill(&mut self, enabled: bool) {
@@ -28,6 +38,8 @@ impl Fight {
     pub(super) fn practice_row(&self) -> Option<usize> {
         if self.drill {
             Some(ROW)
+        } else if self.route.sheet.map == SIDING {
+            Some(YARD)
         } else {
             self.route.sheet.ordinal()
         }

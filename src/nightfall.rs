@@ -746,8 +746,7 @@ pub(super) fn play(
             (0, 0.)
         };
         let lesson = practice == Some(drill::ROW);
-        let chapter = if lesson { 0 } else { i };
-        match episode::level(episode::CHAPTERS[chapter], &server, prior) {
+        match episode::level(drill::level(i), &server, prior) {
             Ok((world, run)) => {
                 *map = world;
                 *f = run;

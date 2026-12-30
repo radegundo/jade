@@ -667,6 +667,9 @@ impl Draw<'_> {
         } else if !f.started && pref.tutorial && f.age > 0.38 {
             match s.ordinal() {
                 Some(1) => self.label(18, "LOWER PASSAGE  /  COVERED ROUTE", BONE),
+                None if s.map == drill::SIDING => {
+                    self.label(18, "NORTH SPUR ON LEFT  /  BOARD AT FAR END", BONE)
+                }
                 Some(2) => self.label(
                     18,
                     &format!("BOARD IN {:.0} S  /  CHAIN RELAYS TO DASH", f.deadline()),

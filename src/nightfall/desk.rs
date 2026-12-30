@@ -100,6 +100,8 @@ impl Draw<'_> {
                 if page == Page::Practice {
                     let (note, ink) = if i == drill::ROW {
                         ("COUNTERS".into(), SIGNAL)
+                    } else if i == drill::YARD {
+                        ("SPUR".into(), MOON)
                     } else {
                         (
                             practice_record(book.record_for(i, opt.prefs.support.affects(i == 2))),
@@ -164,6 +166,8 @@ impl Draw<'_> {
         } else if page == Page::Practice {
             Some(if row == drill::ROW {
                 "RETURN THREE BOLTS   /   NO HULL DAMAGE"
+            } else if row == drill::YARD {
+                "TAKE THE NORTH LOOP OR RUN THE YARD DIRECT"
             } else {
                 "PRACTICE   /   CHECKPOINT AND TIMES UNCHANGED"
             })

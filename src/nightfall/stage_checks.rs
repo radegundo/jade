@@ -555,3 +555,40 @@ fn final_return_arms_boarding_and_the_next_tick_races_the_bell() {
         eprintln!("Hz {hz} return by platform {outcome:?}");
     }
 }
+
+#[test]
+fn the_siding_can_be_skipped_or_walked_from_either_throat() {
+    for lane in [0., 88., 99.] {
+        for reverse in [false, true] {
+            let (m, mut f) = station(drill::level(drill::YARD));
+            assert_eq!(f.route.sheet.ordinal(), None);
+            assert_eq!(f.practice_row(), Some(drill::YARD));
+            let mut p = f.route.sheet.spawn;
+            let (a, b) = if reverse { (95., 61.) } else { (61., 95.) };
+            let mut points = Vec::new();
+            if lane > 0. {
+                points.extend([[a, 50.], [a, lane], [b, lane], [b, 50.]]);
+            }
+            points.push([108., 50.]);
+            for end in points {
+                let goal = Vec2::from(end);
+                for _ in 0..400 {
+                    let step = (goal - p).clamp_length_max(0.25);
+                    if step.length() < 0.001 {
+                        break;
+                    }
+                    p = f.walk(&m, p, step);
+                    f.update_route(p);
+                }
+                assert!(p.distance(goal) < 0.001, "{p:?} could not reach {goal:?}");
+            }
+            // Boarding is locked until the last enemy drops. This spur never
+            // advances a campaign room and does not change the episode digest.
+            assert!(!f.ended());
+            f.hp = [0; 3];
+            f.update_route(p);
+            assert_eq!(f.stage(), Stage::Cleared);
+            assert!(f.route.sheet.next().is_none());
+        }
+    }
+}

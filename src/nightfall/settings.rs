@@ -319,7 +319,7 @@ impl Page {
             Motion => 8,
             Mouse => 6,
             Keys => ACTIONS.len(),
-            Practice => drill::ROW + 1,
+            Practice => drill::YARD + 1,
             Credits => 0,
             Quit => 2,
         }
@@ -330,7 +330,7 @@ impl Page {
             Motion => 90 + 24 * r as i32,
             Audio => 92 + 23 * r as i32,
             Mouse => 92 + 29 * r as i32,
-            Practice => 93 + 43 * r as i32,
+            Practice => 89 + 36 * r as i32,
             Quit => 157 + 40 * r as i32,
             Credits => 0,
         }
@@ -364,6 +364,7 @@ impl Page {
                 "TRANSFER GALLERY",
                 "LAST PLATFORM",
                 "SIGNAL DRILL",
+                "STEAM SIDING",
             ][k],
             Quit => ["BACK TO TITLE", "QUIT GAME"][k],
             Credits => "",

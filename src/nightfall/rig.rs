@@ -8,6 +8,7 @@ use std::f32::consts::PI;
 pub(super) enum Part {
     Weapon,
     Gauntlet,
+    Knuckles,
     Vane(usize),
     Jacket(f32),
     Seal,
@@ -100,6 +101,11 @@ pub(super) fn setup(
             opaque(meshes.add(wing::gauntlet().mesh())),
         ))
         .id();
+    cmds.spawn((
+        ChildOf(guard),
+        Part::Knuckles,
+        opaque(meshes.add(wing::knuckles().mesh())),
+    ));
     for i in 0..wing::N {
         cmds.spawn((
             ChildOf(guard),
@@ -595,6 +601,7 @@ pub(super) fn animate(
     let calm = opt.calm;
     let front = (player.rotation * Vec3::X).xy();
     let wp = display_pose(&f, &opt, front);
+    let brace = wing::recovery(&f, &opt);
     for (&part, mut v, mut t, mesh) in &mut pieces {
         let mut visible = match part {
             Part::Rail(_) | Part::Dial => !f.burst,
@@ -616,11 +623,12 @@ pub(super) fn animate(
                 a
             }
             Part::Gauntlet => {
-                let pose = wing::wrist(&f, calm);
+                let pose = wing::wrist(&f, calm, brace);
                 visible = pose.is_some();
                 pose.unwrap_or_default()
             }
-            Part::Vane(i) => wing::spread(&f, i),
+            Part::Knuckles => wing::clench(brace),
+            Part::Vane(i) => wing::spread(&f, i, brace),
             Part::Jacket(s) => jacket_pose(f.mechanism_age(), s, wp.action),
             Part::Seal => pose(Vec3::new(0., 0., 129. + wp.slide * 6.), Quat::IDENTITY, 1.),
             Part::BurstRay(i) => {

@@ -63,7 +63,9 @@ fn split(t: f32, previous: Option<f32>) -> String {
 }
 const W: i32 = 640;
 const H: i32 = 360;
-use super::press::{BLACK, BONE, DUSK, EDGE, EDITIONS, Ink, LIGHT, MOON, Palette, SHADE, SIGNAL};
+use super::press::{
+    BLACK, BONE, DUSK, EDGE, EDITIONS, Ink, LIGHT, MIST, MOON, Palette, SHADE, SIGNAL,
+};
 #[derive(Resource)]
 pub(super) struct Panel(Handle<Image>);
 pub(super) fn setup(mut cmds: Commands, mut images: ResMut<Assets<Image>>) {
@@ -329,7 +331,7 @@ impl Draw<'_> {
                 let c = if (k as f32) >= 19. * (1. - fill) {
                     MOON
                 } else {
-                    SHADE
+                    MIST
                 };
                 self.line(p, p - IVec2::new(w, 0), c);
                 if ![7, 8, 11, 12].contains(&k) {
@@ -340,7 +342,7 @@ impl Draw<'_> {
         self.line(
             tip - IVec2::new(19, -20),
             tip - IVec2::new(6, -6),
-            if fill > 0.05 { MOON } else { SHADE },
+            if fill > 0.05 { MOON } else { MIST },
         );
     }
     fn vitals(&mut self, f: &Fight) {
@@ -365,9 +367,14 @@ impl Draw<'_> {
         } else {
             MOON
         };
-        self.number(15, 332, &hp, BLACK);
-        self.number(14, 330, &hp, hue);
-        let x = 20 + 13 * hp.len() as i32;
+        // A clipped ticket keeps the dial and sleeve from reading as charge.
+        // Anchor both feathers even when the hull loses a digit.
+        self.cut(
+            &[(7, 328), (11, 324), (112, 324), (86, 353), (7, 353)],
+            BLACK,
+        );
+        self.number(53 - 13 * hp.len() as i32, 330, &hp, hue);
+        let x = 59;
         // Two blades make one dash symbol. The charge fills from left to right.
         let charge = 2. * sat(1. - f.dash / DASH);
         self.feather(x, 328, sat(charge));
@@ -1209,6 +1216,46 @@ mod tests {
                 });
                 assert_eq!(matches, grate.proximity(pos) > 0.);
             }
+        }
+    }
+
+    #[test]
+    fn charge_has_opaque_backing_and_stays_put_across_hull_damage() {
+        for ink in EDITIONS {
+            let draw = |hull, dash| {
+                let mut pixels = vec![0; (W * H * 4) as usize];
+                let f = Fight {
+                    hull,
+                    dash,
+                    ..default()
+                };
+                Draw(&mut pixels, ink, false).vitals(&f);
+                let mut strip = Vec::new();
+                for y in 326..351 {
+                    for x in 56..(108 - (y - 326) * 9 / 10) {
+                        let at = ((y * W + x) * 4) as usize;
+                        assert_eq!(pixels[at + 3], 255);
+                        strip.extend_from_slice(&pixels[at..at + 4]);
+                    }
+                }
+                strip
+            };
+            let empty = draw(100, DASH);
+            let one = draw(80, DASH * 0.5);
+            let both = draw(9, 0.);
+            assert_eq!(empty, draw(9, DASH));
+            assert_eq!(one, draw(100, DASH * 0.5));
+            assert_eq!(both, draw(80, 0.));
+            let lit = |data: &[u8]| {
+                data.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .filter(|p| **p == ink.rgba(MOON))
+                    .count()
+            };
+            assert_eq!(lit(&empty), 0);
+            assert!(lit(&one) > 85);
+            assert_eq!(lit(&both), 2 * lit(&one));
         }
     }
 

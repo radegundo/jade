@@ -832,3 +832,46 @@ fn held_fire_keeps_the_previous_recovery_across_fast_and_slow_swaps() {
         }
     }
 }
+#[test]
+fn an_open_counter_cannot_survive_pause_or_focus_loss_in_practice_or_combat() {
+    use KeyCode::*;
+    for drill in [false, true] {
+        for blur in [false, true] {
+            let (mut app, _, window) = play_fixture(room("nightfall"), SPAWN);
+            let f = initial("nightfall", app.world().resource::<Map>()).unwrap();
+            app.insert_resource(f);
+            app.world_mut().resource_mut::<Fight>().set_drill(drill);
+            keys(&mut app, &[KeyF]);
+            frame(&mut app);
+            assert_eq!(app.world().resource::<Fight>().guard.open, counter::OPEN);
+            if blur {
+                app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+            } else {
+                keys(&mut app, &[KeyF, Escape]);
+            }
+            frame(&mut app);
+            let f = app.world().resource::<Fight>();
+            assert!(f.paused && f.guard.raised_at.is_none());
+            assert_eq!(f.guard.open, 0);
+            let cd = f.guard.cooldown;
+            for _ in 0..15 {
+                frame(&mut app);
+            }
+            assert_eq!(app.world().resource::<Fight>().guard.cooldown, cd);
+            app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
+            keys(&mut app, &[Escape, KeyF]);
+            frame(&mut app);
+            for _ in 0..100 {
+                // Some desktops issue a new press while restoring a held key.
+                keys(&mut app, &[KeyF]);
+                frame(&mut app);
+            }
+            assert_eq!(app.world().resource::<Fight>().guard.attempts, 1);
+            keys(&mut app, &[]);
+            frame(&mut app);
+            keys(&mut app, &[KeyF]);
+            frame(&mut app);
+            assert_eq!(app.world().resource::<Fight>().guard.attempts, 2);
+        }
+    }
+}

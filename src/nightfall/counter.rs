@@ -45,8 +45,14 @@ impl Guard {
     }
 
     pub(super) fn interrupt(&mut self) {
+        // A paused projectile is still real on resume. A held press is
+        // not permission to catch it. Preserve only the spent cooldown.
         self.queued = false;
         self.require_release = true;
+        self.open = 0;
+        self.signal = Signal::Quiet;
+        self.raised_at = None;
+        self.contact = None;
     }
 
     fn step(&mut self) {

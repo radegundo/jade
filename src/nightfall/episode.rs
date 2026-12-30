@@ -279,6 +279,9 @@ impl Fight {
             f.centers[i] =
                 b.at.extend(trace::ground(map, b.at) + b.kind.center_height());
         }
+        if let Some(plate) = sheet.vent {
+            f.steam.floor = trace::ground(map, plate.at);
+        }
         f.route.sheet = sheet;
         f.route.prior = prior;
         f

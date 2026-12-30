@@ -29,6 +29,7 @@ pub(super) enum Phase {
 pub(super) struct Cycle {
     pub armed: bool,
     pub clock: u16,
+    pub floor: f32,
     spent: bool,
     pub fatal: bool,
 }

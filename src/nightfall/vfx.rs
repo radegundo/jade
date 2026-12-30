@@ -22,6 +22,7 @@ pub(super) enum Effect {
     Platform,
     Boarding,
     Ripple(usize),
+    Pressure(grate::Piece),
 }
 
 // Short tapered brushstroke with a narrow edge. Local +Y along the stroke.
@@ -281,6 +282,16 @@ pub(super) fn setup(
             Visibility::Hidden,
         ));
     };
+    let needle = meshes.add(grate::needle().mesh());
+    let fin = meshes.add(grate::fin().mesh());
+    let jets = meshes.add(grate::jet().mesh());
+    for side in [-1., 1.] {
+        set(Effect::Pressure(grate::Piece::Dial(side)), &needle);
+        set(Effect::Pressure(grate::Piece::Fin(side)), &fin);
+    }
+    for j in 0..10 {
+        set(Effect::Pressure(grate::Piece::Steam(j)), &jets);
+    }
     let crack = meshes.add(impact().mesh());
     let halo = meshes.add(arc(BONE, SUN, 3).mesh());
     let curl = meshes.add(arc(LIVERY, BLACK, 2).mesh());
@@ -333,6 +344,7 @@ fn weight(p: Vec3, eye: Vec3) -> f32 {
 fn place(effect: Effect, f: &Fight, eye: Vec3, calm: bool) -> Option<Transform> {
     let new = |p, q, s| Some(pose(p, q, Vec3::splat(s)));
     match effect {
+        Effect::Pressure(piece) => grate::pose(piece, f, eye, calm),
         Effect::Boarding | Effect::Platform => {
             let p = f.route.sheet.exit?;
             if !f.ready_to_leave() || f.route.extracted {

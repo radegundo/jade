@@ -377,7 +377,13 @@ mechanical('steam',.645,[
     (.007,'6b5284',.068,.92,1.38,.73,480,12100),
     (.012,'286275',.93,.732,1.36,.63,62,4250),
     (.40,'a3bb37',.379,.17,1.06,.32)],1.27)
-assert len(report['clips'])==59
+# A boot catches the rail, then a short, low scrape breaks into a finer
+# trailing rasp. Keep the higher, ratcheting skid for the flanking tell.
+mechanical('glide',.281,[
+    (0.,'9227ba',5.829,.19,.81,.94,62,1620),
+    (.004,'2204ba',.235,.322,1.14,.91,95,2410),
+    (.021,'c63a83',.339,.342,1.38,.46,680,6150)],1.32)
+assert len(report['clips'])==60
 assert set(credits)==set(k for c in report['clips'].values() for k in c.get('inputs',[]))
 assert all(c.get('attackSample',0)<800 for c in report['clips'].values()),[(n,c['attackSample']) for n,c in report['clips'].items() if c.get('attackSample',0)>=800]
 report['credits']=dict(sorted(credits.items()))

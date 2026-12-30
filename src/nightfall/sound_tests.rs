@@ -35,7 +35,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
     let labels = [
         Rail, Kiln, Plate, Wall, Shatter, Rush, Ready, Charge, Flank, Bolt, Pain, Mend, Relay,
         Switch, Clear, Loss, Clock, LastCall, Board, Select, Latch, Doors, Traction, Arrival, Step,
-        Collapse, Skid, Flyby, Ratchet, Rebound, Valve, Steam,
+        Collapse, Skid, Flyby, Ratchet, Rebound, Valve, Steam, Glide,
     ];
     let mut count = 0;
     for kind in labels {
@@ -67,7 +67,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
         }
         count += 1;
     }
-    assert_eq!(count, 59);
+    assert_eq!(count, 60);
 }
 #[test]
 fn input_events_land_on_their_own_simulation_tick_even_in_a_long_frame() {
@@ -993,4 +993,44 @@ fn the_grate_tracks_turns_folds_to_mono_and_survives_a_full_combat_packet() {
         let block = render(&mut m, 18000);
         assert!(peak(&block) <= 0.752 && block.iter().flatten().all(|v| v.is_finite()));
     }
+}
+
+#[test]
+fn the_rail_catches_once_on_the_contact_tick_and_releases_with_the_boot() {
+    let mut f = Fight {
+        age: 1.,
+        dash_age: 0.2,
+        dash_dir: Vec2::Y,
+        ..default()
+    };
+    let mut opt = Options::default();
+    let mut director = Director::default();
+    visit(&mut director, &f, &opt);
+    f.cues.push(Cue::Glide);
+    f.cue_tick[0] = 1;
+    f.slide.weight = 0.25;
+    f.step = 3.2;
+    let p = visit(&mut director, &f, &opt);
+    let events = p.events();
+    assert_eq!(events.iter().filter(|e| e.kind == Glide).count(), 1);
+    let slip = events.iter().find(|e| e.kind == Glide).unwrap();
+    assert_eq!(slip.offset, 400);
+    assert!(!events.iter().any(|e| matches!(e.kind, Skid | Step)));
+    assert!(Glide.priority() < Flank.priority());
+    let mut mixer = Mixer::new();
+    mixer.update(&p);
+    render(&mut mixer, 1200);
+    assert!(mixer.voices.iter().flatten().any(|v| v.event.kind == Glide));
+    for silent in [true, false] {
+        opt.muted = silent;
+        opt.prefs.levels.effects = if silent { 100 } else { 0 };
+        let p = visit(&mut director, &f, &opt);
+        assert!(p.events().iter().all(|e| e.kind != Glide));
+    }
+    f.cues.clear();
+    f.slide.weight = 0.;
+    let release = visit(&mut director, &f, &Options::default());
+    mixer.update(&release);
+    render(&mut mixer, 1200);
+    assert!(!mixer.voices.iter().flatten().any(|v| v.event.kind == Glide));
 }

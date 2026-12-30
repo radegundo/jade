@@ -349,6 +349,8 @@ impl Fight {
         *p = self.walk(map, *p, v * DT * speed);
         if self.slide.weight > 0. && p.distance_squared(old) < 1e-8 {
             self.slide.grip(false);
+        } else if self.slide.caught() {
+            self.cues.push(Cue::Glide);
         }
         self.slide.settle(self.dash_age, self.dash_dir, c.front, v);
         self.update_route(*p);

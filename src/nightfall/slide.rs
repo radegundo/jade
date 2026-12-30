@@ -23,6 +23,10 @@ impl Slide {
         }
     }
 
+    pub(super) fn caught(&self) -> bool {
+        self.ticks == 1 && self.weight > 0.
+    }
+
     pub(super) fn launch(&mut self) {
         self.linked = self.held;
         self.ticks = 0;
@@ -97,6 +101,10 @@ mod tests {
                     "{hz} {held} {p}"
                 );
                 assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Dash).count(), 1);
+                assert_eq!(
+                    f.cues.iter().filter(|&&c| c == Cue::Glide).count(),
+                    usize::from(held)
+                );
                 assert_eq!(f.dash, 0.);
                 assert_eq!(f.slide.weight, 0.);
             }
@@ -168,6 +176,7 @@ mod tests {
             f.tick(&map, &mut p, c);
         }
         assert_eq!(p, limit);
+        assert!(!f.cues.contains(&Cue::Glide));
         assert_eq!(f.slide.weight, 0.);
         f.tick(&map, &mut p, ride());
         assert!((p.distance(limit) - DT * RUN_SPEED).abs() < 0.0001);

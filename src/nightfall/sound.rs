@@ -17,6 +17,7 @@ pub(super) enum Cue {
     Hit,
     Break,
     Dash,
+    Glide,
     Tell(usize),
     Pain,
     Clear,
@@ -106,6 +107,7 @@ pub(super) enum Sound {
     Traction,
     Arrival,
     Step,
+    Glide,
     Ratchet,
     Rebound,
     Valve,
@@ -123,6 +125,7 @@ impl Sound {
             Collapse => pcm!("collapse"),
             Flyby => pcm!("pass"),
             Skid => pcm!("skid"),
+            Glide => pcm!("glide"),
             Rush => pcm!("dash"),
             Ready => pcm!("ready"),
             Valve => pcm!("valve"),
@@ -173,7 +176,7 @@ impl Sound {
     fn priority(self) -> u8 {
         match self {
             Step | Select | Wall | Ready => 0,
-            Plate | Switch | Latch | Arrival | Traction | Ratchet => 1,
+            Plate | Switch | Latch | Arrival | Traction | Ratchet | Glide => 1,
             Shatter | Collapse | Rush | Doors | Bolt | Flyby | Skid => 2,
             Rail | Kiln | Mend | Relay | Board | Rebound => 3,
             Charge | Flank | Clock | LastCall | Pain | Loss | Clear => 4,
@@ -191,6 +194,7 @@ impl Sound {
             Flyby => 0.26,
             Skid => 0.195,
             Rush => 0.54,
+            Glide => 0.32,
             Ready => 0.22,
             Valve => 0.47,
             Steam => 0.58,
@@ -235,6 +239,8 @@ pub(super) struct Packet {
     pub results: bool,
     pub combat: bool,
     pub scouting: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sliding: bool,
     pub room: usize,
     pub lower: bool,
     pub warning: [bool; 3],
@@ -391,6 +397,7 @@ impl Director {
             transition: transfer,
             results: !title && f.ended() && !transfer && menu.is_none(),
             combat: !title && !pause && !transfer && f.stage() == Stage::Fighting,
+            sliding: !title && !pause && !transfer && !f.ended() && f.slide.weight > 0.,
             scouting: !f.started,
             room,
             lower,
@@ -423,7 +430,13 @@ impl Director {
             {
                 p.add(kind, tick, pan, level, 0);
             }
-            if step > self.step && !reset && f.dash_age > 0.18 && !f.ended() && !transfer {
+            if step > self.step
+                && !reset
+                && f.dash_age > 0.18
+                && !f.ended()
+                && !transfer
+                && !p.sliding
+            {
                 let v = if lower {
                     4
                 } else if room == 0 {
@@ -527,6 +540,10 @@ impl Director {
                     }
                     Cue::Pass(value) => p.add(Flyby, tick, f32::from(value) / 100., 1., 0),
                     Cue::Dash => p.add(Rush, tick, bearing(front, f.dash_dir) * 0.51, 1., 0),
+                    Cue::Glide if p.sliding && levels.effects > 0 && levels.master > 0 => {
+                        p.add(Glide, tick, bearing(front, f.dash_dir) * 0.3, 1., 0)
+                    }
+                    Cue::Glide => {}
                     Cue::Tell(i) if warning[i] => {
                         let delta = machine(i);
                         p.tell(
@@ -825,6 +842,7 @@ impl Mixer {
             let vent_voice = matches!(v.event.kind, Valve | Steam);
             if p.quiet
                 || vent_voice && (p.vent.is_none() || l.effects == 0 || l.master == 0)
+                || v.event.kind == Glide && (!p.sliding || l.effects == 0 || l.master == 0)
                 || v.event.demo.is_some() && (retrigger || p.audition != v.event.demo)
                 || p.restart && !(arriving && matches!(v.event.kind, Doors | Traction))
                 || v.event.emitter.is_some_and(|i| !p.warning[i])

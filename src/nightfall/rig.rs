@@ -284,11 +284,8 @@ pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose 
     p
 }
 fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> WeaponPose {
-    let a = if f.burst {
-        f.fire_age * 0.68
-    } else {
-        f.fire_age
-    };
+    let age = f.mechanism_age();
+    let a = if f.burst { age * 0.68 } else { age };
     let action = if calm { 0. } else { 1. };
     let kick = (ease(a / 0.019) * tail((a - 0.017).max(0.), 0.080)
         - 0.165 * ease((a - 0.070) / 0.031) * tail((a - 0.105).max(0.), 0.072))
@@ -350,8 +347,7 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
         transform: {
             let swap = f.lower() * action;
             let load = if f.burst {
-                action
-                    * (ease((f.fire_age - 0.09) / 0.12) * tail((f.fire_age - 0.27).max(0.), 0.26))
+                action * (ease((age - 0.09) / 0.12) * tail((age - 0.27).max(0.), 0.26))
             } else {
                 0.
             };
@@ -592,7 +588,7 @@ pub(super) fn animate(
             }
             Part::Vane(i) => wing::spread(&f, i),
             Part::Jacket(s) => {
-                let a = f.fire_age - if s > 0. { 0.045 } else { 0. };
+                let a = f.mechanism_age() - if s > 0. { 0.045 } else { 0. };
                 let open = ease(a / 0.145) * tail((a - 0.225).max(0.), 0.29);
                 let twist = 0.135 * s * open * wp.action;
                 pose(
@@ -607,7 +603,7 @@ pub(super) fn animate(
                 let age = f.fire_age;
                 let side = Vec3::Z.cross(f.aim_end - f.muzzle).normalize_or_zero();
                 let a = f.muzzle + side * [-0.057, 0.057][i];
-                visible = f.burst && !calm && f.streak > 0. && a.distance_squared(b) > 0.26;
+                visible = f.fired_kiln && !calm && f.streak > 0. && a.distance_squared(b) > 0.26;
                 let start = a.lerp(b, ease((age - 0.017) / 0.123));
                 emit_segment(start, b, (0.037 * tail(age, 0.142)).max(0.001))
             }
@@ -747,7 +743,7 @@ pub(super) fn animate(
                 )
             }
             Part::Flash => {
-                let a = if f.burst {
+                let a = if f.fired_kiln {
                     f.fire_age * 0.69
                 } else {
                     f.fire_age
@@ -755,7 +751,7 @@ pub(super) fn animate(
                 visible = !calm && opt.prefs.flashes && a < 0.073;
                 let s = (0.78 + 0.76 * ease(a / 0.014))
                     * tail((a - 0.018).max(0.), 0.055)
-                    * if f.burst { 1.38 } else { 1. };
+                    * if f.fired_kiln { 1.38 } else { 1. };
                 pose(
                     Vec3::new(0., 0., -246. - f.fire_age.min(0.06) * 740.),
                     Quat::from_rotation_z(f.serial as f32 * 2.39),
@@ -781,10 +777,10 @@ pub(super) fn animate(
             Part::Beam => {
                 let a = f.muzzle;
                 let b = f.aim_end;
-                let last = if f.burst { 0.142 } else { 0.108 };
+                let last = if f.fired_kiln { 0.142 } else { 0.108 };
                 visible = !calm && f.streak > 0. && a.distance_squared(b) > 0.26;
                 let start = a.lerp(b, ease((f.fire_age - 0.022) / (last - 0.022)));
-                let w = if f.burst { 0.063 } else { 0.032 };
+                let w = if f.fired_kiln { 0.063 } else { 0.032 };
                 emit_segment(start, b, (w * tail(f.fire_age, last)).max(0.001))
             }
             Part::Anchor(i) => {

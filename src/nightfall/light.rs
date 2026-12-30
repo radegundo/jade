@@ -98,7 +98,7 @@ fn expose(f: &Fight, opt: &Options, eye: Vec3, bounds: Vec4) -> Exposure {
         ..default()
     };
     if !opt.calm && opt.prefs.flashes && !f.ended() {
-        let power = if f.burst {
+        let power = if f.fired_kiln {
             1.5 * tail(f.fire_age, 0.135)
         } else {
             tail(f.fire_age, 0.084)

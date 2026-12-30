@@ -564,7 +564,7 @@ fn lens_pulse(f: &Fight, calm: bool) -> f32 {
     let d = f.dash_age;
     let a = f.fire_age;
     let thrust = 0.079 * ease(d / 0.047) * tail((d - 0.07).max(0.), 0.197);
-    let boom = if f.burst {
+    let boom = if f.fired_kiln {
         0.034 * ease(a / 0.028) * tail((a - 0.03).max(0.), 0.124)
     } else {
         0.
@@ -588,7 +588,7 @@ pub(super) fn expose(
             | Part::Hand => {
                 if !opt.calm
                     && opt.prefs.flashes
-                    && f.fire_age < if f.burst { 0.069 } else { 0.038 }
+                    && f.fire_age < if f.fired_kiln { 0.069 } else { 0.038 }
                 {
                     &ink.muzzle
                 } else {
@@ -709,6 +709,7 @@ mod tests {
     fn calm_lens_is_fixed_and_normal_lens_settles() {
         let mut f = Fight {
             burst: true,
+            fired_kiln: true,
             ..default()
         };
         let mut high = 0f32;
@@ -724,6 +725,22 @@ mod tests {
             }
         }
         assert!(high > 0.08);
+    }
+    #[test]
+    fn a_swap_cannot_start_or_cut_off_the_last_shots_lens_pulse() {
+        for kiln in [false, true] {
+            let mut f = Fight {
+                burst: kiln,
+                fired_kiln: kiln,
+                fire_age: 0.125,
+                ..default()
+            };
+            let pulse = lens_pulse(&f, false);
+            assert_eq!(pulse > 0., kiln);
+            f.burst = !kiln;
+            assert_eq!(lens_pulse(&f, false), pulse);
+            assert_eq!(lens_pulse(&f, true), 0.);
+        }
     }
     #[test]
     fn bolt_trail_is_bounded_by_its_actual_source() {

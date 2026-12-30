@@ -4,6 +4,14 @@ use super::*;
 pub(super) const LOCK: f32 = 0.32;
 pub(super) const CYCLE: f32 = 0.65;
 impl Fight {
+    /// A newly drawn weapon is at rest, even if a different weapon is still cycling.
+    pub(super) fn mechanism_age(&self) -> f32 {
+        if self.fired_kiln == self.burst {
+            self.fire_age
+        } else {
+            CYCLE
+        }
+    }
     pub(super) fn equip(&mut self, burst: bool) {
         if self.ended() || self.paused || self.want == burst || self.swap_age < LOCK {
             return;
@@ -47,6 +55,7 @@ impl Fight {
     pub(super) fn shoot(&mut self, map: &Map, p: Vec3, aim: Vec3) {
         self.started = true;
         self.fire_age = 0.;
+        self.fired_kiln = self.burst;
         self.fire = if self.burst { CYCLE } else { FIRE_PERIOD };
         self.serial = self.serial.wrapping_add(1);
         self.shell_age[self.serial as usize % 3] = 0.;
@@ -116,6 +125,42 @@ mod tests {
         a.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>();
         crate::map::save::load_map("nightfall", a.world().resource::<AssetServer>()).unwrap()
+    }
+    #[test]
+    fn chambering_does_not_transfer_another_weapons_kick() {
+        let map = world();
+        for kiln in [false, true] {
+            let mut f = Fight {
+                burst: kiln,
+                want: kiln,
+                age: 1.,
+                ..default()
+            };
+            f.shoot(&map, SPAWN.extend(1.6), Vec3::X);
+            assert_eq!(f.fired_kiln, kiln);
+            f.equip(!kiln);
+            for _ in 0..14 {
+                f.feedback(SPAWN.extend(1.6));
+                assert_eq!(f.mechanism_age(), f.fire_age);
+            }
+            f.feedback(SPAWN.extend(1.6));
+            assert_ne!(f.burst, kiln);
+            assert_eq!(f.fired_kiln, kiln);
+            assert!((f.fire_age - 15. * DT).abs() < 0.00001);
+            assert!(f.fire > 0.);
+            let active = rig::display_pose(&f, &Options::default(), Vec2::X);
+            assert_eq!((active.kick, active.slide), (0., 0.));
+            // Drawing the new tool cannot introduce a pump, even after it rises.
+            for _ in 0..30 {
+                let pose = rig::display_pose(&f, &Options::default(), Vec2::X);
+                let age = f.fire_age;
+                f.fire_age = 10.;
+                let rested = rig::display_pose(&f, &Options::default(), Vec2::X);
+                assert_eq!(pose.transform, rested.transform);
+                f.fire_age = age;
+                f.feedback(SPAWN.extend(1.6));
+            }
+        }
     }
     #[test]
     fn kiln_takes_one_near_target_but_not_its_shadow() {

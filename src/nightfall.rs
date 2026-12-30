@@ -145,6 +145,8 @@ pub(super) struct Fight {
     facing: [f32; 3],
     centers: [Vec3; 3],
     fire_age: f32,
+    // Trails and lens pulses can outlast the weapon that made the shot.
+    fired_kiln: bool,
     dash_age: f32,
     dash_dir: Vec2,
     hit_dir: Vec2,
@@ -206,6 +208,7 @@ impl Default for Fight {
             facing: NESTS.map(|p| (SPAWN - p).to_angle()),
             centers: NESTS.map(|p| p.extend(1.8)),
             fire_age: 10.,
+            fired_kiln: false,
             dash_age: 10.,
             dash_dir: Vec2::ZERO,
             hit_dir: Vec2::ZERO,

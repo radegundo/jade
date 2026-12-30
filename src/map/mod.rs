@@ -158,59 +158,11 @@ pub fn update_eye_height(
     map: Res<Map>,
     mut view_info: ResMut<ViewInfo>,
     time: Res<Time>,
+    fight: Option<Res<crate::nightfall::Fight>>,
 ) {
     let pos = player_cache.transform.translation.truncate();
-    if let Some(sector_idx) = find_player_sector(pos, &map) {
-        let sector = &map.sectors[sector_idx];
-        // Blend up a virtual ramp *before* an upward crossing. Otherwise the
-        // camera can look underneath the next room for a frame when the
-        // near plane has passed the riser but the player has not. Keep the
-        // collision position and the actual Relay gate crossing unchanged.
-        let mut target_eye_height = sector.floor_height + EYE_OFFSET;
-        let mut ceiling = sector.ceiling_height;
-        let mut on_flight = false;
-        for wall in &sector.walls {
-            let Some(to) = crate::collision::passage(&map, sector, wall) else {
-                continue;
-            };
-            let peer = &map.sectors[to];
-            let a = *wall.start(&map.vertices);
-            let edge = *wall.end(&map.vertices) - a;
-            let along = (pos - a).dot(edge) / edge.length_squared();
-            // Distance to the finite doorway gives a continuous lead-in when
-            // strafing along a solid wall past either end of a raised room.
-            let distance = pos.distance(a + along.clamp(0., 1.) * edge);
-            let rise = peer.floor_height - sector.floor_height;
-            if distance < 0.25 {
-                ceiling = ceiling.min(peer.ceiling_height);
-            }
-            if rise > 0.
-                && let Some(f) = crate::stairs::Flight::at(&map, sector, wall)
-            {
-                // Guarded stairs have no ramp outside their side rails.
-                if !(0.0..=1.0).contains(&along) {
-                    continue;
-                }
-                // Follow the line joining the nosings instead of the short
-                // virtual ramp. A quarter-step lead gives clearance looking
-                // down; do not float over the descent at running speed.
-                let run = f.run.length();
-                let h = (rise * (1. - distance / run) + 0.2).clamp(0., rise);
-                target_eye_height = target_eye_height.max(sector.floor_height + h + EYE_OFFSET);
-                on_flight |= distance <= run + 1.;
-            } else if rise > 0. {
-                let ramp = (3. * rise).clamp(3., 12.);
-                let x = (1. - (distance - 0.25) / ramp).clamp(0., 1.);
-                // Fade out beside the jamb. A tall step's long approach must
-                // not lift the player in front of the adjacent solid wall.
-                let side = (along - along.clamp(0., 1.)).abs() * edge.length();
-                let fade = (1. - side / 4.).clamp(0., 1.);
-                let smooth = x * x * (3. - 2. * x) * fade * fade * (3. - 2. * fade);
-                target_eye_height =
-                    target_eye_height.max(sector.floor_height + rise * smooth + EYE_OFFSET);
-            }
-        }
-        let blend = if on_flight {
+    if let Some((target_eye_height, ceiling, on_flight)) = eye_target(pos, &map) {
+        let blend = if on_flight || fight.is_some() {
             1.
         } else {
             (8. * time.delta_secs()).min(1.)
@@ -225,4 +177,63 @@ pub fn update_eye_height(
                     .max(target_eye_height),
             );
     }
+}
+
+// Combat uses the exact ramp position at every tick and every draw. The
+// original courses retain their time-based damping when descending a step.
+pub(crate) fn combat_eye(pos: Vec2, map: &Map) -> Option<f32> {
+    eye_target(pos, map).map(|(height, _, _)| height)
+}
+fn eye_target(pos: Vec2, map: &Map) -> Option<(f32, f32, bool)> {
+    let sector_idx = find_player_sector(pos, map)?;
+    let sector = &map.sectors[sector_idx];
+    // Blend up a virtual ramp *before* an upward crossing. Otherwise the
+    // camera can look underneath the next room for a frame when the
+    // near plane has passed the riser but the player has not. Keep the
+    // collision position and the actual Relay gate crossing unchanged.
+    let mut target_eye_height = sector.floor_height + EYE_OFFSET;
+    let mut ceiling = sector.ceiling_height;
+    let mut on_flight = false;
+    for wall in &sector.walls {
+        let Some(to) = crate::collision::passage(map, sector, wall) else {
+            continue;
+        };
+        let peer = &map.sectors[to];
+        let a = *wall.start(&map.vertices);
+        let edge = *wall.end(&map.vertices) - a;
+        let along = (pos - a).dot(edge) / edge.length_squared();
+        // Distance to the finite doorway gives a continuous lead-in when
+        // strafing along a solid wall past either end of a raised room.
+        let distance = pos.distance(a + along.clamp(0., 1.) * edge);
+        let rise = peer.floor_height - sector.floor_height;
+        if distance < 0.25 {
+            ceiling = ceiling.min(peer.ceiling_height);
+        }
+        if rise > 0.
+            && let Some(f) = crate::stairs::Flight::at(map, sector, wall)
+        {
+            // Guarded stairs have no ramp outside their side rails.
+            if !(0.0..=1.0).contains(&along) {
+                continue;
+            }
+            // Follow the line joining the nosings instead of the short
+            // virtual ramp. A quarter-step lead gives clearance looking
+            // down; do not float over the descent at running speed.
+            let run = f.run.length();
+            let h = (rise * (1. - distance / run) + 0.2).clamp(0., rise);
+            target_eye_height = target_eye_height.max(sector.floor_height + h + EYE_OFFSET);
+            on_flight |= distance <= run + 1.;
+        } else if rise > 0. {
+            let ramp = (3. * rise).clamp(3., 12.);
+            let x = (1. - (distance - 0.25) / ramp).clamp(0., 1.);
+            // Fade out beside the jamb. A tall step's long approach must
+            // not lift the player in front of the adjacent solid wall.
+            let side = (along - along.clamp(0., 1.)).abs() * edge.length();
+            let fade = (1. - side / 4.).clamp(0., 1.);
+            let smooth = x * x * (3. - 2. * x) * fade * fade * (3. - 2. * fade);
+            target_eye_height =
+                target_eye_height.max(sector.floor_height + rise * smooth + EYE_OFFSET);
+        }
+    }
+    Some((target_eye_height, ceiling, on_flight))
 }

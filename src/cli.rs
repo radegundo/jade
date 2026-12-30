@@ -2,6 +2,7 @@ use crate::map::save::{self, SaveMap};
 
 const HELP: &str = "Jade | first-person map viewer
 Usage: jade [--map NAME | --check NAME | --list | --help]
+  --nightfall-menu     Play the episode with local progress\n  --nightfall [NAME]    Start Nightfall or select an encounter\n  --check-encounter NAME    Validate map and encounter together
   No arguments   Open the level picker with Atrium selected
   --map NAME     Play a map from assets/maps (omit .json)
   --check NAME   Validate JSON and geometry without a window

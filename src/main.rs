@@ -13,6 +13,7 @@ mod input;
 mod lighting;
 mod map;
 mod menu;
+mod nightfall;
 mod ray;
 mod relay;
 mod render;
@@ -36,6 +37,34 @@ fn main() {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect::<Vec<_>>();
+    if let [flag, name] = &args[..]
+        && flag == "--check-nightfall-slot"
+    {
+        if let Err(e) = nightfall::check_slot(std::path::Path::new(name)) {
+            eprintln!("Nightfall import refused. {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if let [flag, name] = &args[..]
+        && flag == "--check-encounter"
+    {
+        if let Err(e) = nightfall::check_level(name) {
+            eprintln!("jade: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    let opening = args.len() == 1 && args[0] == "--nightfall-menu";
+    let combat = opening || (1..=2).contains(&args.len()) && args[0] == "--nightfall";
+    let args = if combat {
+        vec![
+            "--map".into(),
+            args.get(1).cloned().unwrap_or_else(|| "nightfall".into()),
+        ]
+    } else {
+        args
+    };
     let (name, save) = match cli::select(&args) {
         Ok(Some(level)) => level,
         Ok(None) => return,
@@ -45,9 +74,14 @@ fn main() {
         }
     };
     let mut app = App::new();
+    let mut plugins = DefaultPlugins.build();
+    if combat {
+        // F2 opens the desk. A render debugger must not consume the same input.
+        plugins = plugins.disable::<bevy::dev_tools::render_debug::RenderDebugOverlayPlugin>();
+    }
     app.insert_resource(LevelName(name))
         .add_plugins(
-            DefaultPlugins
+            plugins
                 .set(bevy::render::RenderPlugin {
                     // Prepare the first frame before presenting a swapchain image.
                     synchronous_pipeline_compilation: true,
@@ -60,22 +94,36 @@ fn main() {
                 })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "Jade".into(),
-                        resolution: WindowResolution::new(WINDOW_WIDTH as u32, WINDOW_HEIGHT),
+                        title: if combat {
+                            "Jade Nightfall".into()
+                        } else {
+                            "Jade".into()
+                        },
+                        resolution: if combat {
+                            WindowResolution::new(WINDOW_WIDTH as u32, WINDOW_HEIGHT)
+                                .with_scale_factor_override(1.)
+                        } else {
+                            WindowResolution::new(WINDOW_WIDTH as u32, WINDOW_HEIGHT)
+                        },
                         present_mode: PresentMode::AutoVsync,
-                        resizable: false,
+                        resizable: combat,
+                        resize_constraints: if combat {
+                            bevy::window::WindowResizeConstraints {
+                                min_width: 640.,
+                                min_height: 360.,
+                                ..default()
+                            }
+                        } else {
+                            default()
+                        },
                         ..default()
                     }),
                     ..default()
                 }),
         )
         .insert_resource(menu::Menu::new(args.is_empty()))
-        .add_systems(Startup, (setup, menu::setup))
-        .add_systems(Update, menu::paint.after(menu::navigate))
         .add_plugins(surface::install)
-        .add_plugins(RenderPlugin)
         .add_plugins(MapPlugin)
-        .add_plugins(OwnInputPlugin)
         .insert_resource(PlayerCameraCache::default())
         .insert_resource(FpsState::default())
         .add_systems(
@@ -86,10 +134,32 @@ fn main() {
                 sync_camera_to_player,
             )
                 .chain()
-                .after(input::input),
-        )
-        .add_systems(Update, update_hud.after(update_player_cache));
+                .after(input::input)
+                .after(nightfall::play),
+        );
+    if combat {
+        nightfall::front(&mut app, opening);
+        app.add_plugins(nightfall::install);
+    } else {
+        app.add_plugins(RenderPlugin)
+            .add_plugins(OwnInputPlugin)
+            .add_systems(Startup, (setup, menu::setup))
+            .add_systems(Update, menu::paint.after(menu::navigate))
+            .add_systems(Update, update_hud.after(update_player_cache));
+    }
     let map = map::save::from_save(save, app.world().resource::<AssetServer>());
+    if combat {
+        let name = &app.world().resource::<LevelName>().0;
+        match nightfall::initial(name, &map) {
+            Ok(fight) => {
+                app.insert_resource(fight);
+            }
+            Err(e) => {
+                eprintln!("jade: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     app.insert_resource(ViewInfo {
         eye_height: map::spawn_eye(&map),
         ..default()

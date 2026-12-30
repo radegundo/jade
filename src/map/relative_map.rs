@@ -10,15 +10,9 @@ impl Plugin for RelativeMapPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (
-                draw_walls,
-                draw_rays,
-                draw_player,
-                draw_target
-                    .after(draw_rays)
-                    .after(draw_player)
-                    .after(draw_walls),
-            )
+            // The fan goes behind the plan, never over the obstacles or player.
+            (draw_rays, draw_walls, draw_player, draw_target)
+                .chain()
                 .after(crate::map::update_eye_height)
                 .run_if(|controls: Res<input::Controls>| controls.minimap),
         );
@@ -36,17 +30,31 @@ pub fn draw_walls(
             let start = get_relative_coords(transform, *wall.start(&map.vertices));
             let end = get_relative_coords(transform, *wall.end(&map.vertices));
             let color = if wall.back_side_def.is_some() {
-                Color::srgb(0.35, 0.35, 0.35)
+                Color::srgb(0.28, 0.46, 0.51)
             } else {
                 Color::WHITE
             };
             gizmos.line_2d(start, end, color);
+            if let Some(f) = crate::stairs::Flight::from_below(&map, sector, wall) {
+                for (a, b) in f.sides() {
+                    gizmos.line_2d(
+                        get_relative_coords(transform, a),
+                        get_relative_coords(transform, b),
+                        Color::srgb(0.25, 0.87, 0.95),
+                    );
+                }
+            }
         }
         for obstacle in &sector.obstacles {
+            let color = if obstacle.bottom >= sector.floor_height + EYE_OFFSET {
+                Color::srgb(0.34, 0.48, 0.64)
+            } else {
+                Color::srgb(0.96, 0.70, 0.36)
+            };
             for edge in &obstacle.edges {
                 let start = get_relative_coords(transform, *edge.start(&map.vertices));
                 let end = get_relative_coords(transform, *edge.end(&map.vertices));
-                gizmos.line_2d(start, end, Color::srgb(0.7, 0.5, 0.2));
+                gizmos.line_2d(start, end, color);
             }
         }
     }
@@ -67,15 +75,23 @@ pub fn draw_rays(
             if let Some(hit) = get_hit_sector(&player_cache.transform, &view_info, sector, &map, i)
             {
                 let rel_hit_pos = get_relative_coords(&player_cache.transform, hit);
-                gizmos.line_2d(Vec2::ZERO, rel_hit_pos, Color::srgb(1.0, 0.0, 0.0));
+                gizmos.line_2d(Vec2::ZERO, rel_hit_pos, Color::srgb(0.66, 0.24, 0.18));
             }
         }
     }
 }
 
 fn draw_player(mut gizmos: Gizmos<MapGizmos>) {
-    gizmos.circle_2d(Isometry2d::default(), 5.0, Color::srgb(0.0, 1.0, 0.0));
-    gizmos.line_2d(Vec2::ZERO, Vec2::new(0.0, 8.0), Color::srgb(0.0, 1.0, 0.0));
+    let mint = Color::srgb(0.48, 1., 0.79);
+    gizmos.circle_2d(Isometry2d::default(), 5., mint);
+    gizmos.line_2d(Vec2::ZERO, Vec2::new(0., 9.), mint);
+    for x in [-1., 1.] {
+        for y in [-1., 1.] {
+            let corner = Vec2::new(x, y) * 119.;
+            gizmos.line_2d(corner, corner - Vec2::X * x * 12., mint);
+            gizmos.line_2d(corner, corner - Vec2::Y * y * 12., mint);
+        }
+    }
 }
 
 // A hollow diamond stays legible against both the ray fan and wall lines.

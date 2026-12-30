@@ -146,6 +146,13 @@ pub fn find_player_sector(player_pos: Vec2, map: &Map) -> Option<usize> {
     None
 }
 
+/// Start on the correct floor on the very first frame, even in maps
+/// whose entrance is below the origin. Normal walking eases down steps.
+pub(crate) fn spawn_eye(map: &Map) -> f32 {
+    find_player_sector(crate::SPAWN, map)
+        .map_or(EYE_OFFSET, |i| map.sectors[i].floor_height + EYE_OFFSET)
+}
+
 pub fn update_eye_height(
     player_cache: Res<PlayerCameraCache>,
     map: Res<Map>,
@@ -155,17 +162,67 @@ pub fn update_eye_height(
     let pos = player_cache.transform.translation.truncate();
     if let Some(sector_idx) = find_player_sector(pos, &map) {
         let sector = &map.sectors[sector_idx];
-        let target_eye_height = sector.floor_height + EYE_OFFSET;
-        let speed = 8.0;
+        // Blend up a virtual ramp *before* an upward crossing. Otherwise the
+        // camera can look underneath the next room for a frame when the
+        // near plane has passed the riser but the player has not. Keep the
+        // collision position and the actual Relay gate crossing unchanged.
+        let mut target_eye_height = sector.floor_height + EYE_OFFSET;
+        let mut ceiling = sector.ceiling_height;
+        let mut on_flight = false;
+        for wall in &sector.walls {
+            let Some(to) = crate::collision::passage(&map, sector, wall) else {
+                continue;
+            };
+            let peer = &map.sectors[to];
+            let a = *wall.start(&map.vertices);
+            let edge = *wall.end(&map.vertices) - a;
+            let along = (pos - a).dot(edge) / edge.length_squared();
+            // Distance to the finite doorway gives a continuous lead-in when
+            // strafing along a solid wall past either end of a raised room.
+            let distance = pos.distance(a + along.clamp(0., 1.) * edge);
+            let rise = peer.floor_height - sector.floor_height;
+            if distance < 0.25 {
+                ceiling = ceiling.min(peer.ceiling_height);
+            }
+            if rise > 0.
+                && let Some(f) = crate::stairs::Flight::at(&map, sector, wall)
+            {
+                // Guarded stairs have no ramp outside their side rails.
+                if !(0.0..=1.0).contains(&along) {
+                    continue;
+                }
+                // Follow the line joining the nosings instead of the short
+                // virtual ramp. A quarter-step lead gives clearance looking
+                // down; do not float over the descent at running speed.
+                let run = f.run.length();
+                let h = (rise * (1. - distance / run) + 0.2).clamp(0., rise);
+                target_eye_height = target_eye_height.max(sector.floor_height + h + EYE_OFFSET);
+                on_flight |= distance <= run + 1.;
+            } else if rise > 0. {
+                let ramp = (3. * rise).clamp(3., 12.);
+                let x = (1. - (distance - 0.25) / ramp).clamp(0., 1.);
+                // Fade out beside the jamb. A tall step's long approach must
+                // not lift the player in front of the adjacent solid wall.
+                let side = (along - along.clamp(0., 1.)).abs() * edge.length();
+                let fade = (1. - side / 4.).clamp(0., 1.);
+                let smooth = x * x * (3. - 2. * x) * fade * fade * (3. - 2. * fade);
+                target_eye_height =
+                    target_eye_height.max(sector.floor_height + rise * smooth + EYE_OFFSET);
+            }
+        }
+        let blend = if on_flight {
+            1.
+        } else {
+            (8. * time.delta_secs()).min(1.)
+        };
         // Do not interpolate through a raised floor or a lowered ceiling.
-        view_info.eye_height = (view_info.eye_height
-            + (target_eye_height - view_info.eye_height) * (speed * time.delta_secs()).min(1.0))
-        .clamp(
-            target_eye_height,
-            // At high elevations the normal margin can round away.
-            (sector.ceiling_height - 0.01)
-                .min(sector.ceiling_height.next_down())
-                .max(target_eye_height),
-        );
+        view_info.eye_height =
+            (view_info.eye_height + (target_eye_height - view_info.eye_height) * blend).clamp(
+                target_eye_height,
+                // At high elevations the normal margin can round away.
+                (ceiling - 0.2)
+                    .min(ceiling.next_down())
+                    .max(target_eye_height),
+            );
     }
 }

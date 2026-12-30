@@ -4,20 +4,21 @@ use crate::{
 };
 use bevy::prelude::*;
 
-// Safety cap so the raycast never widens beyond a sane angle.
-const MAX_RAYCAST_FOV: f32 = 150.0;
-
-// The 3D camera pitches freely, and a pitched perspective camera shows a wider
-// horizontal angle at the screen's left/right edges. Widen the raycast FOV by
-// the same amount (view_info.pitch is the look-target Z offset for a forward
-// offset of 1, so the pitch angle is atan(pitch)), otherwise the outermost
-// walls fall off the screen. Returns the base fov at zero pitch.
+/// Bound the projected *corners* of the 3D camera, not just its horizontal
+/// centreline. At high pitch the top or bottom row is much closer in XY,
+/// so it can see columns and doors beyond the central row's ray fan.
 pub fn effective_fov(view_info: &ViewInfo) -> f32 {
-    let half_tan = (view_info.fov.to_radians() / 2.0).tan();
-    let pitch = view_info.pitch.atan();
-    (2.0 * (half_tan / pitch.cos()).atan())
+    let (sin, cos) = view_info.pitch.abs().atan().sin_cos();
+    let half_height = (PerspectiveProjection::default().fov * 0.5).tan();
+    let half_width = half_height * crate::WINDOW_WIDTH as f32 / crate::WINDOW_HEIGHT as f32;
+    let padding = (view_info.fov.to_radians() * 0.5).tan();
+    let depth = cos - sin * half_height;
+    if depth <= 0. {
+        return 360.;
+    }
+    (2. * half_width.max(padding).atan2(depth))
         .to_degrees()
-        .clamp(view_info.fov, MAX_RAYCAST_FOV)
+        .max(view_info.fov)
 }
 
 // Returns the absolute world-space angle for ray at index.

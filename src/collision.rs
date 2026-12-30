@@ -1,4 +1,4 @@
-//! Sweep a point player across each axis separately so diagonal movement slides along walls.
+//! Sweep the camera footprint on each axis so diagonal movement slides along walls.
 use crate::{
     EYE_OFFSET,
     map::{LineDef, Map, Sector, find_player_sector},
@@ -15,6 +15,49 @@ pub fn passage(map: &Map, sector: &Sector, wall: &LineDef) -> Option<usize> {
         sector.ceiling_height.min(other.ceiling_height),
     )
     .then_some(to)
+}
+
+/// Leave room for the whole near plane, including oblique views. Sweep a disc
+/// against the side of the segment and its round ends, not just the centre ray:
+/// even a short move ending *before* the boundary can clip a camera into it.
+const CLEARANCE: f32 = 0.65;
+fn approach(pos: Vec2, delta: Vec2, a: Vec2, b: Vec2) -> f32 {
+    let r = CLEARANCE;
+    if pos.min(pos + delta).cmpgt(a.max(b) + Vec2::splat(r)).any()
+        || pos.max(pos + delta).cmplt(a.min(b) - Vec2::splat(r)).any()
+    {
+        return 1.;
+    }
+    let len = delta.length();
+    let dir = delta / len;
+    let edge = b - a;
+    let closest = a + edge * ((pos - a).dot(edge) / edge.length_squared()).clamp(0., 1.);
+    // Permit a map spawn already inside the margin to move away or slide.
+    if (pos - closest).dot(dir) >= 0. {
+        return 1.;
+    }
+    if pos.distance_squared(closest) <= r * r {
+        return 0.;
+    }
+    let normal = edge.perp().normalize_or_zero();
+    let mut distance = len;
+    let side = (pos - a).dot(normal);
+    let rate = dir.dot(normal);
+    if side * rate < 0. && side.abs() >= r {
+        let t = (side.abs() - r) / rate.abs();
+        let along = (pos + dir * t - a).dot(edge);
+        if (0.0..=edge.length_squared()).contains(&along) {
+            distance = distance.min(t);
+        }
+    }
+    for offset in [a - pos, b - pos] {
+        let across = dir.perp_dot(offset);
+        let forward = dir.dot(offset);
+        if forward > 0. && across.abs() < r {
+            distance = distance.min(forward - (r * r - across * across).sqrt());
+        }
+    }
+    (distance / len).clamp(0., 1.)
 }
 
 pub fn walk(map: &Map, pos: Vec2, motion: Vec2) -> Vec2 {
@@ -36,7 +79,25 @@ pub fn walk_observed(
         }
         let delta = dest - pos;
         let mut limit = 1.0_f32;
+        // A flight is open across its foot and landing, not through its
+        // solid cheeks. Sweep the very same segments used to draw them.
+        for room in &map.sectors {
+            for wall in &room.walls {
+                if let Some(f) = crate::stairs::Flight::from_below(map, room, wall) {
+                    for (a, b) in f.sides() {
+                        limit = limit.min(approach(pos, delta, a, b));
+                    }
+                }
+            }
+        }
         let mut clip = |edge: &LineDef| {
+            limit = limit.min(approach(
+                pos,
+                delta,
+                *edge.start(&map.vertices),
+                *edge.end(&map.vertices),
+            ));
+            // Retain the exact centre-segment guard even for a sub-ULP approach.
             if let Some(t) = edge_hit(pos, delta, edge, map)
                 && t > 0.0
             {

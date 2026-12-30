@@ -178,6 +178,7 @@ fn mouse_look(
     keys: Res<ButtonInput<KeyCode>>,
     mut player_query: Query<&mut Transform, With<Player>>,
     accumulated: Res<AccumulatedMouseMotion>,
+    map: Res<Map>,
     mut view_info: ResMut<ViewInfo>,
 ) {
     match action(&keys) {
@@ -186,6 +187,8 @@ fn mouse_look(
             if let Ok(mut transform) = player_query.single_mut() {
                 *transform = Transform::from_translation(crate::SPAWN.extend(0.));
             }
+            // Reset is a teleport, not a descent from the previous room.
+            view_info.eye_height = crate::map::spawn_eye(&map);
             view_info.pitch = 0.;
             return;
         }
@@ -229,11 +232,84 @@ mod tests {
     }
 
     #[test]
+    fn resetting_from_the_gallery_does_not_fall_through_the_first_frame() {
+        let mut app = App::new();
+        app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_resource::<Time>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<crate::PlayerCameraCache>()
+            .add_systems(
+                Update,
+                (
+                    mouse_look,
+                    crate::update_player_cache,
+                    crate::map::update_eye_height,
+                )
+                    .chain(),
+            );
+        let map = save::load_map("sample", app.world().resource::<AssetServer>()).unwrap();
+        let start = crate::map::find_player_sector(SPAWN, &map).unwrap();
+        let gallery = Vec2::new(120., 50.);
+        let upper = crate::map::find_player_sector(gallery, &map).unwrap();
+        assert_eq!(map.sectors[upper].floor_height, 10.);
+        app.insert_resource(map);
+        let player = app.world_mut().spawn((Player, Transform::default())).id();
+        for (key, floor) in [
+            (KeyCode::KeyC, 0.),
+            (KeyCode::KeyR, 0.),
+            (KeyCode::KeyT, -3.5),
+        ] {
+            let world = app.world_mut();
+            world.resource_mut::<Map>().sectors[start].floor_height = floor;
+            world.get_mut::<Transform>(player).unwrap().translation = gallery.extend(0.);
+            let mut keys = world.resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(key);
+            world.insert_resource(ViewInfo {
+                eye_height: 10. + crate::EYE_OFFSET,
+                pitch: 0.3,
+                fov: 84.,
+                ..default()
+            });
+            world
+                .resource_mut::<Time>()
+                .advance_by(Duration::from_millis(16));
+            app.update();
+            let pos = app
+                .world()
+                .get::<Transform>(player)
+                .unwrap()
+                .translation
+                .truncate();
+            let view = app.world().resource::<ViewInfo>();
+            assert_eq!(view.fov, 84.);
+            if key == KeyCode::KeyC {
+                assert_eq!(
+                    (pos, view.pitch, view.eye_height),
+                    (gallery, 0.3, 10. + crate::EYE_OFFSET)
+                );
+            } else {
+                assert_eq!((pos, view.pitch), (SPAWN, 0.));
+                assert_eq!(
+                    view.eye_height,
+                    floor + crate::EYE_OFFSET,
+                    "stale gallery height after {key:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn relay_pauses_on_focus_loss_and_resets_only_on_committed_actions() {
         use KeyCode::*;
         let mut app = App::new();
         app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()))
             .init_asset::<Image>()
+            .register_asset_loader(bevy::image::ImageLoader::new(
+                bevy::image::CompressedImageFormats::empty(),
+            ))
             .insert_resource(menu::Menu::new(false))
             .insert_resource(LevelName("test".into()))
             .init_resource::<Time>()
@@ -355,6 +431,7 @@ mod tests {
             for key in action {
                 frame(&mut app, &[key]);
             }
+            menu::wait_for_selection(&mut app);
             assert_eq!(pos(&app), SPAWN);
             assert_eq!(course(&app).run.phase, Phase::Free);
             assert_eq!(course(&app).run.gates(), 0);
@@ -368,6 +445,7 @@ mod tests {
                 frame(&mut app, &[ArrowUp]);
             }
             frame(&mut app, &[Enter]);
+            menu::wait_for_selection(&mut app);
             assert_eq!(app.world().resource::<LevelName>().0, name);
             assert_eq!(course(&app).run.phase, Phase::Free);
             frame(&mut app, &[KeyT]);

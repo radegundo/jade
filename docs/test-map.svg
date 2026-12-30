@@ -1,15 +1,134 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-labelledby="title desc">
-<title id="title">Jade · the two sectors of test.json</title><desc id="desc">The player faces east from (50,50) through a portal to a raised room. Two obstacles are shown in gold. Selected rays continue through the opening.</desc>
-<defs><pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><path d="M28 0H0V28" fill="none" stroke="#223939"/></pattern></defs>
-<rect width="960" height="360" rx="16" fill="#0c191c"/>
-<g transform="translate(54 40)">
-<path fill="url(#grid)" stroke="#b6dad4" stroke-width="3" d="M0 0H280V112H392V168H280V280H0Z"/>
-<path fill="#e9b55b" fill-opacity=".22" stroke="#e9b55b" stroke-width="2" d="M112 140h28v28h-28zM168 28h56v56h-56z"/>
-<path d="M140 140L280 0V112H392V168H280V280Z" fill="#48f2b1" opacity=".1"/>
-<path d="M140 140L280 0M140 140L280 56M140 140L280 98M140 140L392 112M140 140H392M140 140L392 168M140 140L280 182M140 140L280 224M140 140L280 280" stroke="#48f2b1" opacity=".68" fill="none"/>
-<path d="M280 112V168" stroke="#fff" stroke-dasharray="5 5" stroke-width="3"/>
-<path d="M154 140l-20 -9v18z" fill="#63ffbf"/>
-<g font-family="monospace" font-size="16" fill="#d4eee7"><text x="16" y="260">Z = 0</text><text x="310" y="99">Z = 7</text></g></g>
-<g font-family="sans-serif"><text x="520" y="89" fill="#63ffbf" font-size="17" letter-spacing="3">JADE / TEST.JSON</text><text x="518" y="146" fill="#edfff9" font-size="39" font-weight="bold">Through the portal</text>
-<g fill="#c1d9d4" font-size="20"><text x="520" y="193">Two rooms share a 20-unit opening.</text><text x="520" y="225">The floor rises by 7 units.</text></g>
-<g font-size="17"><text x="520" y="283" fill="#63ffbf">▸ Sight lines</text><text x="654" y="283" fill="#e9b55b">□ Obstacles</text><text x="792" y="283" fill="#edfff9">┆ Portal</text></g></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="624" viewBox="0 0 1060 624" role="img" aria-labelledby="title desc">
+<title id="title">Jade · Platform 07</title><desc id="desc">From the ticket hall, cross east at (100, 50). Climb the stairs to the raised landing, then come back west through the same door. North is positive Y. Dots show crossings in order. Opposite directions are offset for clarity.</desc>
+<rect width="1060" height="624" rx="20" fill="#0d1926"/>
+<text x="42" y="49" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="16" fill="#65eed0" text-anchor="start" letter-spacing="1.6">JADE   /   RELAY</text>
+<text x="568" y="49" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="15" fill="#a3bfcc" text-anchor="end" letter-spacing="1.3">TEST   /   STATION</text>
+<path d="M42 66 H568" stroke="#355266" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M610 35 V589" stroke="#355266" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<polygon points="44.00,535.00 424.00,535.00 424.00,497.00 424.00,459.00 424.00,421.00 424.00,383.00 424.00,307.00 424.00,269.00 424.00,231.00 424.00,193.00 424.00,155.00 376.50,155.00 329.00,155.00 281.50,155.00 234.00,155.00 186.50,155.00 139.00,155.00 91.50,155.00 44.00,155.00 44.00,197.22 44.00,239.44 44.00,281.67 44.00,323.89 44.00,366.11 44.00,408.33 44.00,450.56 44.00,492.78" fill="#183844"/>
+<polygon points="87.89,530.82 98.91,530.82 98.91,159.18 87.89,159.18" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="186.69,530.82 197.71,530.82 197.71,159.18 186.69,159.18" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="289.29,530.82 300.31,530.82 300.31,159.18 289.29,159.18" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="388.09,530.82 399.11,530.82 399.11,159.18 388.09,159.18" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="87.47,512.20 99.33,512.20 99.33,466.60 87.47,466.60" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="87.47,447.60 99.33,447.60 99.33,402.00 87.47,402.00" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="87.47,288.00 99.33,288.00 99.33,242.40 87.47,242.40" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="87.47,223.40 99.33,223.40 99.33,177.80 87.47,177.80" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="186.27,512.20 198.13,512.20 198.13,466.60 186.27,466.60" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="186.27,447.60 198.13,447.60 198.13,402.00 186.27,402.00" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="186.27,288.00 198.13,288.00 198.13,242.40 186.27,242.40" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="186.27,223.40 198.13,223.40 198.13,177.80 186.27,177.80" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="288.87,512.20 300.73,512.20 300.73,466.60 288.87,466.60" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="288.87,447.60 300.73,447.60 300.73,402.00 288.87,402.00" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="288.87,288.00 300.73,288.00 300.73,242.40 288.87,242.40" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="288.87,223.40 300.73,223.40 300.73,177.80 288.87,177.80" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="387.67,512.20 399.53,512.20 399.53,466.60 387.67,466.60" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="387.67,447.60 399.53,447.60 399.53,402.00 387.67,402.00" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="387.67,288.00 399.53,288.00 399.53,242.40 387.67,242.40" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="387.67,223.40 399.53,223.40 399.53,177.80 387.67,177.80" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="158.00,397.06 387.52,397.06 387.52,387.18 158.00,387.18" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="158.00,302.82 387.52,302.82 387.52,292.94 158.00,292.94" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="389.80,375.40 397.40,375.40 397.40,314.60 389.80,314.60" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="388.47,383.68 398.73,383.68 398.73,375.55 388.47,375.55" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="388.47,314.45 398.73,314.45 398.73,306.32 388.47,306.32" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="403.75,400.75 421.19,400.75 422.59,399.34 422.59,384.90 421.19,383.49 403.75,383.49 402.34,384.90 402.34,399.34" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="403.75,306.51 421.19,306.51 422.59,305.10 422.59,290.66 421.19,289.25 403.75,289.25 402.34,290.66 402.34,305.10" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="93.40,397.44 131.40,397.44 131.40,386.80 93.40,386.80" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="93.40,303.20 131.40,303.20 131.40,292.56 93.40,292.56" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="274.93,265.69 277.43,265.69 277.43,263.19 274.93,263.19" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="274.93,198.81 277.43,198.81 277.43,196.31 274.93,196.31" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="342.57,265.69 345.07,265.69 345.07,263.19 342.57,263.19" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="342.57,198.81 345.07,198.81 345.07,196.31 342.57,196.31" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="348.00,269.00 272.00,269.00 272.00,193.00 348.00,193.00" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="226.40,383.00 196.00,383.00 196.00,352.60 226.40,352.60" fill="#a9784b" stroke="#ffc579" stroke-width="1.4"/>
+<polygon points="424.00,383.00 576.00,383.00 576.00,307.00 424.00,307.00" fill="#2d5566"/>
+<polygon points="448.32,381.10 460.48,381.10 460.48,308.90 448.32,308.90" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="509.12,381.10 521.28,381.10 521.28,308.90 509.12,308.90" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<polygon points="564.98,366.28 573.91,366.28 573.91,323.72 564.98,323.72" fill="#6a9aba" stroke="#6a9aba" fill-opacity="0.13" stroke-width="1" stroke-dasharray="3 3"/>
+<path d="M370.80,383.00 L424.00,383.00" stroke="#65eed0" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M370.80,307.00 L424.00,307.00" stroke="#65eed0" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M370.80,383.00 L370.80,307.00" stroke="#6a9aba" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M378.40,383.00 L378.40,307.00" stroke="#6a9aba" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M386.00,383.00 L386.00,307.00" stroke="#6a9aba" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M393.60,383.00 L393.60,307.00" stroke="#6a9aba" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M401.20,383.00 L401.20,307.00" stroke="#6a9aba" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M408.80,383.00 L408.80,307.00" stroke="#6a9aba" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M416.40,383.00 L416.40,307.00" stroke="#6a9aba" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,535.00 L44.00,492.78" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,535.00 L424.00,535.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,492.78 L44.00,450.56" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,450.56 L44.00,408.33" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,408.33 L44.00,366.11" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,366.11 L44.00,323.89" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,323.89 L44.00,281.67" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,281.67 L44.00,239.44" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,239.44 L44.00,197.22" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,197.22 L44.00,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M44.00,155.00 L91.50,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M91.50,155.00 L139.00,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M139.00,155.00 L186.50,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M186.50,155.00 L234.00,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M234.00,155.00 L281.50,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M281.50,155.00 L329.00,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M329.00,155.00 L376.50,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M376.50,155.00 L424.00,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,535.00 L424.00,497.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,497.00 L424.00,459.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,459.00 L424.00,421.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,421.00 L424.00,383.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,383.00 L576.00,383.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,307.00 L424.00,269.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,307.00 L576.00,307.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,269.00 L424.00,231.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,231.00 L424.00,193.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,193.00 L424.00,155.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M576.00,383.00 L576.00,307.00" stroke="#9cb7bf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M424.00,383.00 L424.00,307.00" stroke="#355266" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 4"/>
+<circle cx="424.0" cy="383.0" r="3.7" fill="#65eed0" stroke="#0d1926" stroke-width="1.5"/>
+<circle cx="424.0" cy="307.0" r="3.7" fill="#65eed0" stroke="#0d1926" stroke-width="1.5"/>
+<path d="M234.00,345.00 L264.40,326.00 L515.20,326.00 L515.20,364.00 L264.40,364.00 L234.00,345.00" stroke="#101a26" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M234.00,345.00 L264.40,326.00 L515.20,326.00 L515.20,364.00 L264.40,364.00 L234.00,345.00" stroke="#65eed0" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M -6 -6 L 3 0 L -6 6" transform="translate(344.2 326) rotate(0) scale(1)" fill="none" stroke="#65eed0" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+<path d="M -6 -6 L 3 0 L -6 6" transform="translate(344.2 364) rotate(180) scale(1)" fill="none" stroke="#65eed0" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+<path d="M -6 -6 L 3 0 L -6 6" transform="translate(488.6 326) rotate(0) scale(1)" fill="none" stroke="#65eed0" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+<path d="M -6 -6 L 3 0 L -6 6" transform="translate(488.6 364) rotate(180) scale(1)" fill="none" stroke="#65eed0" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+<text x="234" y="436.2" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="13" fill="#a3bfcc" text-anchor="middle" letter-spacing="1">TICKET HALL</text>
+<text x="321.4" y="238.6" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="13" fill="#a3bfcc" text-anchor="middle" letter-spacing="1">DECK</text>
+<text x="500" y="409.6" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="13" fill="#a3bfcc" text-anchor="middle" letter-spacing="1">LANDING   +7</text>
+<text x="500" y="280.4" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="13" fill="#a3bfcc" text-anchor="middle" letter-spacing="1">CLOCK</text>
+<path d="M500 293 L500 306 L567 327" stroke="#a3bfcc" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="131.4" y="284.2" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="15" fill="#f3f5ec" text-anchor="middle" letter-spacing="0">↑ N</text>
+<text x="131.4" y="314.6" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="15" fill="#f3f5ec" text-anchor="middle" letter-spacing="0">E →</text>
+<circle cx="424.0" cy="326.0" r="13.2" fill="#65eed0" stroke="#101a26" stroke-width="2"/>
+<text x="424" y="331.25" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="14" fill="#101a26" text-anchor="middle" letter-spacing="0">1</text>
+<circle cx="424.0" cy="364.0" r="13.2" fill="#65eed0" stroke="#101a26" stroke-width="2"/>
+<text x="424" y="369.25" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="14" fill="#101a26" text-anchor="middle" letter-spacing="0">2</text>
+<circle cx="234.0" cy="345.0" r="10" fill="#0d1926" stroke="#f3f5ec" stroke-width="2.8"/>
+<circle cx="234.0" cy="345.0" r="4" fill="#f3f5ec" stroke="none" stroke-width="2"/>
+<path d="M -6 -6 L 3 0 L -6 6" transform="translate(253 345) rotate(0) scale(0.85)" fill="none" stroke="#f3f5ec" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+<text x="228" y="322" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="14" fill="#f3f5ec" text-anchor="middle" letter-spacing="0">S</text>
+<text x="655" y="79" font-family="Lato,Arial,sans-serif" font-weight="800" font-size="42" fill="#f3f5ec" text-anchor="start" letter-spacing="0">Platform 07</text>
+<text x="656" y="115" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="16" fill="#65eed0" text-anchor="start" letter-spacing="1">02 ROOMS     /     02 GATES</text>
+<path d="M655 145 H1014" stroke="#355266" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="656" y="191" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="16" fill="#65eed0" text-anchor="start" letter-spacing="0">01</text>
+<text x="696" y="191" font-family="Lato,Arial,sans-serif" font-weight="700" font-size="18" fill="#f3f5ec" text-anchor="start" letter-spacing="0">Face the station clock.</text>
+<text x="696" y="217" font-family="Lato,Arial,sans-serif" font-weight="400" font-size="16" fill="#a3bfcc" text-anchor="start" letter-spacing="0">Press T, then hold W up the stairs.</text>
+<text x="656" y="271" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="16" fill="#65eed0" text-anchor="start" letter-spacing="0">02</text>
+<text x="696" y="271" font-family="Lato,Arial,sans-serif" font-weight="700" font-size="18" fill="#f3f5ec" text-anchor="start" letter-spacing="0">Return to the hall.</text>
+<text x="696" y="297" font-family="Lato,Arial,sans-serif" font-weight="400" font-size="16" fill="#a3bfcc" text-anchor="start" letter-spacing="0">Hold S back to your starting spot.</text>
+<text x="656" y="351" font-family="DejaVu Sans Mono,monospace" font-weight="700" font-size="16" fill="#65eed0" text-anchor="start" letter-spacing="0"> +</text>
+<text x="696" y="351" font-family="Lato,Arial,sans-serif" font-weight="700" font-size="18" fill="#f3f5ec" text-anchor="start" letter-spacing="0">Explore in free walk.</text>
+<text x="696" y="377" font-family="Lato,Arial,sans-serif" font-weight="400" font-size="16" fill="#a3bfcc" text-anchor="start" letter-spacing="0">Try the space beneath the deck.</text>
+<path d="M655 415 H1014" stroke="#355266" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="668" cy="455" r="8" fill="#0d1926" stroke="#f3f5ec" stroke-width="2.4"/>
+<circle cx="668" cy="455" r="3.5" fill="#f3f5ec" stroke="none" stroke-width="2"/>
+<path d="M -6 -6 L 3 0 L -6 6" transform="translate(683 455) rotate(0) scale(0.7)" fill="none" stroke="#f3f5ec" stroke-linejoin="round" stroke-linecap="round" stroke-width="3.5"/>
+<text x="705" y="461" font-family="Lato,Arial,sans-serif" font-weight="600" font-size="17" fill="#f3f5ec" text-anchor="start" letter-spacing="0">Spawn (50, 50) · facing east</text>
+<rect x="659" y="483" width="21" height="15" rx="3" fill="#a9784b" stroke="#ffc579" stroke-width="1.7"/>
+<text x="705" y="497" font-family="Lato,Arial,sans-serif" font-weight="400" font-size="17" fill="#f3f5ec" text-anchor="start" letter-spacing="0">Solid footprint</text>
+<rect x="659" y="520" width="21" height="15" rx="3" fill="#1b2f3e" stroke="#6a9aba" stroke-width="1.7"/>
+<text x="705" y="534" font-family="Lato,Arial,sans-serif" font-weight="400" font-size="17" fill="#f3f5ec" text-anchor="start" letter-spacing="0">Overhead structure</text>
+<text x="656" y="584" font-family="DejaVu Sans Mono,monospace" font-weight="600" font-size="13" fill="#a3bfcc" text-anchor="start" letter-spacing="0">N ↑   E →    /    RETURN LINE OFFSET</text>
+<path d="M44 588 v5 h38.0 v-5" stroke="#a3bfcc" stroke-width="1.75" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+<text x="95" y="596" font-family="DejaVu Sans Mono,monospace" font-weight="600" font-size="13" fill="#a3bfcc" text-anchor="start" letter-spacing="0">10 units</text>
+</svg>

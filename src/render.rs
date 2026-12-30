@@ -103,11 +103,17 @@ fn spawn_obstacle_entities(
     mut obstacle_entities: ResMut<ObstacleEntities>,
 ) {
     for sector in &map.sectors {
+        let light = crate::lighting::LightField::new(sector, &map.vertices, false);
         for obstacle in &sector.obstacles {
-            // --- SIDE EDGES (one entity per edge, exactly as before) ---
+            // The outside of a prop faces the opposite way to the inside of a room.
+            let outside_left = surface::clockwise(&obstacle.edges, &map.vertices);
             for (edge_index, edge) in obstacle.edges.iter().enumerate() {
-                let mesh =
-                    build_obstacle_edge_mesh(edge, obstacle.bottom, obstacle.top, &map.vertices);
+                let mesh = build_obstacle_edge_mesh(
+                    &surface::facing(edge, outside_left),
+                    obstacle.bottom,
+                    obstacle.top,
+                    &map.vertices,
+                );
                 let material = StandardMaterial {
                     base_color_texture: Some(obstacle.side_texture.clone()),
                     unlit: true,
@@ -118,7 +124,7 @@ fn spawn_obstacle_entities(
                 let entity = commands
                     .spawn((
                         Visibility::Hidden,
-                        Mesh3d(meshes.add(mesh)),
+                        Mesh3d(meshes.add(light.bake(mesh, Some(&obstacle.side_texture)))),
                         MeshMaterial3d(materials.add(material)),
                         Transform::default(),
                     ))
@@ -134,59 +140,54 @@ fn spawn_obstacle_entities(
                 );
             }
 
-            // --- TOP CAP ---
-            let top_mesh =
-                build_obstacle_cap_mesh(&obstacle.edges, obstacle.top, true, &map.vertices);
-            let top_material = StandardMaterial {
-                base_color_texture: Some(obstacle.top_texture.clone()),
-                unlit: true,
-                cull_mode: None,
-                double_sided: true,
-                ..default()
-            };
-            let top_entity = commands
-                .spawn((
-                    Visibility::Hidden,
-                    Mesh3d(meshes.add(top_mesh)),
-                    MeshMaterial3d(materials.add(top_material)),
-                    Transform::default(),
-                ))
-                .id();
-            obstacle_entities.edges.insert(
-                ObstacleEdgeKey {
-                    sector_id: sector.id,
-                    obstacle_id: obstacle.id,
-                    surface: ObstacleSurface::Top,
-                },
-                top_entity,
-            );
-
-            // --- BOTTOM CAP ---
-            let bottom_mesh =
-                build_obstacle_cap_mesh(&obstacle.edges, obstacle.bottom, false, &map.vertices);
-            let bottom_material = StandardMaterial {
-                base_color_texture: Some(obstacle.bottom_texture.clone()),
-                unlit: true,
-                cull_mode: None,
-                double_sided: true,
-                ..default()
-            };
-            let bottom_entity = commands
-                .spawn((
-                    Visibility::Hidden,
-                    Mesh3d(meshes.add(bottom_mesh)),
-                    MeshMaterial3d(materials.add(bottom_material)),
-                    Transform::default(),
-                ))
-                .id();
-            obstacle_entities.edges.insert(
-                ObstacleEdgeKey {
-                    sector_id: sector.id,
-                    obstacle_id: obstacle.id,
-                    surface: ObstacleSurface::Bottom,
-                },
-                bottom_entity,
-            );
+            // A cap flush with its room plane is not an exposed surface.
+            for (surface, height, image, exposed) in [
+                (
+                    ObstacleSurface::Top,
+                    obstacle.top,
+                    &obstacle.top_texture,
+                    obstacle.top < sector.ceiling_height,
+                ),
+                (
+                    ObstacleSurface::Bottom,
+                    obstacle.bottom,
+                    &obstacle.bottom_texture,
+                    obstacle.bottom > sector.floor_height,
+                ),
+            ] {
+                if !exposed {
+                    continue;
+                }
+                let mesh = build_obstacle_cap_mesh(
+                    &obstacle.edges,
+                    height,
+                    surface == ObstacleSurface::Top,
+                    &map.vertices,
+                );
+                let material = StandardMaterial {
+                    base_color_texture: Some(image.clone()),
+                    unlit: true,
+                    cull_mode: None,
+                    double_sided: true,
+                    ..default()
+                };
+                let entity = commands
+                    .spawn((
+                        Visibility::Hidden,
+                        Mesh3d(meshes.add(light.bake(mesh, Some(image)))),
+                        MeshMaterial3d(materials.add(material)),
+                        Transform::default(),
+                    ))
+                    .id();
+                obstacle_entities.edges.insert(
+                    ObstacleEdgeKey {
+                        sector_id: sector.id,
+                        obstacle_id: obstacle.id,
+                        surface,
+                    },
+                    entity,
+                );
+            }
         }
     }
 }
@@ -232,8 +233,11 @@ fn spawn_wall_entities(
     // direction). Dedupe by the unordered vertex pair so the step frame is
     // only spawned once.
     let mut spawned_portals: HashSet<(usize, usize)> = HashSet::new();
+    let jambs = crate::lighting::Jambs::new(&map);
 
     for sector in &map.sectors {
+        let light = crate::lighting::LightField::new(sector, &map.vertices, false);
+        let inside_left = !surface::clockwise(&sector.walls, &map.vertices);
         for (wall_index, wall) in sector.walls.iter().enumerate() {
             let key = |surface| WallKey {
                 sector_id: sector.id,
@@ -248,18 +252,27 @@ fn spawn_wall_entities(
 
             match &wall.back_side_def {
                 None => {
+                    let partition = surface::partition(&map, sector, wall);
+                    let edge = surface::facing(wall, inside_left);
                     let mesh = build_obstacle_edge_mesh(
-                        wall,
+                        &edge,
                         sector.floor_height,
                         sector.ceiling_height,
                         &map.vertices,
                     );
-                    let mat = material_cache
-                        .get_or_create(&mut materials, wall.front_side_def.textures.middle.clone());
+                    let mat = material_cache.material(
+                        &mut materials,
+                        wall.front_side_def.textures.middle.clone(),
+                        partition,
+                    );
                     let entity = commands
                         .spawn((
                             Visibility::Hidden,
-                            Mesh3d(meshes.add(mesh)),
+                            Mesh3d(meshes.add(light.bake_wall(
+                                mesh,
+                                wall.front_side_def.textures.middle.as_ref(),
+                                &jambs,
+                            ))),
                             MeshMaterial3d(mat),
                             Transform::default(),
                         ))
@@ -306,7 +319,11 @@ fn spawn_wall_entities(
                     if (sector.ceiling_height - back_sector.ceiling_height).abs() > 0.001 {
                         let bottom = sector.ceiling_height.min(back_sector.ceiling_height);
                         let top = sector.ceiling_height.max(back_sector.ceiling_height);
-                        let mesh = build_obstacle_edge_mesh(wall, bottom, top, &map.vertices);
+                        let edge = surface::facing(
+                            wall,
+                            inside_left == (sector.ceiling_height > back_sector.ceiling_height),
+                        );
+                        let mesh = build_obstacle_edge_mesh(&edge, bottom, top, &map.vertices);
                         let mat = material_cache.get_or_create(
                             &mut materials,
                             wall.front_side_def.textures.upper.clone(),
@@ -314,7 +331,11 @@ fn spawn_wall_entities(
                         let entity = commands
                             .spawn((
                                 Visibility::Hidden,
-                                Mesh3d(meshes.add(mesh)),
+                                Mesh3d(meshes.add(light.bake_wall(
+                                    mesh,
+                                    wall.front_side_def.textures.upper.as_ref(),
+                                    &jambs,
+                                ))),
                                 MeshMaterial3d(mat),
                                 Transform::default(),
                             ))
@@ -326,7 +347,16 @@ fn spawn_wall_entities(
                     if (sector.floor_height - back_sector.floor_height).abs() > 0.001 {
                         let bottom = sector.floor_height.min(back_sector.floor_height);
                         let top = sector.floor_height.max(back_sector.floor_height);
-                        let mesh = build_obstacle_edge_mesh(wall, bottom, top, &map.vertices);
+                        let edge = surface::facing(
+                            wall,
+                            inside_left == (sector.floor_height < back_sector.floor_height),
+                        );
+                        let mesh =
+                            if let Some(flight) = crate::stairs::Flight::at(&map, sector, wall) {
+                                flight.mesh(false)
+                            } else {
+                                build_obstacle_edge_mesh(&edge, bottom, top, &map.vertices)
+                            };
                         let mat = material_cache.get_or_create(
                             &mut materials,
                             wall.front_side_def.textures.lower.clone(),
@@ -334,7 +364,11 @@ fn spawn_wall_entities(
                         let entity = commands
                             .spawn((
                                 Visibility::Hidden,
-                                Mesh3d(meshes.add(mesh)),
+                                Mesh3d(meshes.add(light.bake_wall(
+                                    mesh,
+                                    wall.front_side_def.textures.lower.as_ref(),
+                                    &jambs,
+                                ))),
                                 MeshMaterial3d(mat),
                                 Transform::default(),
                             ))
@@ -379,13 +413,14 @@ fn spawn_viss_entities(
     mut material_cache: ResMut<MaterialCache>,
 ) {
     for sector in &map.sectors {
+        let light = crate::lighting::LightField::new(sector, &map.vertices, false);
         let floor_mesh = build_viss_mesh(sector, sector.floor_height, true, &map.vertices);
         let floor_mat =
             material_cache.get_or_create(&mut materials, Some(sector.floor_texture.clone()));
         let floor_entity = commands
             .spawn((
                 Visibility::Hidden,
-                Mesh3d(meshes.add(floor_mesh)),
+                Mesh3d(meshes.add(light.bake(floor_mesh, Some(&sector.floor_texture)))),
                 MeshMaterial3d(floor_mat),
                 Transform::default(),
             ))
@@ -404,7 +439,7 @@ fn spawn_viss_entities(
         let ceil_entity = commands
             .spawn((
                 Visibility::Hidden,
-                Mesh3d(meshes.add(ceil_mesh)),
+                Mesh3d(meshes.add(light.bake(ceil_mesh, Some(&sector.ceiling_texture)))),
                 MeshMaterial3d(ceil_mat),
                 Transform::default(),
             ))
@@ -579,22 +614,19 @@ impl Trace<'_> {
                 continue;
             }
             self.visits[index] = self.stamp;
-            visible.floors.insert(index);
-            let limit = nearest.map_or(1.0, |(t, _)| t);
-            for obstacle in &sector.obstacles {
-                let key = |surface| ObstacleEdgeKey {
-                    sector_id: index,
-                    obstacle_id: obstacle.id,
-                    surface,
-                };
-                let mut seen = false;
-                for (i, edge) in obstacle.edges.iter().enumerate() {
-                    if hit(edge).is_some_and(|t| t <= limit) {
+            // A narrow reveal through a jamb may fit between two rays.
+            // Submit complete props once per reached room and let the depth
+            // buffer resolve their silhouettes, including the horizontal caps.
+            if visible.floors.insert(index) {
+                for obstacle in &sector.obstacles {
+                    let key = |surface| ObstacleEdgeKey {
+                        sector_id: index,
+                        obstacle_id: obstacle.id,
+                        surface,
+                    };
+                    for i in 0..obstacle.edges.len() {
                         visible.obstacles.insert(key(ObstacleSurface::Side(i)));
-                        seen = true;
                     }
-                }
-                if seen {
                     visible.obstacles.insert(key(ObstacleSurface::Top));
                     visible.obstacles.insert(key(ObstacleSurface::Bottom));
                 }
@@ -621,7 +653,7 @@ impl Trace<'_> {
 // a fresh material asset every frame. Materials depend only on a texture.
 #[derive(Resource, Default)]
 pub struct MaterialCache {
-    by_texture: HashMap<Option<Handle<Image>>, Handle<StandardMaterial>>,
+    by_texture: HashMap<(Option<Handle<Image>>, bool), Handle<StandardMaterial>>,
 }
 
 impl MaterialCache {
@@ -630,14 +662,23 @@ impl MaterialCache {
         materials: &mut Assets<StandardMaterial>,
         texture: Option<Handle<Image>>,
     ) -> Handle<StandardMaterial> {
+        self.material(materials, texture, false)
+    }
+
+    fn material(
+        &mut self,
+        materials: &mut Assets<StandardMaterial>,
+        texture: Option<Handle<Image>>,
+        one_sided: bool,
+    ) -> Handle<StandardMaterial> {
         self.by_texture
-            .entry(texture.clone())
+            .entry((texture.clone(), one_sided))
             .or_insert_with(|| {
                 materials.add(StandardMaterial {
                     base_color_texture: texture,
                     unlit: true,
-                    cull_mode: None,
-                    double_sided: true,
+                    cull_mode: one_sided.then_some(bevy::render::render_resource::Face::Back),
+                    double_sided: !one_sided,
                     ..default()
                 })
             })
@@ -649,7 +690,7 @@ impl MaterialCache {
 
 // Obstacle mesh is built from the full LineDef geometry (not ray hits).
 // Built once at startup and never rebuilt.
-// UVs span 0..1 across the full edge length.
+// Snap UVs to whole panels at both ends of a wall.
 pub fn build_obstacle_edge_mesh(edge: &LineDef, bottom: f32, top: f32, vertices: &[Vec2]) -> Mesh {
     let p0 = *edge.start(vertices);
     let p1 = *edge.end(vertices);
@@ -663,7 +704,7 @@ pub fn build_obstacle_edge_mesh(edge: &LineDef, bottom: f32, top: f32, vertices:
 
     let normal = wall_normal(edge, vertices).extend(0.0);
     let normals = vec![[normal.x, normal.y, normal.z]; 4];
-    let uvs = vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+    let uvs = surface::wall_uv(p0, p1, bottom, top).to_vec();
 
     Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -672,7 +713,7 @@ pub fn build_obstacle_edge_mesh(edge: &LineDef, bottom: f32, top: f32, vertices:
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
-    .with_inserted_indices(Indices::U32(vec![0, 2, 1, 0, 3, 2]))
+    .with_inserted_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]))
 }
 
 // Viss mesh triangulates the sector polygon at a given height.
@@ -700,31 +741,12 @@ pub fn build_viss_mesh(sector: &Sector, height: f32, facing_up: bool, vertices: 
     };
     let normals: Vec<[f32; 3]> = vec![normal; vertex_count];
 
-    let min_x = verts.iter().map(|v| v.x).fold(f32::INFINITY, f32::min);
-    let max_x = verts.iter().map(|v| v.x).fold(f32::NEG_INFINITY, f32::max);
-    let min_y = verts.iter().map(|v| v.y).fold(f32::INFINITY, f32::min);
-    let max_y = verts.iter().map(|v| v.y).fold(f32::NEG_INFINITY, f32::max);
-    let range_x = max_x - min_x;
-    let range_y = max_y - min_y;
-
-    let uvs: Vec<[f32; 2]> = verts
+    let uvs = verts
         .iter()
-        .map(|v| {
-            let u = if range_x > 0.0 {
-                (v.x - min_x) / range_x
-            } else {
-                0.0
-            };
-            let vc = if range_y > 0.0 {
-                (v.y - min_y) / range_y
-            } else {
-                0.0
-            };
-            [u, vc]
-        })
-        .collect();
-
-    let indices = triangulate_polygon(&verts, facing_up);
+        .copied()
+        .map(surface::plane_uv)
+        .collect::<Vec<_>>();
+    let indices = surface::triangulate_polygon(&verts, facing_up);
 
     Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -766,34 +788,12 @@ pub fn build_obstacle_cap_mesh(
     };
     let normals: Vec<[f32; 3]> = vec![normal; vertex_count];
 
-    // Normalize UVs to the bounding box of the obstacle footprint
-    let min_x = verts.iter().map(|v| v.x).fold(f32::INFINITY, f32::min);
-    let max_x = verts.iter().map(|v| v.x).fold(f32::NEG_INFINITY, f32::max);
-    let min_y = verts.iter().map(|v| v.y).fold(f32::INFINITY, f32::min);
-    let max_y = verts.iter().map(|v| v.y).fold(f32::NEG_INFINITY, f32::max);
-    let range_x = max_x - min_x;
-    let range_y = max_y - min_y;
-
-    let uvs: Vec<[f32; 2]> = verts
+    let uvs = verts
         .iter()
-        .map(|v| {
-            let u = if range_x > 0.0 {
-                (v.x - min_x) / range_x
-            } else {
-                0.0
-            };
-            let vc = if range_y > 0.0 {
-                (v.y - min_y) / range_y
-            } else {
-                0.0
-            };
-            [u, vc]
-        })
-        .collect();
-
-    // Obstacle edges are CW, so the polygon winding is CW.
-    // Pass facing_up so triangulate_polygon emits correct winding for each face.
-    let indices = triangulate_polygon(&verts, facing_up);
+        .copied()
+        .map(surface::plane_uv)
+        .collect::<Vec<_>>();
+    let indices = surface::triangulate_polygon(&verts, facing_up);
 
     Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -812,120 +812,6 @@ fn wall_normal(line_def: &LineDef, vertices: &[Vec2]) -> Vec2 {
     let end = *line_def.end(vertices);
     let dir = (end - start).normalize_or_zero();
     Vec2::new(dir.y, -dir.x)
-}
-
-fn triangulate_polygon(vertices: &[Vec2], facing_up: bool) -> Vec<u32> {
-    let n = vertices.len();
-    if n < 3 {
-        return vec![];
-    }
-
-    let mut remaining: Vec<usize> = (0..n).collect();
-    let mut indices: Vec<u32> = Vec::with_capacity((n - 2) * 3);
-
-    let signed_area: f32 = remaining
-        .windows(2)
-        .map(|w| {
-            let a = vertices[w[0]];
-            let b = vertices[w[1]];
-            (b.x - a.x) * (b.y + a.y)
-        })
-        .sum::<f32>()
-        + ({
-            let a = vertices[*remaining.last().unwrap()];
-            let b = vertices[remaining[0]];
-            (b.x - a.x) * (b.y + a.y)
-        });
-
-    let is_ccw = signed_area < 0.0;
-    let mut iterations = 0;
-    let max_iterations = n * n;
-
-    while remaining.len() > 2 && iterations < max_iterations {
-        iterations += 1;
-        let len = remaining.len();
-        let mut ear_found = false;
-
-        for i in 0..len {
-            let prev = remaining[(i + len - 1) % len];
-            let curr = remaining[i];
-            let next = remaining[(i + 1) % len];
-
-            let a = vertices[prev];
-            let b = vertices[curr];
-            let c = vertices[next];
-
-            let cross = (b - a).perp_dot(c - b);
-            let is_convex = if is_ccw { cross > 0.0 } else { cross < 0.0 };
-            if !is_convex {
-                continue;
-            }
-
-            let mut contains_point = false;
-            for &idx in &remaining {
-                if idx == prev || idx == curr || idx == next {
-                    continue;
-                }
-                if point_in_triangle(vertices[idx], a, b, c) {
-                    contains_point = true;
-                    break;
-                }
-            }
-            if contains_point {
-                continue;
-            }
-
-            if facing_up {
-                if is_ccw {
-                    indices.push(prev as u32);
-                    indices.push(curr as u32);
-                    indices.push(next as u32);
-                } else {
-                    indices.push(next as u32);
-                    indices.push(curr as u32);
-                    indices.push(prev as u32);
-                }
-            } else {
-                if is_ccw {
-                    indices.push(next as u32);
-                    indices.push(curr as u32);
-                    indices.push(prev as u32);
-                } else {
-                    indices.push(prev as u32);
-                    indices.push(curr as u32);
-                    indices.push(next as u32);
-                }
-            }
-
-            remaining.remove(i);
-            ear_found = true;
-            break;
-        }
-
-        if !ear_found {
-            break;
-        }
-    }
-
-    indices
-}
-
-fn point_in_triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> bool {
-    let v0 = c - a;
-    let v1 = b - a;
-    let v2 = p - a;
-
-    let dot00 = v0.dot(v0);
-    let dot01 = v0.dot(v1);
-    let dot02 = v0.dot(v2);
-    let dot11 = v1.dot(v1);
-    let dot12 = v1.dot(v2);
-
-    let inv_denom = 1.0 / (dot00 * dot11 - dot01 * dot01);
-    let u = (dot11 * dot02 - dot01 * dot12) * inv_denom;
-    let v = (dot00 * dot12 - dot01 * dot02) * inv_denom;
-
-    u >= 0.0 && v >= 0.0 && u + v <= 1.0
 }
 
 /// A camera can request presentation before its output pipeline is compiled.

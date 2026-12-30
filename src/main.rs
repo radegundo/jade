@@ -10,11 +10,14 @@ mod cli;
 mod collision;
 mod course;
 mod input;
+mod lighting;
 mod map;
 mod menu;
 mod ray;
 mod relay;
 mod render;
+mod stairs;
+mod surface;
 mod systems;
 
 const WINDOW_WIDTH: usize = 1920;
@@ -69,10 +72,10 @@ fn main() {
         .insert_resource(menu::Menu::new(args.is_empty()))
         .add_systems(Startup, (setup, menu::setup))
         .add_systems(Update, menu::paint.after(menu::navigate))
+        .add_plugins(surface::install)
         .add_plugins(RenderPlugin)
         .add_plugins(MapPlugin)
         .add_plugins(OwnInputPlugin)
-        .insert_resource(ViewInfo::default())
         .insert_resource(PlayerCameraCache::default())
         .insert_resource(FpsState::default())
         .add_systems(
@@ -87,6 +90,10 @@ fn main() {
         )
         .add_systems(Update, update_hud.after(update_player_cache));
     let map = map::save::from_save(save, app.world().resource::<AssetServer>());
+    app.insert_resource(ViewInfo {
+        eye_height: map::spawn_eye(&map),
+        ..default()
+    });
     app.insert_resource(map).run();
 }
 
@@ -114,7 +121,7 @@ pub struct ViewInfo {
 impl Default for ViewInfo {
     fn default() -> Self {
         let fov: f32 = 90.0;
-        let eye_height = 1.8;
+        let eye_height = EYE_OFFSET;
         let pitch = 0.0;
         ViewInfo {
             fov,
@@ -139,10 +146,20 @@ fn update_player_cache(
 }
 
 fn setup(mut commands: Commands) {
-    commands.spawn((Camera3d::default(), IsDefaultUiCamera));
+    commands.spawn((Camera3d::default(), lighting::air(), IsDefaultUiCamera));
 
     let minimap_size = UVec2::new(250, 250);
     let margin = 20;
+    // Draw the chart on its own layer. Even against a bright mural, its
+    // walls and gate marker remain legible. Hiding the inset hides both.
+    commands.spawn((
+        Sprite::from_color(
+            Color::srgba(0.025, 0.065, 0.105, 0.94),
+            minimap_size.as_vec2(),
+        ),
+        Transform::from_xyz(0., 0., -1.),
+        RenderLayers::layer(1),
+    ));
     commands.spawn((
         Camera2d,
         Camera {
@@ -176,6 +193,38 @@ fn setup(mut commands: Commands) {
     ));
 
     commands.spawn((Player, Transform::from_translation(SPAWN.extend(0.0))));
+}
+
+#[test]
+fn minimap_has_its_own_dark_backing_over_bright_wall_art() {
+    let mut app = App::new();
+    app.add_systems(Startup, setup);
+    app.update();
+    let world = app.world_mut();
+    let (radar, layers) = world
+        .query_filtered::<(&Camera, &RenderLayers), With<Camera2d>>()
+        .single(world)
+        .unwrap();
+    let size = radar.viewport.as_ref().unwrap().physical_size.as_vec2();
+    let layers = layers.clone();
+    let backings = world
+        .query::<(&Sprite, &RenderLayers, &Transform)>()
+        .iter(world)
+        .filter(|(sprite, layer, transform)| {
+            let ink = sprite.color.to_srgba();
+            layer.intersects(&layers)
+                && !layer.intersects(&RenderLayers::default())
+                && transform.translation.xy() == Vec2::ZERO
+                && transform.translation.z < 0.
+                && sprite.custom_size.is_some_and(|s| s.cmpge(size).all())
+                && ink.alpha >= 0.85
+                && ink.red.max(ink.green).max(ink.blue) < 0.2
+        })
+        .count();
+    assert_eq!(
+        backings, 1,
+        "map outlines wash out against the Cloister sun disk"
+    );
 }
 
 fn sync_camera_to_player(

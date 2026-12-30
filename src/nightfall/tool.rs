@@ -1,0 +1,189 @@
+//! The Kiln fires three separate finite rays. They all resolve against the same
+//! set of targets before damage is applied, so a kill cannot pierce a second bot.
+use super::*;
+pub(super) const LOCK: f32 = 0.32;
+pub(super) const CYCLE: f32 = 0.65;
+impl Fight {
+    pub(super) fn equip(&mut self, burst: bool) {
+        if self.ended() || self.paused || self.want == burst || self.swap_age < LOCK {
+            return;
+        }
+        self.want = burst;
+        self.swap_age = 0.;
+        self.cues.push(Cue::Swap);
+    }
+    pub(super) fn lower(&self) -> f32 {
+        ease(self.swap_age / 0.115) * tail((self.swap_age - 0.125).max(0.), LOCK - 0.125)
+    }
+    pub(super) fn chamber(&mut self) {
+        self.swap_age += DT;
+        if self.burst != self.want && self.swap_age >= 0.117 {
+            self.burst = self.want;
+        }
+    }
+    fn trace_round(
+        &self,
+        map: &Map,
+        p: Vec3,
+        dir: Vec3,
+        range: f32,
+    ) -> (Vec3, Option<(usize, f32)>, bool) {
+        let surface = trace::surface(map, p, p + dir * range);
+        let max = surface.unwrap_or(1.) * range;
+        let hit = self
+            .centers
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.active(*i))
+            .filter_map(|(i, &center)| target(p, dir, center).map(|d| (i, d)))
+            .filter(|(i, d)| *d < max && trace::body_exposed(map, p + dir * *d, self.centers[*i]))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        (
+            p + dir * hit.map_or(max, |(_, d)| d),
+            hit,
+            surface.is_some(),
+        )
+    }
+    pub(super) fn shoot(&mut self, map: &Map, p: Vec3, aim: Vec3) {
+        self.started = true;
+        self.fire_age = 0.;
+        self.fire = if self.burst { CYCLE } else { FIRE_PERIOD };
+        self.serial = self.serial.wrapping_add(1);
+        self.shell_age[self.serial as usize % 3] = 0.;
+        self.cues
+            .push(if self.burst { Cue::Burst } else { Cue::Shot });
+        let side = Vec3::Z.cross(aim).normalize_or_zero();
+        // Capture the physical muzzle at discharge. A fast turn cannot drag
+        // a fired rail or one of the Kiln's three trails through another target.
+        let front = aim.xy().normalize_or_zero();
+        let shooter = Transform::from_translation(p).looking_to(aim, Vec3::Z);
+        self.muzzle = shooter.transform_point(
+            rig::weapon_pose(self, false, front)
+                .transform
+                .transform_point(Vec3::new(0., 0., -241.)),
+        );
+        // Resolve the off-centre barrel before following the reticle. It can
+        // graze a jamb even when the centre sight line enters the opening.
+        let barrel_block = trace::surface(map, p, self.muzzle).map(|t| p.lerp(self.muzzle, t));
+        if let Some(point) = barrel_block {
+            self.muzzle = point;
+        }
+        let spread = if self.burst { 0.106 } else { 0. };
+        let range = if self.burst { 31. } else { 220. };
+        let count = if self.burst { 3 } else { 1 };
+        let mut hits = [None; 3];
+        for j in 0..count {
+            let ray = (aim + side * [0., -spread, spread][j]).normalize_or_zero();
+            let (point, victim, wall) = if let Some(point) = barrel_block {
+                (point, None, true)
+            } else {
+                let reticle = self.trace_round(map, p, ray, range);
+                // After the barrel has cleared the lip, the actual rail can
+                // still encounter cover on its way to the reticle contact.
+                match trace::surface(map, self.muzzle, reticle.0) {
+                    Some(t) => (self.muzzle.lerp(reticle.0, t), None, true),
+                    None => reticle,
+                }
+            };
+            if j == 0 {
+                self.aim_end = point;
+                self.streak = if self.burst { 0.142 } else { 0.108 };
+            } else {
+                self.wings[j - 1] = point;
+            }
+            hits[j] = victim;
+            let seed = self.serial.wrapping_add(j as u32);
+            if let Some((i, _)) = victim {
+                self.contact[i] = point;
+                self.fx.burst(point, seed, fx::Kind::Hit);
+            } else if wall {
+                self.fx.burst(point - ray * 0.05, seed, fx::Kind::Miss);
+            }
+        }
+        if hits.iter().any(Option::is_some) {
+            self.landed = self.landed.saturating_add(1);
+        }
+        for (i, d) in hits.into_iter().flatten() {
+            self.strike(i, d);
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn world() -> Map {
+        let mut a = App::new();
+        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        crate::map::save::load_map("nightfall", a.world().resource::<AssetServer>()).unwrap()
+    }
+    #[test]
+    fn kiln_takes_one_near_target_but_not_its_shadow() {
+        let m = world();
+        let mut f = Fight {
+            burst: true,
+            want: true,
+            hull: 60,
+            ..default()
+        };
+        f.centers[0] = Vec3::new(61., 50., 1.8);
+        f.centers[1] = Vec3::new(69., 50., 1.8);
+        f.shoot(&m, SPAWN.extend(1.6), Vec3::X);
+        assert_eq!(f.hp, [0, 3, 3]);
+        assert_eq!(f.hull, 80);
+        assert_eq!(f.cues.iter().filter(|x| **x == Cue::Repair).count(), 1);
+        f.equip(false);
+        assert!(f.burst);
+        let mut p = SPAWN;
+        for _ in 0..45 {
+            f.tick(
+                &m,
+                &mut p,
+                Control {
+                    front: Vec2::X,
+                    hold: true,
+                    eye: 1.6,
+                    ..default()
+                },
+            );
+        }
+        assert!(!f.burst);
+        assert_eq!(f.serial, 1);
+        assert!(f.fire > 0.);
+    }
+    #[test]
+    fn kiln_spread_and_cover_limit_power_at_distance() {
+        let m = world();
+        let mut f = Fight {
+            burst: true,
+            want: true,
+            ..default()
+        };
+        f.shoot(&m, SPAWN.extend(1.6), Vec3::X);
+        assert_eq!(f.hp, [2, 3, 3]);
+        f.centers[0] = Vec3::new(63., 29., 1.6);
+        f.shoot(&m, Vec3::new(53., 29., 1.6), Vec3::X);
+        assert_eq!(f.hp, [2, 3, 3]);
+    }
+    #[test]
+    fn pause_and_repeat_selection_never_restart_the_swap() {
+        let mut f = Fight {
+            paused: true,
+            ..default()
+        };
+        f.equip(true);
+        assert!(!f.want);
+        f.paused = false;
+        f.equip(true);
+        f.chamber();
+        let start = f.swap_age;
+        f.equip(false);
+        assert_eq!(f.swap_age, start);
+        assert!(f.want);
+        for _ in 0..40 {
+            f.chamber();
+        }
+        assert!(f.burst);
+        assert_eq!(f.lower(), 0.);
+    }
+}

@@ -66,19 +66,20 @@ impl Plate {
             }
         }
     }
-    fn edge(&mut self, map: &Map, w: &LineDef, height: f32) {
+    fn edge(&mut self, map: &Map, w: &LineDef, height: f32, moon: Vec2) {
         let a = *w.start(&map.vertices);
         let b = *w.end(&map.vertices);
         self.strip(a, b, 4., 0, 1.);
         // Long shadows run away from the rising moon. Overlap takes the
         // darker footprint exactly once, including at the ends of columns.
-        let drift = Vec2::new(-1., -0.37) * height.min(8.) * 1.28;
+        let away = ((a + b) * 0.5 - moon).normalize_or_zero();
+        let drift = away * height.min(8.) * 1.36;
         for i in 1..=8 {
             let t = i as f32 / 8.;
             self.strip(a + drift * t, b + drift * t, 2.4 + t, 3, 1. - 0.65 * t);
         }
     }
-    fn stamp(&mut self, map: &Map, geo: &Geo) {
+    fn stamp(&mut self, map: &Map, geo: &Geo, moon: Vec2) {
         for sector in &map.sectors {
             for w in &sector.walls {
                 if collision::passage(map, sector, w).is_none() {
@@ -92,7 +93,7 @@ impl Plate {
                     && obstacle.bottom < sector.floor_height + crate::EYE_OFFSET
                 {
                     for w in &obstacle.edges {
-                        self.edge(map, w, obstacle.top - sector.floor_height);
+                        self.edge(map, w, obstacle.top - sector.floor_height, moon);
                     }
                 }
             }
@@ -112,9 +113,9 @@ impl Plate {
     }
 }
 
-pub(super) fn bake(map: &Map, geo: &Geo) -> (Image, Vec4) {
+pub(super) fn bake(map: &Map, geo: &Geo, moon: Vec2) -> (Image, Vec4) {
     let mut plate = Plate::new(map);
-    plate.stamp(map, geo);
+    plate.stamp(map, geo, moon);
     let bounds = Vec4::new(
         plate.lo.x,
         plate.lo.y,
@@ -151,7 +152,8 @@ mod tests {
             g.slab([65., y, z], [4., 0.4, 0.1], 0., ink);
         }
         let mut plate = Plate::new(&map);
-        plate.stamp(&map, &g);
+        let moon = Vec2::new(452., 75.);
+        plate.stamp(&map, &g, moon);
         let sample = |p: Vec2| {
             let i = plate.grid(p);
             plate.pixels[(i.y * SIZE + i.x) as usize]
@@ -161,8 +163,26 @@ mod tests {
         assert!(sample(Vec2::new(65., 87.))[2] > 200);
         assert_eq!(sample(Vec2::new(61., 66.))[0], 0);
         assert!(sample(Vec2::new(50., 66.))[0] > 170);
-        let (image, bounds) = bake(&map, &g);
+        let (image, bounds) = bake(&map, &g, moon);
         assert!(bounds.is_finite());
+        // Reversing the source changes cast shadows alone. Paving contact
+        // and both sets of lamp fixtures are independent of the moon.
+        let mut reversed = Plate::new(&map);
+        reversed.stamp(&map, &g, Vec2::new(-352., 25.));
+        assert!(
+            plate
+                .pixels
+                .iter()
+                .zip(&reversed.pixels)
+                .all(|(a, b)| a[..3] == b[..3])
+        );
+        assert!(
+            plate
+                .pixels
+                .iter()
+                .zip(&reversed.pixels)
+                .any(|(a, b)| a[3] != b[3])
+        );
         assert_eq!(image.data.unwrap(), plate.pixels.into_flattened());
     }
 }

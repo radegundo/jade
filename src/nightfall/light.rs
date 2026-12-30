@@ -52,9 +52,9 @@ impl Material for PrintLight {
     }
 }
 impl PrintLight {
-    pub(super) fn backdrop(&self, moon: Vec4) -> Self {
+    pub(super) fn backdrop(&self, radius: f32) -> Self {
         let mut sky = self.clone();
-        sky.frame.moon = moon;
+        sky.frame.moon.w = radius;
         sky
     }
     pub(super) fn new(
@@ -62,11 +62,14 @@ impl PrintLight {
         geometry: &geo::Geo,
         ink: Handle<Image>,
         images: &mut Assets<Image>,
+        moon: Vec3,
     ) -> Self {
-        let (image, bounds) = ground_light::bake(map, geometry);
+        let (image, bounds) = ground_light::bake(map, geometry, moon.xy());
         Self {
             frame: Exposure {
                 bounds,
+                // Both materials share one light position. Only the sky draws a disc.
+                moon: moon.extend(0.),
                 ..default()
             },
             ink,

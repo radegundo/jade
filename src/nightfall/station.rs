@@ -31,11 +31,12 @@ pub(super) fn build(
         ));
     }
     let hall = architecture(&map, room);
-    let lamp = light::PrintLight::new(&map, &hall, press.surface_ink(), &mut images);
+    let source = moon(room);
+    let lamp = light::PrintLight::new(&map, &hall, press.surface_ink(), &mut images, source.xyz());
     cmds.spawn((
         Station,
         Mesh3d(meshes.add(landscape(room).mesh())),
-        MeshMaterial3d(surfaces.add(lamp.backdrop(moon(room)))),
+        MeshMaterial3d(surfaces.add(lamp.backdrop(source.w))),
     ));
     cmds.spawn((
         Station,

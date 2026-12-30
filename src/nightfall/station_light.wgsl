@@ -136,7 +136,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if ground && stone {
         let glint = grit(floor(st*vec2<f32>(3.0,12.0)));
         let wet = smoothstep(0.25,0.79,rough*0.48+salt*0.52);
-        let streak = smoothstep(0.86,0.999,dot(direction.xy,normalize(vec2<f32>(1.0,0.362))));
+        let toward_moon = light.moon.xy-light.eye.xy;
+        let streak = smoothstep(0.86,0.999,dot(direction.xy,toward_moon/max(0.001,length(toward_moon))));
         let shine = wet*glint*shade*contact*(1.0-groove)*fade;
         c += shine*(streak*pigment*0.155+lamp*paper*0.044);
     }

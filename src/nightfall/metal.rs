@@ -528,6 +528,34 @@ pub(super) fn plasma() -> Geo {
     }
     g
 }
+// The point travels along +Z. The long tail folds over two cooler faces,
+// so even an end-on fragment reads as a cut flake rather than a square.
+pub(super) fn splinter(repair: bool) -> Geo {
+    let mut g = Geo::default();
+    let nose = Vec3::Z * 0.5;
+    let tail = -Vec3::Z * 0.5;
+    let keel = [
+        Vec3::new(0.52, 0., 0.22),
+        Vec3::new(0., 0.28, 0.12),
+        Vec3::new(-0.45, 0., 0.22),
+        Vec3::new(0., -0.28, 0.12),
+    ];
+    for i in 0..4 {
+        let a = keel[i];
+        let b = keel[(i + 1) % 4];
+        g.face(&[a, b, nose], LIGHT);
+        let shade = if repair {
+            BONE
+        } else if i.is_multiple_of(2) {
+            MOON
+        } else {
+            SUN
+        };
+        g.face(&[b, a, tail], shade);
+    }
+    g
+}
+
 pub(super) fn ember(repair: bool) -> Geo {
     let mut g = Geo::default();
     let c = if repair { BONE } else { LIGHT };
@@ -842,6 +870,8 @@ mod tests {
             shade(),
             plasma(),
             ember(true),
+            splinter(false),
+            splinter(true),
             band(SIGNAL),
             flywheel(),
             gate(),

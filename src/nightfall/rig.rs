@@ -118,7 +118,7 @@ pub(super) fn setup(
     for i in 0..3 {
         cmds.spawn((ChildOf(cam), Part::Shell(i), opaque(shell.clone())));
     }
-    let orange = meshes.add(ember(false).mesh());
+    let orange = meshes.add(splinter(false).mesh());
     let mint = meshes.add(ember(true).mesh());
     let doorway = meshes.add(gate().mesh());
     let pulse = meshes.add(band(MOON).mesh());
@@ -207,7 +207,10 @@ pub(super) fn setup(
     for i in 0..fx::COUNT {
         cmds.spawn((Part::Shard(i), opaque(orange.clone())));
     }
-    cmds.insert_resource(Fragments { orange, mint });
+    cmds.insert_resource(Fragments {
+        orange,
+        mint: meshes.add(splinter(true).mesh()),
+    });
 }
 #[derive(Resource)]
 pub(super) struct Fragments {
@@ -563,6 +566,16 @@ fn head(f: &Fight, i: usize, calm: bool) -> Transform {
         1.,
     )
 }
+// A hot chip can pass within centimetres of the eye during a lunge.
+// Limit its angular footprint and shorten the tail before it crosses the lens.
+fn spark_extent(distance: f32, width: f32, length: f32) -> (f32, f32) {
+    let taper = ease((distance - 0.34) / 0.9);
+    (
+        width.min(distance * 0.036) * taper,
+        length.min(distance * 0.21) * taper,
+    )
+}
+
 fn emit_segment(a: Vec3, b: Vec3, width: f32) -> Transform {
     let d = b - a;
     Transform::from_translation((a + b) * 0.5)
@@ -916,15 +929,11 @@ pub(super) fn animate(
                     let scale = 1. - ease((spark.age / spark.life - 0.53) / 0.47);
                     let width = w * scale * wp.action.max(0.54);
                     let len = (spark.v.length() * 0.031).min(0.69) * scale;
-                    // Keep returns visible as they arc into the suit, avoiding full-screen quads.
-                    if repair
-                        && spark
-                            .p
-                            .distance_squared(player.translation.xy().extend(view.eye_height))
-                            < 0.62
-                    {
-                        visible = false;
-                    }
+                    let distance = spark
+                        .p
+                        .distance(player.translation.xy().extend(view.eye_height));
+                    let (width, len) = spark_extent(distance, width, len);
+                    visible = width > 0.0001 && (!repair || distance * distance >= 0.62);
                     emit_segment(
                         spark.p - spark.v.normalize_or_zero() * len,
                         spark.p,
@@ -952,6 +961,21 @@ pub(super) fn animate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fragments_taper_at_the_lens_and_keep_their_full_span_at_range() {
+        let mut last = (0., 0.);
+        for i in 0..500 {
+            let d = i as f32 * 0.01;
+            let (w, l) = spark_extent(d, 0.115, 0.69);
+            assert!(w >= last.0 && l >= last.1);
+            assert!(w <= d * 0.036 && l <= d * 0.21);
+            if d <= 0.34 {
+                assert_eq!((w, l), (0., 0.));
+            }
+            last = (w, l);
+        }
+        assert_eq!(last, (0.115, 0.69));
+    }
     #[test]
     fn low_motion_keeps_both_kiln_shrouds_closed_through_reload() {
         let mut f = Fight {

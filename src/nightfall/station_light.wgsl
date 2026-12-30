@@ -8,6 +8,7 @@ struct Exposure {
     reply: vec4<f32>,
     steam: vec4<f32>,
     moon: vec4<f32>,
+    wind: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> light: Exposure;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var ink: texture_2d<f32>;
@@ -59,9 +60,31 @@ fn pool(p: vec3<f32>, lamp: vec4<f32>, radius: f32) -> f32 {
     return t*t*lamp.w;
 }
 
-// Coal smoke is painted on the horizon in short strokes. Use the same
-// world-space centre and radius as the actual moon mesh, including on the
-// opposite side of the tracks. No noise depends on time or screen position.
+// Use one sky direction on the disc and the sky behind it. The two
+// smoke banks move at different heights, with a much finer, broken edge.
+// Quantize the brush coordinates so a camera turn reveals the same marks.
+fn wash_at(q: vec2<f32>) -> f32 {
+    let c = floor(q);
+    let s = fract(q);
+    let t = s*s*(3.0-2.0*s);
+    let lo = mix(grit(c),grit(c+vec2<f32>(1.0,0.0)),t.x);
+    let hi = mix(grit(c+vec2<f32>(0.0,1.0)),grit(c+vec2<f32>(1.0)),t.x);
+    return mix(lo,hi,t.y);
+}
+fn smoke(ray: vec3<f32>, clock: f32) -> vec2<f32> {
+    let east = dot(ray.xy,vec2<f32>(0.39,-1.0));
+    let brush = floor(vec2<f32>(east*352.0, ray.z*313.0));
+    let drift = clock * 0.011;
+    let a = vec2<f32>(brush.x/352.0 - drift, brush.y/313.0);
+    let b = vec2<f32>(a.x-drift*0.52, a.y);
+    let crown = wash_at(a*vec2<f32>(4.5,23.0)+vec2<f32>(23.7,7.3));
+    let ribbon = wash_at(b*vec2<f32>(9.0,74.0)+vec2<f32>(4.7,13.7));
+    let dry = grit(floor(vec2<f32>(b.x*47.0,b.y*313.0)));
+    let cloud = 0.53*crown + 0.36*ribbon + 0.11*dry;
+    let under = floor(3.0*smoothstep(0.42,0.74,cloud)+0.3)*0.33333;
+    let edge = select(0.0,1.0,cloud > 0.475 && cloud < 0.53 && ribbon > 0.58);
+    return vec2<f32>(under, edge);
+}
 fn skyline(p: vec3<f32>, i: i32, base: vec3<f32>) -> vec3<f32> {
     let v = normalize(p-light.eye.xyz);
     let lamp = light.moon.xyz-light.eye.xyz;
@@ -73,20 +96,19 @@ fn skyline(p: vec3<f32>, i: i32, base: vec3<f32>) -> vec3<f32> {
     let dusk = colour(1);
     let ruby = colour(6);
     let wash = vec3<f32>(0.62,0.75,1.06);
-    let panel = floor(v.xy*4.0+v.z*38.0);
-    let nib = floor(vec2<f32>((v.x-v.y)*17.0, v.z*136.0));
-    let scuff = grit(nib);
-    let wisps = (0.25+grit(panel)*0.75)*smoothstep(0.78,1.0,grit(floor(nib*vec2<f32>(0.13,0.73))));
+    let bank = smoke(v,light.wind.x);
+    let scuff = grit(floor(vec2<f32>((v.x-v.y)*43.0, v.z*306.0)));
     if i == 4 {
         let grad = floor(fog*20.0+scuff*0.6)/20.0;
         var cloud = mix(dusk*wash,sky*vec3<f32>(0.74,0.71,0.83),grad);
-        cloud *= 1.0-0.18*wisps-0.022*scuff;
-        cloud += ruby*(halo*halo*0.43+0.021*fog);
+        cloud += ruby*(halo*halo*0.42+0.016*fog);
+        cloud *= 0.96-0.46*bank.x-0.036*scuff;
+        cloud += (0.009+0.046*halo)*ruby*bank.y;
         return cloud;
     }
     if i == 6 {
         let flecks = grit(floor(p.yz*0.86));
-        return base*(1.09-0.17*distance-0.145*wisps-0.038*flecks);
+        return base*(1.13-0.17*distance-0.046*flecks-0.46*bank.x+0.063*bank.y);
     }
     if i == 0 {return base;}
     let far = smoothstep(80.0,265.0,length(p-light.eye.xyz));

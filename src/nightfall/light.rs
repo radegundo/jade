@@ -26,6 +26,7 @@ struct Exposure {
     reply: Vec4,
     steam: Vec4,
     moon: Vec4,
+    wind: Vec4,
 }
 // Five value steps for cold masonry, three for reflected station light.
 // The drawing, not the name on the save, selects a station's ink stock.
@@ -150,6 +151,8 @@ fn expose(f: &Fight, opt: &Options, eye: Vec3, bounds: Vec4) -> Exposure {
     let mut image = Exposure {
         bounds,
         eye: eye.extend(1.),
+        // The stamp belongs to the station. A paused simulation stops its wind.
+        wind: Vec4::X * if opt.calm { 0. } else { f.age },
         ..default()
     };
     if !opt.calm && opt.prefs.flashes && !f.ended() {
@@ -219,6 +222,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn wind_uses_the_station_clock_and_stops_in_low_motion() {
+        let mut f = Fight {
+            age: 6.25,
+            ..default()
+        };
+        let mut opt = Options::default();
+        let image = |f: &Fight, opt: &Options, eye: Vec3| expose(f, opt, eye, Vec4::ONE).wind;
+        assert_eq!(image(&f, &opt, Vec3::ZERO), Vec4::X * 6.25);
+        f.paused = true;
+        assert_eq!(image(&f, &opt, Vec3::X), Vec4::X * 6.25);
+        opt.calm = true;
+        assert_eq!(image(&f, &opt, Vec3::X), Vec4::ZERO);
+        f.age += 1.;
+        assert_eq!(image(&f, &opt, Vec3::X), Vec4::ZERO);
     }
 
     #[test]

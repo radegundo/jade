@@ -115,6 +115,43 @@ fn skyline(p: vec3<f32>, i: i32, base: vec3<f32>) -> vec3<f32> {
     return base*wash*(0.78+0.16*far)+far*fog*(dusk*0.47+halo*ruby*0.034);
 }
 
+// One stencil cut across seven rows, read from the approach to the train.
+// Each bit is a chip of white paint. The bevel never covers a platform edge.
+fn board(g: vec2<f32>) -> bool {
+    if any(g < vec2<f32>(0.0)) || g.x >= 29.0 || g.y >= 7.0 { return false; }
+    let rows = array<u32,7>(0x0f3ce38fu,0x11451451u,0x11451451u,0x113df44fu,
+                            0x11151451u,0x11251451u,0x0f45138fu);
+    return ((rows[u32(g.y)] >> u32(g.x)) & 1u) != 0u;
+}
+
+fn platform(p: vec3<f32>, c: vec3<f32>, fleck: f32, joint: f32) -> vec3<f32> {
+    let at = light.wind.yz - p.xy;
+    let offset = abs(at.y);
+    // Keep the crossing disc and its painted boundary entirely unobstructed.
+    if at.x < 4.12 || at.x > 22.0 || offset > 3.2 || abs(p.z)>0.08 { return c; }
+    let paper = colour(9);
+    let red = colour(12);
+    let t = light.wind.w - 1.0;
+    let shade = (0.66 + 0.31*fleck)*(1.0 - 0.49*joint);
+    let grain = smoothstep(0.03,0.11,fleck);
+    let slot = floor((at.x-4.12) / 2.45);
+    let inner = fract((at.x-4.12) / 2.45);
+    let pulse = 1.0 - smoothstep(0.0,1.35,abs(fract((slot+t*5.0)/8.0)*8.0-4.0));
+    // The pair of lamps walks toward the door. A still pair remains in calm mode.
+    if offset > 2.76 && offset < 3.03 && inner < 0.78 {
+        return mix(c,mix(red*0.52,paper,pulse)*shade,grain);
+    }
+    let cell = vec2<f32>(14.5+at.y/0.165, (at.x-5.48)/0.88);
+    if board(cell) { return mix(c,paper*shade,grain*0.78); }
+    if board(cell-vec2<f32>(0.31,0.18)) { return c*0.37; }
+    if at.x > 12.3 && offset < 2.5 {
+        let cut = fract((at.x - 0.68*offset)/3.18);
+        let edge = smoothstep(12.3,14.4,at.x)*(1.0-smoothstep(19.2,22.0,at.x));
+        if cut < 0.18 {return mix(c,mix(red,paper,0.31+0.69*pulse)*shade,edge*grain);}
+    }
+    return c;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let i = i32(in.uv.x * f32(textureDimensions(ink).x));
@@ -215,6 +252,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let radiance = clamp(reflection*0.65+enamel*0.41+lamp*0.27+
                              flash*0.74+red+heat*0.9+white*0.31,0.0,1.0);
         c = overprint(max(0.0,patina)*c, in.position.xy, radiance, wear);
+        if ground && light.wind.w > 0.0 {
+            c = platform(p, c, fleck, groove);
+        }
     }
     return vec4<f32>(max(c,vec3<f32>(0.0)),1.0);
 }

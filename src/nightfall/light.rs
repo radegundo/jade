@@ -155,6 +155,14 @@ fn expose(f: &Fight, opt: &Options, eye: Vec3, bounds: Vec4) -> Exposure {
         wind: Vec4::X * if opt.calm { 0. } else { f.age },
         ..default()
     };
+    if let Some(exit) = f.route.sheet.exit
+        && f.ready_to_leave()
+        && !f.ended()
+    {
+        image.wind.y = exit.x;
+        image.wind.z = exit.y;
+        image.wind.w = 1. + if opt.calm { 0. } else { f.route.exit_age };
+    }
     if !opt.calm && opt.prefs.flashes && !f.ended() {
         let power = if f.fired_kiln {
             1.5 * tail(f.fire_age, 0.135)
@@ -222,6 +230,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_boarding_stamp_tracks_the_authored_exit_only_while_it_is_open() {
+        let mut f = Fight::default();
+        let mut opt = Options::default();
+        let light = |f: &Fight, opt: &Options| expose(f, opt, Vec3::Z, Vec4::ONE).wind;
+        f.route.sheet.exit = Some(Vec2::new(117.5, 49.));
+        assert_eq!(light(&f, &opt).w, 0.);
+        f.hp = [0; 3];
+        f.route.exit_age = 0.25;
+        assert_eq!(light(&f, &opt), Vec4::new(0., 117.5, 49., 1.25));
+        opt.calm = true;
+        assert_eq!(light(&f, &opt).w, 1.);
+        f.route.extracted = true;
+        assert_eq!(light(&f, &opt).w, 0.);
+        f.route.extracted = false;
+        f.route.timeout = true;
+        assert_eq!(light(&f, &opt).w, 0.);
+        f.route.timeout = false;
+        f.route.sheet.exit = None;
+        assert_eq!(light(&f, &opt).w, 0.);
     }
 
     #[test]

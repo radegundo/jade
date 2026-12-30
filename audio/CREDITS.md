@@ -1,6 +1,7 @@
 # Field recordings and sound design
 
-**Jade Nightfall · Red Moon 06**  
+**Jade Nightfall · Red Moon 06**
+
 The Heron Line runs its own 48 kHz stereo mix. No samples are requested at runtime. Every non-weapon cue comes from recorded objects and places. The five gun takes retain the earlier mix of indoor shots, mechanical accents and short designed transients.
 
 ## Music

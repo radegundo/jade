@@ -377,6 +377,15 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
         action,
     }
 }
+fn jacket_pose(age: f32, side: f32, action: f32) -> Transform {
+    let a = age - if side > 0. { 0.045 } else { 0. };
+    let open = action * ease(a / 0.145) * tail((a - 0.225).max(0.), 0.29);
+    pose(
+        Vec3::new(side * open * 15., -4. * open, 31. * open),
+        Quat::from_rotation_y(0.135 * side * open),
+        1.,
+    )
+}
 pub(super) fn windup(f: &Fight, i: usize) -> f32 {
     if !f.active(i) || !f.started {
         return 0.;
@@ -590,16 +599,7 @@ pub(super) fn animate(
                 pose.unwrap_or_default()
             }
             Part::Vane(i) => wing::spread(&f, i),
-            Part::Jacket(s) => {
-                let a = f.mechanism_age() - if s > 0. { 0.045 } else { 0. };
-                let open = ease(a / 0.145) * tail((a - 0.225).max(0.), 0.29);
-                let twist = 0.135 * s * open * wp.action;
-                pose(
-                    Vec3::new(s * open * 15., -4. * open, 31. * open),
-                    Quat::from_rotation_y(twist),
-                    1.,
-                )
-            }
+            Part::Jacket(s) => jacket_pose(f.mechanism_age(), s, wp.action),
             Part::Seal => pose(Vec3::new(0., 0., 129. + wp.slide * 6.), Quat::IDENTITY, 1.),
             Part::BurstRay(i) => {
                 let b = f.wings[i];
@@ -921,6 +921,39 @@ pub(super) fn animate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn low_motion_keeps_both_kiln_shrouds_closed_through_reload() {
+        let mut f = Fight {
+            burst: true,
+            fired_kiln: true,
+            want: true,
+            age: 1.,
+            ..default()
+        };
+        let calm = Options {
+            calm: true,
+            ..default()
+        };
+        for tick in 0..=78 {
+            f.fire_age = tick as f32 * DT;
+            let grip = display_pose(&f, &calm, Vec2::X);
+            for s in [-1., 1.] {
+                assert_eq!(
+                    jacket_pose(f.mechanism_age(), s, grip.action),
+                    Transform::IDENTITY
+                );
+                let travel = jacket_pose(f.mechanism_age(), s, 1.);
+                if tick == 24 {
+                    assert!(travel.translation.x * s > 14.);
+                    assert!(travel.translation.z > 30.);
+                }
+                if tick == 0 || tick == 78 {
+                    assert_eq!(travel, Transform::IDENTITY);
+                }
+            }
+        }
+    }
+
     #[test]
     fn both_equipment_changes_pass_below_the_widest_dashing_view() {
         let mut app = App::new();

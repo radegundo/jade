@@ -20,11 +20,7 @@ pub(super) fn build(
     for e in &old {
         cmds.entity(e).despawn();
     }
-    let room = if f.route.sheet.map == drill::SIDING {
-        Some(3)
-    } else {
-        f.route.sheet.ordinal()
-    };
+    let room = dressing(&map);
     if let Some(plate) = f.route.sheet.vent {
         let origin = plate.at.extend(trace::ground(&map, plate.at));
         cmds.spawn((
@@ -47,6 +43,47 @@ pub(super) fn build(
         MeshMaterial3d(surfaces.add(lamp)),
     ));
 }
+/// The workshop renames a map on save or preview. Match the fixed scenery
+/// to the actual floor plan, independently of campaign identity and rules.
+/// A moved wall, opening or prop makes the stock trim unsafe to place.
+fn dressing(map: &Map) -> Option<usize> {
+    use crate::map::save::{SaveLine, SaveMap};
+    use std::sync::OnceLock;
+    static PLANS: OnceLock<[SaveMap; 4]> = OnceLock::new();
+    let plans = PLANS.get_or_init(|| {
+        [
+            include_str!("../../assets/maps/nightfall.json"),
+            include_str!("../../assets/maps/nf_gallery.json"),
+            include_str!("../../assets/maps/nf_platform.json"),
+            include_str!("../../assets/maps/nf_siding.json"),
+        ]
+        .map(|json| serde_json::from_str(json).expect("bundled station plan"))
+    });
+    let edges = |a: &[LineDef], b: &[SaveLine]| {
+        a.len() == b.len()
+            && a.iter().zip(b).all(|(w, r)| {
+                w.start_idx == r.start_idx
+                    && w.end_idx == r.end_idx
+                    && w.front_side_def.facing == r.front.facing
+                    && w.back_side_def.as_ref().map(|s| s.facing)
+                        == r.back.as_ref().map(|s| s.facing)
+            })
+    };
+    plans.iter().position(|plan| {
+        map.vertices == plan.vertices
+            && map.sectors.len() == plan.sectors.len()
+            && map.sectors.iter().zip(&plan.sectors).all(|(s, r)| {
+                s.floor_height == r.floor_height
+                    && s.ceiling_height == r.ceiling_height
+                    && edges(&s.walls, &r.walls)
+                    && s.obstacles.len() == r.obstacles.len()
+                    && s.obstacles.iter().zip(&r.obstacles).all(|(o, p)| {
+                        o.bottom == p.bottom && o.top == p.top && edges(&o.edges, &p.edges)
+                    })
+            })
+    })
+}
+
 fn rect(g: &mut Geo, x0: f32, x1: f32, y0: f32, y1: f32, z: f32, c: Ink) {
     g.poly(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z, c);
 }
@@ -840,12 +877,42 @@ fn architecture(map: &Map, room: Option<usize>) -> Geo {
 mod tests {
     use super::*;
     #[test]
+    fn renamed_workshop_yards_keep_the_sky_until_the_floor_plan_changes() {
+        let mut a = App::new();
+        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        let (mut map, mut f) =
+            episode::level(drill::SIDING, a.world().resource::<AssetServer>(), 0.).unwrap();
+        for name in ["preview", "brakespur"] {
+            f.route.sheet.map = name.to_string();
+            f.route.sheet.vent.as_mut().unwrap().warning = 120;
+            assert_eq!(dressing(&map), Some(3));
+            assert_eq!(f.route.sheet.ordinal(), None);
+            assert!(f.route.sheet.next().is_none());
+        }
+        let stock = map.vertices[0];
+        map.vertices[0].x += 0.125;
+        assert_eq!(dressing(&map), None);
+        map.vertices[0] = stock;
+        map.sectors[0].ceiling_height += 1.;
+        assert_eq!(dressing(&map), None);
+        map.sectors[0].ceiling_height -= 1.;
+        let seam = map.sectors[0]
+            .walls
+            .iter_mut()
+            .find(|w| w.back_side_def.is_some())
+            .unwrap();
+        seam.back_side_def = None;
+        assert_eq!(dressing(&map), None);
+    }
+    #[test]
     fn skyline_and_all_station_plates_are_finite() {
         let mut a = App::new();
         a.add_plugins((MinimalPlugins, AssetPlugin::default()))
             .init_asset::<Image>();
         for (i, name) in episode::CHAPTERS.iter().chain([&drill::SIDING]).enumerate() {
             let (map, _) = episode::level(name, a.world().resource::<AssetServer>(), 0.).unwrap();
+            assert_eq!(dressing(&map), Some(i));
             let world = architecture(&map, Some(i));
             world.verify();
             landscape(Some(i)).verify();

@@ -454,6 +454,8 @@ impl Fight {
                 self.clear_projectiles();
             }
         }
+        // Display only threats that survived the contact and cover tests.
+        self.sight_signal(map, eye, c.front.extend(c.pitch).normalize_or_zero());
     }
     fn advance(&mut self, dt: f64, map: &Map, p: &mut Vec2, c: Control) {
         if self.paused {

@@ -110,8 +110,9 @@ impl Fight {
             {
                 continue;
             }
-            // One step to the next tick, then the open steps including that tick.
-            if travel <= f32::from(OPEN) * SPEED * DT {
+            // The first catch test uses the position we just displayed.
+            // The remaining tests see at most OPEN - 1 steps of travel.
+            if travel <= f32::from(OPEN - 1) * SPEED * DT {
                 return Signal::Now;
             }
             signal = Signal::Track;
@@ -130,11 +131,6 @@ impl Fight {
             return;
         }
         self.guard.step();
-        self.guard.signal = if self.guard.cooldown <= 1 {
-            self.cue_range(map, eye, aim)
-        } else {
-            Signal::Quiet
-        };
         if self.guard.open == 0 {
             return;
         }
@@ -192,7 +188,16 @@ impl Fight {
         }
     }
 
+    pub(super) fn sight_signal(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
+        self.guard.signal = if self.guard.cooldown <= 1 {
+            self.cue_range(map, eye, aim)
+        } else {
+            Signal::Quiet
+        };
+    }
+
     pub(super) fn clear_projectiles(&mut self) {
+        self.guard.signal = Signal::Quiet;
         self.shots.clear();
         self.guard.darts.clear();
         self.guard.open = 0;
@@ -355,7 +360,8 @@ mod tests {
         let eye = SPAWN.extend(1.6);
         for (x, y, signal) in [
             (12., 0., Signal::Track),
-            (7.5, 0., Signal::Now),
+            (7.45, 0., Signal::Now),
+            (7.5, 0., Signal::Track),
             (7.5, 3.2, Signal::Track),
             (7.5, 4.8, Signal::Quiet),
             (-4., 0., Signal::Quiet),
@@ -374,6 +380,29 @@ mod tests {
         f.counter(&m, eye, Vec3::X);
         assert_eq!((f.guard.attempts, f.guard.caught), (2, 1));
     }
+    #[test]
+    fn an_impact_can_only_leave_a_prompt_for_a_different_live_bolt() {
+        for second in [false, true] {
+            let (m, mut f) = trial();
+            f.set_drill(true);
+            let mut p = SPAWN;
+            let eye = p.extend(crate::map::combat_eye(p, &m).unwrap());
+            f.shots.push(bolt(eye + Vec3::X * 1.45, Vec3::NEG_X));
+            if second {
+                f.shots.push(bolt(eye + Vec3::X * 6., Vec3::NEG_X));
+            }
+            f.tick(&m, &mut p, front());
+            assert_eq!(f.guard.signal, Signal::Now);
+            f.tick(&m, &mut p, front());
+            assert_eq!(f.taken, 1);
+            assert_eq!(f.shots.len(), usize::from(second));
+            assert_eq!(
+                f.guard.signal,
+                if second { Signal::Now } else { Signal::Quiet }
+            );
+        }
+    }
+
     #[test]
     fn only_a_visible_inbound_bolt_in_the_facing_cone_can_be_caught() {
         let (m, mut f) = trial();

@@ -31,7 +31,14 @@ fn approach(pos: Vec2, delta: Vec2, a: Vec2, b: Vec2) -> f32 {
     let len = delta.length();
     let dir = delta / len;
     let edge = b - a;
-    let closest = a + edge * ((pos - a).dot(edge) / edge.length_squared()).clamp(0., 1.);
+    let along = (pos - a).dot(edge) / edge.length_squared();
+    // At exact clearance, reconstructing the nearest point on a long wall
+    // can round a few microns ahead. Parallel travel along the segment
+    // never closes the gap. Outside its span the rounded ends still apply.
+    if edge.perp_dot(delta) == 0. && (0.0..=1.0).contains(&along) {
+        return 1.;
+    }
+    let closest = a + edge * along.clamp(0., 1.);
     // Permit a map spawn already inside the margin to move away or slide.
     if (pos - closest).dot(dir) >= 0. {
         return 1.;
@@ -138,4 +145,20 @@ pub fn walk_observed(
         }
     }
     pos
+}
+
+#[test]
+fn tangent_at_minimum_clearance_does_not_consume_a_stride() {
+    let p = Vec2::splat(CLEARANCE);
+    let tangent = Vec2::Y * 0.17;
+    for (a, b) in [(0., 100.), (100., 0.), (0., 60.), (60., 0.)] {
+        let a = Vec2::Y * a;
+        let b = Vec2::Y * b;
+        assert_eq!(approach(p, tangent, a, b), 1.);
+        assert_eq!(approach(p, -tangent, a, b), 1.);
+        assert_eq!(approach(p, -Vec2::X * 0.17, a, b), 0.);
+    }
+    let near_tip = Vec2::new(0.55, -0.65);
+    let clipped = approach(near_tip, Vec2::Y, Vec2::ZERO, Vec2::Y * 100.);
+    assert!(clipped > 0. && clipped < 0.65);
 }

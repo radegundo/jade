@@ -426,3 +426,41 @@ fn crossing_the_platform_exit_early_does_not_reserve_a_clear() {
     fight.advance(0.25, &map, &mut at, back);
     assert_eq!(fight.cues, [Cue::Clear]);
 }
+
+#[test]
+fn the_platform_resolves_the_deadline_and_boarding_before_an_incoming_hit() {
+    let (map, base) = station("nf_platform");
+    for hz in [30., 60., 120.] {
+        for (ticks, offset, expected) in [
+            (4559, 0., vec![Cue::Clear]),
+            (4560, 0., vec![Cue::Loss]),
+            (4559, 6., vec![Cue::Pain, Cue::Loss]),
+        ] {
+            let mut fight = Fight::load_sheet(base.route.sheet.clone(), &map, 0.);
+            let mut at = fight.route.sheet.exit.unwrap() - Vec2::X * offset;
+            fight.crossing(Vec2::new(70., 50.), at);
+            fight.cues.clear();
+            fight.hull = 20;
+            fight.hp = [0; 3];
+            fight.combat_ticks = ticks;
+            fight.elapsed = ticks as f32 / 120.;
+            fight.shots.push(Bolt {
+                start: at.extend(1.6) + Vec3::X,
+                pos: at.extend(1.6),
+                dir: Vec3::NEG_X,
+                passed: false,
+            });
+            fight.advance(1. / hz, &map, &mut at, forward());
+            assert!(fight.ended());
+            assert_eq!(fight.route.extracted, expected == [Cue::Clear]);
+            assert_eq!(fight.route.timeout, ticks == 4560);
+            assert_eq!(fight.hull, if offset > 0. { 0 } else { 20 });
+            assert!(
+                fight.shots.is_empty(),
+                "a bolt survived the result at {hz} Hz"
+            );
+            fight.advance(0.25, &map, &mut at, forward());
+            assert_eq!(fight.cues, expected);
+        }
+    }
+}

@@ -338,6 +338,7 @@ impl Fight {
                 .is_some_and(|q| q.distance(p) < BOARD_RADIUS)
             {
                 self.route.extracted = true;
+                self.shots.clear();
                 self.cues.push(Cue::Clear);
             }
         } else {

@@ -20,6 +20,7 @@ mod profile;
 mod rig;
 mod screen;
 mod settings;
+mod shutter;
 mod sound;
 #[cfg(test)]
 mod stage_checks;
@@ -555,6 +556,7 @@ pub fn install(app: &mut App) {
             Update,
             (
                 press::update.after(play),
+                shutter::expose.after(crate::sync_camera_to_player),
                 station::build.after(play).run_if(resource_changed::<Map>),
             ),
         )

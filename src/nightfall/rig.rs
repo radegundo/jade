@@ -67,6 +67,7 @@ pub(super) fn setup(
             }),
             bevy::core_pipeline::tonemapping::Tonemapping::None,
             Msaa::Off,
+            shutter::lens(),
         ))
         .id();
     let weapon = cmds

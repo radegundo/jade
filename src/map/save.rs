@@ -111,6 +111,16 @@ fn load_repeat(server: &AssetServer, path: &str) -> Handle<Image> {
 /// Disk model → renderer `Map` (path strings become handles). The server
 /// deduplicates by path, so shared textures stay shared, including in the embedded sample.
 pub(crate) fn from_save(save: SaveMap, server: &AssetServer) -> Map {
+    assemble(save, &|path| load_repeat(server, path))
+}
+
+/// Nightfall builds its own ink atlas and lights. Keep every edge, portal
+/// and material slot, but skip loading sector images that will never draw.
+pub(crate) fn geometry(save: SaveMap) -> Map {
+    assemble(save, &|_| Handle::default())
+}
+
+fn assemble(save: SaveMap, image: &impl Fn(&str) -> Handle<Image>) -> Map {
     let vertices = save.vertices;
     let sectors = save
         .sectors
@@ -120,17 +130,17 @@ pub(crate) fn from_save(save: SaveMap, server: &AssetServer) -> Map {
                 .walls
                 .into_iter()
                 .enumerate()
-                .map(|(i, w)| line_from_save(w, WallId::new(s.id, i), server))
+                .map(|(i, w)| line_from_save(w, WallId::new(s.id, i), image))
                 .collect(),
             obstacles: s
                 .obstacles
                 .into_iter()
-                .map(|o| obstacle_from_save(o, s.id, server))
+                .map(|o| obstacle_from_save(o, s.id, image))
                 .collect(),
             floor_height: s.floor_height,
             ceiling_height: s.ceiling_height,
-            floor_texture: load_repeat(server, &s.floor_texture),
-            ceiling_texture: load_repeat(server, &s.ceiling_texture),
+            floor_texture: image(&s.floor_texture),
+            ceiling_texture: image(&s.ceiling_texture),
             id: s.id,
         })
         .collect();
@@ -138,13 +148,13 @@ pub(crate) fn from_save(save: SaveMap, server: &AssetServer) -> Map {
     Map { vertices, sectors }
 }
 
-fn line_from_save(w: SaveLine, id: WallId, server: &AssetServer) -> LineDef {
+fn line_from_save(w: SaveLine, id: WallId, image: &impl Fn(&str) -> Handle<Image>) -> LineDef {
     let side = |s: SaveSide| {
         SideDef::new(
             SideDefTextures {
-                upper: s.upper.map(|t| load_repeat(server, &t)),
-                middle: s.middle.map(|t| load_repeat(server, &t)),
-                lower: s.lower.map(|t| load_repeat(server, &t)),
+                upper: s.upper.map(|t| image(&t)),
+                middle: s.middle.map(|t| image(&t)),
+                lower: s.lower.map(|t| image(&t)),
             },
             s.facing,
         )
@@ -159,12 +169,16 @@ fn line_from_save(w: SaveLine, id: WallId, server: &AssetServer) -> LineDef {
     }
 }
 
-fn obstacle_from_save(o: SaveObstacle, sector_id: usize, server: &AssetServer) -> Obstacle {
+fn obstacle_from_save(
+    o: SaveObstacle,
+    sector_id: usize,
+    image: &impl Fn(&str) -> Handle<Image>,
+) -> Obstacle {
     let edges = o
         .edges
         .into_iter()
         .enumerate()
-        .map(|(i, w)| line_from_save(w, WallId::new(sector_id, i), server))
+        .map(|(i, w)| line_from_save(w, WallId::new(sector_id, i), image))
         .collect();
 
     Obstacle {
@@ -172,9 +186,9 @@ fn obstacle_from_save(o: SaveObstacle, sector_id: usize, server: &AssetServer) -
         edges,
         bottom: o.bottom,
         top: o.top,
-        side_texture: load_repeat(server, &o.side_texture),
-        top_texture: load_repeat(server, &o.top_texture),
-        bottom_texture: load_repeat(server, &o.bottom_texture),
+        side_texture: image(&o.side_texture),
+        top_texture: image(&o.top_texture),
+        bottom_texture: image(&o.bottom_texture),
     }
 }
 
@@ -310,6 +324,64 @@ fn parse_map(json: &str) -> Result<SaveMap, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn geometry_preserves_the_floor_plan_without_requesting_course_art() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        let server = app.world().resource::<AssetServer>();
+        for name in [
+            "nightfall",
+            "nf_gallery",
+            "nf_platform",
+            "nf_siding",
+            "test",
+        ] {
+            let save = read_map(name).unwrap();
+            let plain = geometry(save.clone());
+            let textured = from_save(save, server);
+            assert_eq!(plain.vertices, textured.vertices);
+            assert_eq!(plain.sectors.len(), textured.sectors.len());
+            for (p, t) in plain.sectors.iter().zip(&textured.sectors) {
+                assert_eq!(p.floor_texture, Handle::default());
+                assert_eq!(p.ceiling_texture, Handle::default());
+                assert!(t.floor_texture.path().is_some() && t.ceiling_texture.path().is_some());
+                assert_eq!(p.id, t.id);
+                assert_eq!(
+                    (p.floor_height, p.ceiling_height),
+                    (t.floor_height, t.ceiling_height)
+                );
+                assert_eq!(p.walls.len(), t.walls.len());
+                for (u, v) in p.walls.iter().zip(&t.walls) {
+                    assert_eq!((u.start_idx, u.end_idx), (v.start_idx, v.end_idx));
+                    assert_eq!(
+                        u.back_side_def.as_ref().map(|s| s.facing),
+                        v.back_side_def.as_ref().map(|s| s.facing)
+                    );
+                    let a = &u.front_side_def.textures;
+                    let b = &v.front_side_def.textures;
+                    for (left, right) in [
+                        (&a.lower, &b.lower),
+                        (&a.middle, &b.middle),
+                        (&a.upper, &b.upper),
+                    ] {
+                        assert_eq!(left.is_some(), right.is_some());
+                        if let Some(texture) = left {
+                            assert_eq!(*texture, Handle::default());
+                            assert!(right.as_ref().unwrap().path().is_some());
+                        }
+                    }
+                }
+                assert_eq!(p.obstacles.len(), t.obstacles.len());
+                for (u, v) in p.obstacles.iter().zip(&t.obstacles) {
+                    assert_eq!((u.bottom, u.top), (v.bottom, v.top));
+                    assert_eq!(u.side_texture, Handle::default());
+                    assert!(v.side_texture.path().is_some());
+                }
+            }
+        }
+    }
 
     #[test]
     fn test_grounds_distinguishes_the_raised_landing_and_overhead_platform() {

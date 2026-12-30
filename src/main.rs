@@ -147,7 +147,11 @@ fn main() {
             .add_systems(Update, menu::paint.after(menu::navigate))
             .add_systems(Update, update_hud.after(update_player_cache));
     }
-    let map = map::save::from_save(save, app.world().resource::<AssetServer>());
+    let map = if combat {
+        map::save::geometry(save)
+    } else {
+        map::save::from_save(save, app.world().resource::<AssetServer>())
+    };
     if combat {
         let name = &app.world().resource::<LevelName>().0;
         match nightfall::initial(name, &map) {

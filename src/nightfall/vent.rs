@@ -30,6 +30,9 @@ pub(super) struct Cycle {
     pub armed: bool,
     pub clock: u16,
     pub floor: f32,
+    pub frame_tick: u8,
+    // The last two kinds alternate, at most one onset per 30-tick input frame.
+    pub onset: Option<(u8, sound::Sound)>,
     spent: bool,
     pub fatal: bool,
 }
@@ -44,6 +47,9 @@ impl Vent {
     }
     pub fn gap(self, at: Vec2) -> Vec2 {
         ((at - self.at).abs() - self.half()).max(Vec2::ZERO)
+    }
+    pub fn proximity(self, listener: Vec2) -> f32 {
+        (1. - self.gap(listener).length() / 12.).clamp(0., 1.)
     }
     fn length(self) -> u16 {
         self.idle + self.warning + self.blast + self.cooldown
@@ -131,6 +137,11 @@ impl Cycle {
             return false;
         }
         self.clock = (self.clock + 1) % vent.length();
+        if self.clock == vent.idle {
+            self.onset = Some((self.frame_tick, sound::Sound::Valve));
+        } else if self.clock == vent.idle + vent.warning {
+            self.onset = Some((self.frame_tick, sound::Sound::Steam));
+        }
         if vent.phase(self.clock) != Phase::Blast {
             self.spent = false;
             return false;

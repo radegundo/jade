@@ -610,7 +610,7 @@ impl Draw<'_> {
         }
         let approach = gate_hint(f, player);
         if let Some(v) = s.vent
-            && v.gap(player.translation.xy()).length() < 12.
+            && v.proximity(player.translation.xy()) > 0.
         {
             let (notice, ink) = match v.phase(f.steam.clock) {
                 _ if !f.steam.armed => ("COLD VENT  /  FIRST SHOT OPENS THE VALVE", MOON),
@@ -1174,6 +1174,44 @@ pub(super) fn paint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_vent_warnings_are_readable_at_the_audible_grate_with_captions_off() {
+        let mut f = Fight::default();
+        let grate = vent::Vent {
+            at: Vec2::new(77., 88.),
+            quarter: 1,
+            idle: 180,
+            warning: 108,
+            blast: 54,
+            cooldown: 120,
+        };
+        f.route.sheet.vent = Some(grate);
+        f.steam.armed = true;
+        let mut opt = Options::default();
+        opt.prefs.captions = false;
+        opt.prefs.tutorial = false;
+        for (tick, text, ink) in [
+            (180, "PRESSURE RISING  /  CLEAR THE GRATE", MOON),
+            (288, "STEAM  /  KEEP CLEAR", BONE),
+        ] {
+            f.steam.clock = tick;
+            let mut reference = vec![0; (W * H * 4) as usize];
+            Draw(&mut reference, EDITIONS[0], false).label(18, text, ink);
+            for x in [grate.half().x + 11.9, grate.half().x + 12.] {
+                let pos = grate.at + x * Vec2::X;
+                let player = Transform::from_translation(pos.extend(1.6));
+                let mut pixels = vec![0; reference.len()];
+                Draw(&mut pixels, EDITIONS[0], false).route(&f, &player, &opt.prefs);
+                let matches = (14..30).all(|y| {
+                    let row = y * W as usize * 4;
+                    let span = row + 100 * 4..row + 540 * 4;
+                    pixels[span.clone()] == reference[span]
+                });
+                assert_eq!(matches, grate.proximity(pos) > 0.);
+            }
+        }
+    }
+
     #[test]
     fn the_centre_is_fixed_during_ten_shots() {
         let mut pixels = vec![0; (W * H * 4) as usize];

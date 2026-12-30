@@ -108,6 +108,8 @@ pub(super) enum Sound {
     Step,
     Ratchet,
     Rebound,
+    Valve,
+    Steam,
 }
 use Sound::*;
 impl Sound {
@@ -123,6 +125,8 @@ impl Sound {
             Skid => pcm!("skid"),
             Rush => pcm!("dash"),
             Ready => pcm!("ready"),
+            Valve => pcm!("valve"),
+            Steam => pcm!("steam"),
             Ratchet => pcm!("brace"),
             Rebound => [pcm!("return0"), pcm!("return1")][variant % 2],
             Charge => [
@@ -173,6 +177,7 @@ impl Sound {
             Shatter | Collapse | Rush | Doors | Bolt | Flyby | Skid => 2,
             Rail | Kiln | Mend | Relay | Board | Rebound => 3,
             Charge | Flank | Clock | LastCall | Pain | Loss | Clear => 4,
+            Valve | Steam => 5,
         }
     }
     fn gain(self) -> f32 {
@@ -187,6 +192,8 @@ impl Sound {
             Skid => 0.195,
             Rush => 0.54,
             Ready => 0.22,
+            Valve => 0.47,
+            Steam => 0.58,
             Ratchet => 0.27,
             Rebound => 0.56,
             Charge | Flank => 0.30,
@@ -233,6 +240,8 @@ pub(super) struct Packet {
     pub warning: [bool; 3],
     // Follow the active machine through a turn or dash without retriggering it.
     pub tracking: [Option<[f32; 2]>; 3],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vent: Option<[f32; 2]>,
     pub long_tells: bool,
     pub urgent: bool,
     pub restart: bool,
@@ -325,6 +334,7 @@ fn attenuation(offset: Vec2) -> f32 {
 }
 #[derive(Default)]
 struct Director {
+    vent_onset: Option<Sound>,
     room: usize,
     age: f32,
     step: i32,
@@ -391,6 +401,11 @@ impl Director {
                     [bearing(front, delta), 0.68 + 0.32 * attenuation(delta)]
                 })
             }),
+            vent: f
+                .route
+                .sheet
+                .vent
+                .map(|v| [bearing(front, v.at - pos), v.proximity(pos)]),
             long_tells: f.route.support.longer_tells,
             urgent: clock && remaining <= 7,
             restart: reset || self.paused != pause || self.muted != opt.muted,
@@ -398,6 +413,16 @@ impl Director {
         };
         let step = ((f.step + 1.4) / std::f32::consts::PI).floor() as i32;
         if !p.quiet && !pause && !title {
+            // Reserve the first slot for the grate even during crowded combat.
+            if let Some((tick, kind)) = f.steam.onset
+                && self.vent_onset != Some(kind)
+                && let Some([pan, level]) = p.vent
+                && level > 0.
+                && levels.master > 0
+                && levels.effects > 0
+            {
+                p.add(kind, tick, pan, level, 0);
+            }
             if step > self.step && !reset && f.dash_age > 0.18 && !f.ended() && !transfer {
                 let v = if lower {
                     4
@@ -576,6 +601,7 @@ impl Director {
             p.add(Select, 0, 0., 1., 0);
         }
         *self = Self {
+            vent_onset: f.steam.onset.map(|(_, kind)| kind),
             room,
             age: f.age,
             step,
@@ -642,7 +668,9 @@ impl Voice {
             return None;
         }
         // A 4 ms time constant suppresses hard steps when the camera turns.
-        if self.event.emitter.is_some() && !self.ending {
+        if !self.ending
+            && (self.event.emitter.is_some() || matches!(self.event.kind, Valve | Steam))
+        {
             for c in 0..2 {
                 self.gains[c] += (self.target[c] - self.gains[c]) / 192.;
             }
@@ -794,13 +822,19 @@ impl Mixer {
         }
         let retrigger = p.events().iter().any(|e| e.demo.is_some());
         for v in self.voices.iter_mut().flatten() {
+            let vent_voice = matches!(v.event.kind, Valve | Steam);
             if p.quiet
+                || vent_voice && (p.vent.is_none() || l.effects == 0 || l.master == 0)
                 || v.event.demo.is_some() && (retrigger || p.audition != v.event.demo)
                 || p.restart && !(arriving && matches!(v.event.kind, Doors | Traction))
                 || v.event.emitter.is_some_and(|i| !p.warning[i])
             {
                 v.ending = true;
-            } else if let Some([pan, level]) = v.event.emitter.and_then(|i| p.tracking[i]) {
+            } else if let Some([pan, level]) = if vent_voice {
+                p.vent
+            } else {
+                v.event.emitter.and_then(|i| p.tracking[i])
+            } {
                 v.target = Voice::stereo(v.event.kind, pan, level);
             }
         }

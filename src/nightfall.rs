@@ -489,6 +489,7 @@ impl Fight {
         let ticks = (self.carry + 1e-6).floor() as usize;
         self.carry -= ticks as f64;
         for at in 0..ticks {
+            self.steam.frame_tick = at as u8;
             let from = self.cues.len();
             self.tick(map, p, c);
             for k in from..self.cues.len().min(self.cue_tick.len()) {

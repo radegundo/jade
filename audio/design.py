@@ -363,7 +363,21 @@ mechanical('return1',.47,[
     (.017,'77a31d',.205,.39,1.95,.88,590,10800),
     (.063,'286275',1.009,.544,1.46,.63,120,6700),
     (.185,'a3bb37',.378,.249,.94,.46)],1.58)
-assert len(report['clips'])==57
+# Siding. A rusty gate loads the relief valve in two pulls. A pipe shock
+# precedes a real train brake opening. The hiss trails off over the drain.
+mechanical('valve',.576,[
+    (0.,'4c2715',.022,.229,.81,1.08,354,8100),
+    (.009,'727620',1.573,.419,1.23,.84,91,3800),
+    (.098,'a3bb37',.791,.172,1.17,.43),
+    (.215,'108092',.041,.192,.95,.83),
+    (.238,'7d1172',.101,.352,.95,.55,145,4100)],1.08)
+mechanical('steam',.645,[
+    (0.,'ebdbd3',.003,.15,.78,.62),
+    (.003,'3eae50',.047,.58,1.04,.93,210,7790),
+    (.007,'6b5284',.068,.92,1.38,.73,480,12100),
+    (.012,'286275',.93,.732,1.36,.63,62,4250),
+    (.40,'a3bb37',.379,.17,1.06,.32)],1.27)
+assert len(report['clips'])==59
 assert set(credits)==set(k for c in report['clips'].values() for k in c.get('inputs',[]))
 assert all(c.get('attackSample',0)<800 for c in report['clips'].values()),[(n,c['attackSample']) for n,c in report['clips'].items() if c.get('attackSample',0)>=800]
 report['credits']=dict(sorted(credits.items()))

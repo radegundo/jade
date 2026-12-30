@@ -35,7 +35,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
     let labels = [
         Rail, Kiln, Plate, Wall, Shatter, Rush, Ready, Charge, Flank, Bolt, Pain, Mend, Relay,
         Switch, Clear, Loss, Clock, LastCall, Board, Select, Latch, Doors, Traction, Arrival, Step,
-        Collapse, Skid, Flyby, Ratchet, Rebound,
+        Collapse, Skid, Flyby, Ratchet, Rebound, Valve, Steam,
     ];
     let mut count = 0;
     for kind in labels {
@@ -67,7 +67,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
         }
         count += 1;
     }
-    assert_eq!(count, 57);
+    assert_eq!(count, 59);
 }
 #[test]
 fn input_events_land_on_their_own_simulation_tick_even_in_a_long_frame() {
@@ -820,4 +820,180 @@ fn a_return_hit_does_not_replace_a_simultaneous_gun_miss() {
     let p = visit(&mut Director::default(), &f, &Options::default());
     let kinds: Vec<_> = p.events().iter().map(|v| v.kind).collect();
     assert_eq!(kinds, [Rail, Wall, Plate]);
+}
+
+fn siding() -> (Map, Fight) {
+    let mut app = App::new();
+    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+        .init_asset::<Image>();
+    episode::level(drill::SIDING, app.world().resource::<AssetServer>(), 0.).unwrap()
+}
+
+fn listen(d: &mut Director, f: &Fight, opt: &Options, pos: Vec2, front: Vec2) -> Packet {
+    d.plan(Scene {
+        f,
+        opt,
+        pos,
+        front,
+        title: false,
+        row: 0,
+        menu: None,
+        focused: true,
+        lower: false,
+    })
+}
+
+fn grate_notes(p: &Packet) -> impl Iterator<Item = &Note> {
+    p.events()
+        .iter()
+        .filter(|n| matches!(n.kind, Valve | Steam))
+}
+
+#[test]
+fn the_siding_valve_fires_once_on_each_phase_tick_through_pause_and_retry() {
+    for hz in [4, 30, 60, 120, 240] {
+        let (map, mut f) = siding();
+        let grate = f.route.sheet.vent.unwrap();
+        let mut pos = grate.at - Vec2::X * 5.;
+        let mut director = Director::default();
+        let opt = Options::default();
+        let c = Control {
+            front: Vec2::Y,
+            eye: 1.6,
+            ..default()
+        };
+        for _ in 0..2 {
+            assert!(
+                grate_notes(&listen(&mut director, &f, &opt, pos, c.front))
+                    .next()
+                    .is_none()
+            );
+            f.timers.fill(200.);
+            f.trigger = true;
+            let mut observed = Vec::new();
+            while f.combat_ticks < 800 {
+                f.cues.clear();
+                let first = f.combat_ticks;
+                f.advance(1. / f64::from(hz), &map, &mut pos, c);
+                let packet = listen(&mut director, &f, &opt, pos, c.front);
+                for n in grate_notes(&packet) {
+                    assert!(n.offset.is_multiple_of(RATE / 120));
+                    observed.push((first + 1 + (n.offset / (RATE / 120)) as u32, n.kind));
+                    assert_eq!(n.pan, 1.);
+                    assert!((n.level - grate.proximity(pos)).abs() < 1e-6);
+                    f.paused = true;
+                    f.advance(0.25, &map, &mut pos, c);
+                    let paused = listen(&mut director, &f, &opt, pos, c.front);
+                    assert!(paused.quiet && paused.events().is_empty());
+                    f.paused = false;
+                    assert!(
+                        grate_notes(&listen(&mut director, &f, &opt, pos, c.front))
+                            .next()
+                            .is_none()
+                    );
+                }
+            }
+            assert_eq!(
+                observed,
+                [(180, Valve), (288, Steam), (642, Valve), (750, Steam)]
+            );
+            f.retry(&map, default());
+            assert!(f.steam.onset.is_none());
+        }
+    }
+}
+
+#[test]
+fn muted_or_distant_valve_edges_do_not_replay_when_the_listener_returns() {
+    for mode in 0..4 {
+        let (_, mut f) = siding();
+        let at = f.route.sheet.vent.unwrap().at;
+        let mut director = Director::default();
+        let mut opt = Options::default();
+        match mode {
+            0 => opt.muted = true,
+            1 => opt.prefs.levels.effects = 0,
+            2 => opt.prefs.levels.master = 0,
+            _ => {}
+        }
+        let pos = if mode == 3 { at + 40. * Vec2::X } else { at };
+        f.steam.onset = Some((9, Valve));
+        assert!(
+            grate_notes(&listen(&mut director, &f, &opt, pos, Vec2::X))
+                .next()
+                .is_none()
+        );
+        opt = Options::default();
+        assert!(
+            grate_notes(&listen(&mut director, &f, &opt, at, Vec2::X))
+                .next()
+                .is_none()
+        );
+        f.steam.onset = Some((7, Steam));
+        let p = listen(&mut director, &f, &opt, at, Vec2::X);
+        let notes: Vec<_> = grate_notes(&p)
+            .map(|n| (n.kind, n.offset, n.pan, n.level))
+            .collect();
+        assert_eq!(notes, [(Steam, 7 * 400, 0., 1.)]);
+    }
+}
+
+#[test]
+fn the_grate_tracks_turns_folds_to_mono_and_survives_a_full_combat_packet() {
+    let (_, mut f) = siding();
+    let at = f.route.sheet.vent.unwrap().at;
+    let pos = at - Vec2::Y * 4.;
+    let energy = |x: &[[f32; 2]], ch: usize| x.iter().map(|a| a[ch].powi(2)).sum::<f32>();
+    for sound in [Valve, Steam] {
+        for mono in [false, true] {
+            let mut opt = Options::default();
+            opt.prefs.levels = Levels {
+                mono,
+                ..fx().levels
+            };
+            let mut d = Director::default();
+            let mut m = Mixer::new();
+            f.steam.onset = None;
+            f.cues.clear();
+            m.update(&listen(&mut d, &f, &opt, pos, Vec2::X));
+            render(&mut m, 6400);
+            f.steam.onset = Some((0, sound));
+            m.update(&listen(&mut d, &f, &opt, pos, Vec2::X));
+            let left = render(&mut m, 5400);
+            let rotated = listen(&mut d, &f, &opt, pos, Vec2::NEG_X);
+            assert!(grate_notes(&rotated).next().is_none());
+            m.update(&rotated);
+            render(&mut m, 2200);
+            let right = render(&mut m, 5400);
+            for block in [&left, &right] {
+                assert!(peak(block) > 0.01 && peak(block) <= 0.752);
+                assert!(block.iter().flatten().all(|v| v.is_finite()));
+                if mono {
+                    assert!(block.iter().all(|v| (v[0] - v[1]).abs() < 1e-6));
+                }
+            }
+            if !mono {
+                assert!(energy(&left, 0) > energy(&left, 1) * 2.);
+                assert!(energy(&right, 1) > energy(&right, 0) * 2.);
+            }
+            opt.prefs.levels.effects = 0;
+            m.update(&listen(&mut d, &f, &opt, pos, Vec2::X));
+            render(&mut m, 6400);
+            assert!(!m.voices.iter().flatten().any(|v| v.event.kind == sound));
+            assert_eq!(peak(&render(&mut m, 1600)), 0.);
+        }
+        let mut d = Director::default();
+        f.cues = vec![Cue::Launch; 2 * MAX_NOTES];
+        f.steam.onset = Some((29, sound));
+        let packet = listen(&mut d, &f, &Options::default(), pos, Vec2::X);
+        assert_eq!(packet.count, MAX_NOTES);
+        assert_eq!(grate_notes(&packet).count(), 1);
+        assert_eq!(packet.events()[0].offset, 11600);
+        let mut m = Mixer::new();
+        m.update(&packet);
+        assert_eq!(m.voices.iter().flatten().count(), VOICES);
+        assert!(m.voices.iter().flatten().any(|v| v.event.kind == sound));
+        let block = render(&mut m, 18000);
+        assert!(peak(&block) <= 0.752 && block.iter().flatten().all(|v| v.is_finite()));
+    }
 }

@@ -35,14 +35,14 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
     let labels = [
         Rail, Kiln, Plate, Wall, Shatter, Rush, Ready, Charge, Flank, Bolt, Pain, Mend, Relay,
         Switch, Clear, Loss, Clock, LastCall, Board, Select, Latch, Doors, Traction, Arrival, Step,
-        Collapse, Skid, Flyby,
+        Collapse, Skid, Flyby, Ratchet, Rebound,
     ];
     let mut count = 0;
     for kind in labels {
         for v in 0..match kind {
             Rail | Plate => 3,
             Charge | Flank => 6,
-            Kiln | Arrival => 2,
+            Kiln | Arrival | Rebound => 2,
             Step => 6,
             _ => 1,
         } {
@@ -67,7 +67,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
         }
         count += 1;
     }
-    assert_eq!(count, 54);
+    assert_eq!(count, 57);
 }
 #[test]
 fn input_events_land_on_their_own_simulation_tick_even_in_a_long_frame() {
@@ -782,4 +782,42 @@ fn simultaneous_warnings_reach_either_speaker_with_the_other_silent() {
             }
         }
     }
+}
+
+#[test]
+fn the_counter_lands_on_its_tick_and_never_plays_a_second_dash_chime() {
+    let mut d = Director::default();
+    let mut f = Fight {
+        started: true,
+        dash: 0.1,
+        ..default()
+    };
+    let o = Options::default();
+    visit(&mut d, &f, &o);
+    f.age += 0.1;
+    f.dash = 0.;
+    f.cues = vec![Cue::Brace, Cue::Return(1)];
+    f.cue_tick[0] = 1;
+    f.cue_tick[1] = 7;
+    let p = visit(&mut d, &f, &o);
+    let list: Vec<_> = p
+        .events()
+        .iter()
+        .map(|e| (e.kind, e.offset, e.variant))
+        .collect();
+    assert_eq!(list, [(Ratchet, 400, 0), (Rebound, 2800, 1)]);
+    assert_ne!(Rebound.samples(0), Rebound.samples(1));
+    let quiet = visit(&mut d, &f, &Options { muted: true, ..o });
+    assert!(quiet.events().is_empty());
+}
+#[test]
+fn a_return_hit_does_not_replace_a_simultaneous_gun_miss() {
+    let f = Fight {
+        started: true,
+        cues: vec![Cue::Shot, Cue::ReturnHit, Cue::Hit, Cue::Hit, Cue::Hit],
+        ..default()
+    };
+    let p = visit(&mut Director::default(), &f, &Options::default());
+    let kinds: Vec<_> = p.events().iter().map(|v| v.kind).collect();
+    assert_eq!(kinds, [Rail, Wall, Plate]);
 }

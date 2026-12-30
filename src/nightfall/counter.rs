@@ -79,8 +79,12 @@ impl Fight {
             return;
         }
         let Some(i) = self.incoming(map, eye, aim) else {
+            if self.guard.open == OPEN {
+                self.cues.push(Cue::Brace);
+            }
             return;
         };
+        self.cues.push(Cue::Return(self.guard.caught as usize));
         let bolt = self.shots.remove(i);
         self.guard.caught = self.guard.caught.saturating_add(1);
         self.guard.open = 0;
@@ -106,6 +110,7 @@ impl Fight {
             let (at, victim, wall) = self.trace_round(map, b.pos, b.dir, RETURN_STEP.min(left));
             if let Some((target, _)) = victim {
                 self.guard.hits = self.guard.hits.saturating_add(1);
+                self.cues.push(Cue::ReturnHit);
                 self.contact[target] = at;
                 self.fx.burst(at, self.guard.caught, fx::Kind::Hit);
                 for _ in 0..3 {

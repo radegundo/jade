@@ -27,6 +27,9 @@ pub(super) enum Cue {
     Gate,
     Swap,
     Burst,
+    Brace,
+    Return(usize),
+    ReturnHit,
 }
 
 pub(super) const RATE: usize = 48_000;
@@ -103,6 +106,8 @@ pub(super) enum Sound {
     Traction,
     Arrival,
     Step,
+    Ratchet,
+    Rebound,
 }
 use Sound::*;
 impl Sound {
@@ -118,6 +123,8 @@ impl Sound {
             Skid => pcm!("skid"),
             Rush => pcm!("dash"),
             Ready => pcm!("ready"),
+            Ratchet => pcm!("brace"),
+            Rebound => [pcm!("return0"), pcm!("return1")][variant % 2],
             Charge => [
                 pcm!("wind0"),
                 pcm!("wind2"),
@@ -162,9 +169,9 @@ impl Sound {
     fn priority(self) -> u8 {
         match self {
             Step | Select | Wall | Ready => 0,
-            Plate | Switch | Latch | Arrival | Traction => 1,
+            Plate | Switch | Latch | Arrival | Traction | Ratchet => 1,
             Shatter | Collapse | Rush | Doors | Bolt | Flyby | Skid => 2,
-            Rail | Kiln | Mend | Relay | Board => 3,
+            Rail | Kiln | Mend | Relay | Board | Rebound => 3,
             Charge | Flank | Clock | LastCall | Pain | Loss | Clear => 4,
         }
     }
@@ -180,6 +187,8 @@ impl Sound {
             Skid => 0.195,
             Rush => 0.54,
             Ready => 0.22,
+            Ratchet => 0.27,
+            Rebound => 0.56,
             Charge | Flank => 0.30,
             Bolt => 0.299,
             Pain => 0.59,
@@ -404,7 +413,10 @@ impl Director {
                 && f.dash <= 0.00001
                 && !reset
                 && !f.ended()
-                && !f.cues.contains(&Cue::Gate)
+                && !f
+                    .cues
+                    .iter()
+                    .any(|e| matches!(e, Cue::Gate | Cue::Return(_)))
             {
                 p.add(Ready, 0, 0.1, 1., 0);
             }
@@ -458,7 +470,7 @@ impl Director {
                         plate = false;
                         if !f.cues[index + 1..]
                             .iter()
-                            .take_while(|x| !matches!(x, Cue::Shot | Cue::Burst))
+                            .take_while(|x| !matches!(x, Cue::Shot | Cue::Burst | Cue::ReturnHit))
                             .any(|x| *x == Cue::Hit)
                         {
                             p.add(
@@ -470,6 +482,9 @@ impl Director {
                             )
                         }
                     }
+                    Cue::Brace => p.add(Ratchet, tick, -0.22, 1., 0),
+                    Cue::Return(take) => p.add(Rebound, tick, -0.08, 1., take),
+                    Cue::ReturnHit => plate = false,
                     Cue::Hit if !plate => {
                         p.add(Plate, tick, 0., 1., f.serial as usize);
                         plate = true;
@@ -818,7 +833,7 @@ impl Mixer {
         };
         if p.events()
             .iter()
-            .any(|e| matches!(e.kind, Mend | Pain | Loss | Board | Clear | Relay))
+            .any(|e| matches!(e.kind, Mend | Pain | Loss | Board | Clear | Relay | Rebound))
         {
             self.duck_frames = RATE / 6;
         }

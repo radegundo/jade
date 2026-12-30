@@ -343,7 +343,27 @@ for j,start in enumerate((.119,.431,.68,.896,1.08,1.246,1.393,1.517)):
 master('traction',tape(env(x,.0006,.29),1.20),['41b81a','132b55','a3bb37',*spring_src])
 mechanical('arrival_gallery',.99,[(0.,'ebdbd3',0.,.143,1.,.82),(.047,'727620',.83,1.44,1.99,.89),(.499,'3eae50',.003,.50,1.16,.47)])
 mechanical('arrival_platform',1.10,[(0.,'spring',0.,.14,1.17,.9),(.033,'6b5284',.002,1.09,1.36,.71),(.187,'7d1172',.11,.721,1.13,.77),(.48,'a3bb37',.803,.36,1.22,.55)])
-assert len(report['clips'])==54
+# The guard opens with one short ratchet and a scraped spring. Contact
+# couples a steel strike to an air brake. Alternate the heavy plate and
+# the looser pipe so two fast returns have different decay envelopes.
+mechanical('brace',.172,[
+    (0.,'108092',.04,.136,1.52,1.04,380,9400),
+    (.008,'77193b',.117,.23,1.86,.97,170,7000),
+    (.071,'ebdbd3',.003,.084,1.51,.61)],1.27)
+mechanical('return0',.429,[
+    (0.,'f9efd4',0.,.401,1.17,1.18,61,6820),
+    (.003,'panel',0.,.236,1.08,1.21,55,1420),
+    (.013,'c63a83',.307,.347,1.67,.85,720,12000),
+    (.044,'3eae50',.047,.461,1.66,.68,130,5600),
+    (.144,'a3bb37',.796,.20,1.19,.47)],1.61)
+mechanical('return1',.47,[
+    (0.,'ebdbd3',.003,.145,.83,.85),
+    (.001,'f9efd4',0.,.471,1.1,1.16,68,7750),
+    (.005,'panel',0.,.281,.93,1.18,54,1510),
+    (.017,'77a31d',.205,.39,1.95,.88,590,10800),
+    (.063,'286275',1.009,.544,1.46,.63,120,6700),
+    (.185,'a3bb37',.378,.249,.94,.46)],1.58)
+assert len(report['clips'])==57
 assert set(credits)==set(k for c in report['clips'].values() for k in c.get('inputs',[]))
 assert all(c.get('attackSample',0)<800 for c in report['clips'].values()),[(n,c['attackSample']) for n,c in report['clips'].items() if c.get('attackSample',0)>=800]
 report['credits']=dict(sorted(credits.items()))

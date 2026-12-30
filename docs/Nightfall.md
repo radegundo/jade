@@ -8,10 +8,10 @@ Run from the root of this checkout. See the [Jade build requirements](../README.
 
 ```sh
 cargo build --locked --release
-JADE_NIGHTFALL_SLOT=red_moon ./target/release/jade --nightfall-menu
+JADE_NIGHTFALL_SLOT=sprint08 ./target/release/jade --nightfall-menu
 ```
 
-Choose **New run**. **F3** opens practice and **F4** shows credits. For a short session without opening a campaign slot, use `./target/release/jade --nightfall nf_gallery`. Use `nightfall` for Boiler Floor and `nf_platform` for Last Platform. Running Jade without flags still opens the original level picker.
+Choose **New run**. **F3** opens practice and **F4** shows credits. For a short session without opening a campaign slot, use `./target/release/jade --nightfall nf_gallery`. Use `nightfall` for Boiler Floor, `nf_platform` for Last Platform or `nf_siding` for Steam Siding. Use a fresh slot to keep your earlier best times in their original ruleset. Running Jade without flags still opens the original level picker.
 
 **Light and motion.** Combat includes rapid contrast changes, recoil and bursts of debris. Press **V** at the title for low motion. Open **F2** for individual effects, display, input and mix options. **M** mutes the game.
 
@@ -25,6 +25,18 @@ Choose **New run**. **F3** opens practice and **F4** shows credits. For a short 
 | Esc / R | Pause / restart the current fight |
 | Enter | Board after the room is clear |
 | T | Return to the title from pause or results in episode mode |
+
+## Speed and visibility
+
+Hold a direction to run at 30 map units per second. Tap **Space** for an 11.5-unit dash over 125 ms. The two feathers refill in 875 ms, or immediately after a clean counter. The Kestrel shoots 7.5 rounds per second while held. The enemy charge and the guard window use the same timing as the earlier service.
+
+Open **F2 → View** to switch **Motion Blur** and **Station Light** independently. Blur follows the camera and moving parts. A dash opens the shutter further than a jog. The sight and status stay sharp. Low Motion suppresses blur and remembers your preference. Disable **Flashes** to keep the pools of light on the paving without brief flashes on the surrounding surfaces. Turn Station Light off for the flat inks.
+
+## Steam Siding
+
+Choose **F3 → Steam Siding** at the title. Go straight along the railway or follow the pale arrows through the north loop. The first shot starts the pressure cycle. A ratchet warns you for 0.9 seconds before the valve opens. Clear the marked grate until the steam subsides. A blast costs 20 hull once per opening and cannot be countered. The longer path behind the grate stays safe.
+
+Clear the machines and reach the eastern exit. Practice leaves your campaign checkpoint alone. Use **R** to restart the yard or **Esc**, then **T**, to return to the title.
 
 ## Learn the counter
 
@@ -44,7 +56,7 @@ To audition the mix, press **F2**, then **Up** for Test Mix. From Left Right, pr
 
 ## Saves and maps
 
-On Linux the menu stores progress under `$XDG_DATA_HOME/jade-nightfall/<slot>/`, normally `~/.local/share/jade-nightfall/<slot>/`. The default slot is `main`. Give a test slot a different name. An absolute `JADE_NIGHTFALL_HOME` selects a directory directly. Keep the six stock files unchanged for campaign play. Test edited pairs separately in [Jade-ed](https://github.com/radegundo/jade-ed/blob/feature/encounter-workshop/docs/Encounters.md).
+On Linux the menu stores progress under `$XDG_DATA_HOME/jade-nightfall/<slot>/`, normally `~/.local/share/jade-nightfall/<slot>/`. The default slot is `main`. Give a test slot a different name. An absolute `JADE_NIGHTFALL_HOME` selects a directory directly. Keep the six stock files unchanged for campaign play. Test edited pairs separately in [Jade-ed](https://github.com/radegundo/jade-ed/blob/main/docs/Encounters.md).
 
 Each encounter has `assets/maps/NAME.json` and `assets/encounters/NAME.json`. Check the pair before running it.
 

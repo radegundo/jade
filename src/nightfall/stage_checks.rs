@@ -393,3 +393,36 @@ fn platform_pause_freezes_a_live_bolt_and_resumes_it_once() {
     assert_eq!((fight.hull, fight.taken), (80, 1));
     assert_eq!(fight.cues, [Cue::Pain]);
 }
+
+#[test]
+fn crossing_the_platform_exit_early_does_not_reserve_a_clear() {
+    let (map, mut fight) = station("nf_platform");
+    let exit = fight.route.sheet.exit.unwrap();
+    fight.crossing(Vec2::new(70., 50.), exit);
+    fight.hp = [0, 0, 1];
+    let mut at = exit;
+    fight.cues.clear();
+    fight.advance(1. / 60., &map, &mut at, forward());
+    assert!(!fight.route.extracted);
+    let back = Control {
+        motion: Vec2::NEG_X,
+        ..forward()
+    };
+    fight.advance(0.25, &map, &mut at, back);
+    assert!(at.distance(exit) > episode::BOARD_RADIUS);
+    fight.strike(2, at.distance(fight.centers[2].xy()));
+    fight.cues.clear();
+    fight.advance(0.1, &map, &mut at, forward());
+    assert!(fight.ready_to_leave());
+    assert_eq!(fight.stage(), Stage::Fighting);
+    assert!(fight.cues.is_empty());
+    let board = Control {
+        motion: Vec2::X,
+        ..forward()
+    };
+    fight.advance(0.25, &map, &mut at, board);
+    assert!(at.distance(exit) < episode::BOARD_RADIUS);
+    assert_eq!(fight.stage(), Stage::Cleared);
+    fight.advance(0.25, &map, &mut at, back);
+    assert_eq!(fight.cues, [Cue::Clear]);
+}

@@ -31,6 +31,26 @@ impl Geo {
             self.idx.extend([base, base + j - 1, base + j]);
         }
     }
+    /// Recover fixture spans from the finished station, including mounted
+    /// pieces. Floor paint uses the same inks, so the bake checks elevation.
+    pub(super) fn fixtures(&self) -> impl Iterator<Item = (Vec3, Vec3, Ink)> + '_ {
+        self.idx.as_chunks::<3>().0.iter().filter_map(|t| {
+            let ink = (self.texels[t[0] as usize][0] * COUNT as f32) as Ink;
+            if !matches!(ink, LIGHT | SIGNAL | MOON | LIVERY) {
+                return None;
+            }
+            let v = |i: usize| Vec3::from_array(self.pos[t[i] as usize]);
+            let (a, b, c) = (v(0), v(1), v(2));
+            let (from, to) = [(a, b), (b, c), (c, a)]
+                .into_iter()
+                .max_by(|(p, q), (r, s)| {
+                    p.xy()
+                        .distance_squared(q.xy())
+                        .total_cmp(&r.xy().distance_squared(s.xy()))
+                })?;
+            Some((from, to, ink))
+        })
+    }
     pub(super) fn mesh(self) -> Mesh {
         Mesh::new(
             PrimitiveTopology::TriangleList,

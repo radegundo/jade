@@ -6,10 +6,13 @@ use crate::{map::LineDef, surface::triangulate_polygon};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 #[derive(Component)]
 pub(super) struct Station;
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build(
     mut cmds: Commands,
     old: Query<Entity, With<Station>>,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+    mut surfaces: ResMut<Assets<light::PrintLight>>,
     map: Res<Map>,
     press: Res<PrintAtlas>,
     f: Res<Fight>,
@@ -31,13 +34,18 @@ pub(super) fn build(
             Transform::from_translation(origin).with_rotation(grate::turn(plate)),
         ));
     }
-    for g in [landscape(room), architecture(&map, room)] {
-        cmds.spawn((
-            Station,
-            Mesh3d(meshes.add(g.mesh())),
-            MeshMaterial3d(press.mat.clone()),
-        ));
-    }
+    cmds.spawn((
+        Station,
+        Mesh3d(meshes.add(landscape(room).mesh())),
+        MeshMaterial3d(press.mat.clone()),
+    ));
+    let hall = architecture(&map, room);
+    let lamp = light::PrintLight::new(&map, &hall, press.surface_ink(), &mut images);
+    cmds.spawn((
+        Station,
+        Mesh3d(meshes.add(hall.mesh())),
+        MeshMaterial3d(surfaces.add(lamp)),
+    ));
 }
 fn rect(g: &mut Geo, x0: f32, x1: f32, y0: f32, y1: f32, z: f32, c: Ink) {
     g.poly(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z, c);

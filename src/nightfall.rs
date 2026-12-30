@@ -13,7 +13,9 @@ mod episode;
 mod fx;
 mod geo;
 mod grate;
+mod ground_light;
 mod hud;
+mod light;
 mod metal;
 mod press;
 mod profile;
@@ -538,6 +540,7 @@ pub(super) fn front(app: &mut App, opening: bool) {
 }
 pub fn install(app: &mut App) {
     sound::register(app);
+    light::register(app);
     let mut controls = crate::input::Controls::default();
     controls.minimap = false;
     app.insert_resource(controls)
@@ -557,6 +560,9 @@ pub fn install(app: &mut App) {
             (
                 press::update.after(play),
                 shutter::expose.after(crate::sync_camera_to_player),
+                light::update
+                    .after(station::build)
+                    .after(crate::sync_camera_to_player),
                 station::build.after(play).run_if(resource_changed::<Map>),
             ),
         )

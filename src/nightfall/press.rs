@@ -102,6 +102,11 @@ pub(super) struct PrintAtlas {
     pub parked: Handle<StandardMaterial>,
     edition: usize,
 }
+impl PrintAtlas {
+    pub(super) fn surface_ink(&self) -> Handle<Image> {
+        self.atlas[0].clone()
+    }
+}
 pub(super) fn setup(
     mut cmds: Commands,
     mut images: ResMut<Assets<Image>>,

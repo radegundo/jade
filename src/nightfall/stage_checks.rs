@@ -342,3 +342,54 @@ fn actual_pellet_hits_count_as_a_single_connected_trigger() {
     f.shoot(&m, SPAWN.extend(1.6), Vec3::NEG_X);
     assert_eq!((f.serial, f.landed, f.repair_total), (2, 1, 9));
 }
+
+#[test]
+fn platform_pause_freezes_a_live_bolt_and_resumes_it_once() {
+    let (map, mut fight) = station("nf_platform");
+    let mut at = Vec2::new(124., 50.);
+    fight.crossing(Vec2::new(70., 50.), at);
+    fight.hp = [0, 0, 3];
+    fight.timers[2] = 0.61;
+    fight.cues.clear();
+    for _ in 0..80 {
+        fight.advance(1. / 120., &map, &mut at, forward());
+        if !fight.shots.is_empty() {
+            break;
+        }
+    }
+    assert_eq!(fight.cues, [Cue::Tell(2), Cue::Launch]);
+    assert_eq!(fight.shots.len(), 1);
+    let bolt = fight.shots[0].pos;
+    let ticks = fight.combat_ticks;
+    let timers = fight.timers;
+    let origin = at;
+    fight.cues.clear();
+    fight.paused = true;
+    for _ in 0..8 {
+        fight.advance(
+            0.25,
+            &map,
+            &mut at,
+            Control {
+                motion: Vec2::X,
+                hold: true,
+                ..forward()
+            },
+        );
+    }
+    assert_eq!(
+        (at, fight.timers, fight.combat_ticks),
+        (origin, timers, ticks)
+    );
+    assert_eq!(fight.shots[0].pos, bolt);
+    assert_eq!((fight.hull, fight.serial), (100, 0));
+    assert!(fight.cues.is_empty());
+    fight.paused = false;
+    for _ in 0..60 {
+        fight.advance(1. / 60., &map, &mut at, forward());
+    }
+    assert_eq!(fight.combat_ticks, ticks + 120);
+    assert!(fight.shots.is_empty());
+    assert_eq!((fight.hull, fight.taken), (80, 1));
+    assert_eq!(fight.cues, [Cue::Pain]);
+}

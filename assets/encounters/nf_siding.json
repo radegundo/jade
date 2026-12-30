@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "map": "nf_siding",
   "title": "SIDING",
   "spawn": [
@@ -49,5 +49,16 @@
     108,
     50
   ],
-  "deadline": 0
+  "deadline": 0,
+  "vent": {
+    "at": [
+      77,
+      88
+    ],
+    "quarter": 1,
+    "idle": 180,
+    "warning": 108,
+    "blast": 54,
+    "cooldown": 120
+  }
 }

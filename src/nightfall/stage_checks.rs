@@ -592,3 +592,118 @@ fn the_siding_can_be_skipped_or_walked_from_either_throat() {
         }
     }
 }
+
+#[test]
+fn steam_uses_the_declared_ticks_and_never_charges_twice_in_one_blast() {
+    use vent::Phase::*;
+    let (m, mut f) = station(drill::SIDING);
+    let v = f.route.sheet.vent.unwrap();
+    let mut p = v.at;
+    let c = forward();
+    f.timers = [100.; 3];
+    for _ in 0..800 {
+        f.tick(&m, &mut p, c);
+    }
+    assert_eq!((f.steam.clock, f.hull), (0, 100));
+    f.trigger = true;
+    for i in 1..=826 {
+        if i == 292 {
+            p.y += 4.;
+        } else if i == 294 {
+            p = v.at;
+        }
+        f.tick(&m, &mut p, c);
+        assert!(f.started && f.steam.armed);
+        let t = i % 462;
+        let expected = match t {
+            0..180 => Idle,
+            180..288 => Warning,
+            288..342 => Blast,
+            _ => Cooling,
+        };
+        assert_eq!(f.steam.clock, t);
+        assert_eq!(v.phase(f.steam.clock), expected);
+        assert_eq!(
+            f.hull,
+            if i < 288 {
+                100
+            } else if i < 750 {
+                80
+            } else {
+                60
+            }
+        );
+    }
+    assert_eq!(f.taken, 2);
+    f.retry(&m, default());
+    assert_eq!(f.hull, 100);
+    assert!(!f.steam.armed && !f.steam.fatal && f.steam.clock == 0);
+}
+
+#[test]
+fn entering_a_live_vent_late_costs_one_hit_and_leaves_a_specific_loss_reason() {
+    let (m, mut f) = station(drill::SIDING);
+    let v = f.route.sheet.vent.unwrap();
+    let mut p = v.at + Vec2::X * 2.;
+    f.hull = 20;
+    f.timers = [100.; 3];
+    f.trigger = true;
+    for _ in 0..340 {
+        f.tick(&m, &mut p, forward());
+    }
+    assert_eq!(f.hull, 20);
+    p = v.at + Vec2::Y * 2.99;
+    f.tick(&m, &mut p, forward());
+    assert_eq!(f.stage(), Stage::Lost);
+    assert!(f.steam.fatal);
+    assert_eq!(f.taken, 1);
+    assert_eq!(f.cues.iter().filter(|x| **x == Cue::Loss).count(), 1);
+    for _ in 0..120 {
+        f.tick(&m, &mut p, forward());
+    }
+    assert_eq!(f.steam.clock, 341);
+}
+
+#[test]
+fn a_plate_can_never_straddle_a_threshold_solid_or_machine() {
+    let (m, f) = station(drill::SIDING);
+    let s = &f.route.sheet;
+    let v = s.vent.unwrap();
+    assert_eq!(v.half(), Vec2::new(1.5, 3.));
+    for q in 0..4 {
+        let w = vent::Vent { quarter: q, ..v };
+        assert!(w.validate(s, &m).is_ok());
+    }
+    for at in [
+        Vec2::new(61., 66.),
+        Vec2::new(77., 93.),
+        s.spawn,
+        s.exit.unwrap(),
+        Vec2::new(96., 46.),
+        Vec2::new(55., 20.),
+        Vec2::new(61., 78.),
+        Vec2::new(f32::NAN, 0.),
+    ] {
+        assert!(vent::Vent { at, ..v }.validate(s, &m).is_err(), "{at:?}");
+    }
+    for w in [
+        vent::Vent { idle: 59, ..v },
+        vent::Vent { quarter: 4, ..v },
+        vent::Vent { warning: 71, ..v },
+        vent::Vent { blast: 121, ..v },
+        vent::Vent { cooldown: 361, ..v },
+    ] {
+        assert!(w.validate(s, &m).is_err());
+    }
+    let mut changed = s.clone();
+    changed.version = 1;
+    assert!(changed.validate(drill::SIDING, &m).is_err());
+    changed.version = 2;
+    changed.vent = None;
+    assert!(changed.validate(drill::SIDING, &m).is_err());
+    let mut data = serde_json::to_value(s).unwrap();
+    data["vent"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<episode::Sheet>(data).is_err());
+    let original = serde_json::to_value(episode::Sheet::default()).unwrap();
+    assert!(original.get("vent").is_none());
+}

@@ -763,6 +763,8 @@ impl Draw<'_> {
             } else {
                 "ALL CLEAR"
             }
+        } else if f.steam.fatal {
+            "STEAM BURN"
         } else if f.route.timeout {
             "TRAIN MISSED"
         } else {
@@ -963,7 +965,9 @@ impl Draw<'_> {
                 ("CHECK MAP AND ENCOUNTER FILES".to_string(), SIGNAL)
             } else if !win {
                 (
-                    (if f.route.timeout {
+                    (if f.steam.fatal {
+                        "WAIT FOR THE NEEDLE TO DROP"
+                    } else if f.route.timeout {
                         "CHAIN THE LIT GATES TO REFILL DASH"
                     } else {
                         "DASH WHEN THE LIGHTNING STRIKES"

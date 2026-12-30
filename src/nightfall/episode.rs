@@ -1,4 +1,4 @@
-//! Version-one encounter data is a companion to a plain Jade map. The original
+//! Versioned encounter data is a companion to a plain Jade map. The original
 //! map format remains unchanged. A missing companion never affects Free Walk.
 use super::*;
 use crate::{
@@ -70,6 +70,12 @@ pub(super) struct Sheet {
     pub gates: Vec<Gate>,
     pub exit: Option<Vec2>,
     pub deadline: f32,
+    #[serde(
+        default,
+        deserialize_with = "vent::read_present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub vent: Option<vent::Vent>,
 }
 impl Default for Sheet {
     fn default() -> Self {
@@ -97,7 +103,10 @@ impl Sheet {
         Ok(sheet)
     }
     pub(super) fn validate(&self, name: &str, map: &Map) -> Result<(), String> {
-        if self.version != 1 || name != self.map || !save::valid_name(name) {
+        if self.version != (if self.vent.is_some() { 2 } else { 1 })
+            || name != self.map
+            || !save::valid_name(name)
+        {
             return Err("Map name or encounter version does not match".into());
         }
         if self.title.is_empty()
@@ -218,6 +227,9 @@ impl Sheet {
             if !visited[find_player_sector(exit, map).unwrap()] {
                 return Err("Exit has no connected route".into());
             }
+        }
+        if let Some(plate) = self.vent {
+            plate.validate(self, map)?;
         }
         Ok(())
     }

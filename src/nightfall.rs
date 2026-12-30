@@ -25,6 +25,7 @@ mod stage_checks;
 mod station;
 mod tool;
 mod trace;
+mod vent;
 mod vfx;
 mod wing;
 pub(crate) use profile::check_slot;
@@ -117,6 +118,7 @@ pub(super) struct Fight {
     shots: Vec<Bolt>,
     guard: counter::Guard,
     drill: bool,
+    steam: vent::Cycle,
     fire: f32,
     dash: f32,
     hit: f32,
@@ -177,6 +179,7 @@ impl Default for Fight {
             shots: Vec::with_capacity(12),
             guard: default(),
             drill: false,
+            steam: default(),
             fire: 0.,
             dash: 0.,
             hit: 0.,
@@ -348,6 +351,7 @@ impl Fight {
             && self.swap_age >= tool::LOCK
         {
             self.shoot(map, eye, c.front.extend(c.pitch).normalize_or_zero());
+            self.steam.armed = self.route.sheet.vent.is_some();
         }
         self.trigger = false;
         self.counter(map, eye, c.front.extend(c.pitch).normalize_or_zero());
@@ -442,6 +446,16 @@ impl Fight {
             shot.pos += step;
             shot.pos.is_finite() && shot.pos.distance_squared(eye) < 300. * 300.
         });
+        if let Some(vent) = self.route.sheet.vent
+            && self.steam.step(vent, *p)
+        {
+            // Projectile contact takes priority when both would finish the run.
+            self.steam.fatal = self.hull > hits * 20 && self.hull <= (hits + 1) * 20;
+            if hits == 0 {
+                self.hit_dir = Vec2::ZERO;
+            }
+            hits += 1;
+        }
         if hits > 0 {
             self.taken = self.taken.saturating_add(hits as u32);
             self.damage = 0.38;

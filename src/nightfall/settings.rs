@@ -149,6 +149,10 @@ impl Bind {
         }
     }
 }
+fn enabled() -> bool {
+    true
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Prefs {
@@ -161,6 +165,10 @@ pub(super) struct Prefs {
     pub kick: bool,
     pub lens: bool,
     pub streaks: bool,
+    #[serde(default = "enabled")]
+    pub blur: bool,
+    #[serde(default = "enabled")]
+    pub ink_shading: bool,
     pub captions: bool,
     pub large_sight: bool,
     pub tutorial: bool,
@@ -187,6 +195,8 @@ impl Default for Prefs {
             kick: true,
             lens: true,
             streaks: true,
+            blur: true,
+            ink_shading: true,
             captions: false,
             large_sight: false,
             tutorial: true,
@@ -297,6 +307,21 @@ pub(super) const AUDITIONS: [&str; FIRST_RIFF + 3] = [
     "LAST RIFF",
 ];
 pub(super) const TEST_ROW: usize = 7;
+pub(super) const BLUR_ROW: usize = 8;
+pub(super) const LIGHT_ROW: usize = 9;
+const VIEW_ROW_HEIGHT: i32 = 19;
+const VIEW_LABELS: [&str; 10] = [
+    "LOW MOTION",
+    "FLASHES",
+    "WEAPON BOB",
+    "RECOIL",
+    "DASH LENS",
+    "SPEED LINES",
+    "SIGHT",
+    "INK",
+    "MOTION BLUR",
+    "STATION LIGHT",
+];
 pub(super) const TABS: [Page; 4] = [Audio, Motion, Mouse, Keys];
 impl Page {
     pub(super) fn name(self) -> &'static str {
@@ -316,7 +341,7 @@ impl Page {
     pub(super) fn count(self) -> usize {
         match self {
             Audio => TEST_ROW + 1,
-            Motion => 8,
+            Motion => VIEW_LABELS.len(),
             Mouse => 6,
             Keys => ACTIONS.len(),
             Practice => drill::YARD + 1,
@@ -327,7 +352,7 @@ impl Page {
     pub(super) fn y(self, r: usize) -> i32 {
         match self {
             Keys => 85 + 14 * r as i32,
-            Motion => 90 + 24 * r as i32,
+            Motion => 88 + VIEW_ROW_HEIGHT * r as i32,
             Audio => 92 + 23 * r as i32,
             Mouse => 92 + 29 * r as i32,
             Practice => 89 + 36 * r as i32,
@@ -340,16 +365,7 @@ impl Page {
             Audio => [
                 "MASTER", "EFFECTS", "MUSIC", "STATION", "OUTPUT", "MUTE", "CAPTIONS", "TEST MIX",
             ][k],
-            Motion => [
-                "LOW MOTION",
-                "FLASHES",
-                "WEAPON BOB",
-                "RECOIL",
-                "DASH LENS",
-                "SPEED LINES",
-                "SIGHT",
-                "INK",
-            ][k],
+            Motion => VIEW_LABELS[k],
             Mouse => [
                 "SENSITIVITY",
                 "INVERT Y",
@@ -369,6 +385,9 @@ impl Page {
             Quit => ["BACK TO TITLE", "QUIT GAME"][k],
             Credits => "",
         }
+    }
+    pub(super) fn motion_locked(self, row: usize, calm: bool) -> bool {
+        self == Motion && calm && matches!(row, 1..=5 | BLUR_ROW)
     }
     pub(super) fn meter(self, i: usize) -> Option<(u8, u8)> {
         match (self, i) {
@@ -394,13 +413,13 @@ impl Page {
             },
             Motion => match row {
                 0 => flag(opt.calm),
+                BLUR_ROW if opt.calm => "OFF / LOW MOTION",
+                1..=5 if opt.calm => "LOW",
                 1..=5 => {
-                    if opt.calm {
-                        "LOW"
-                    } else {
-                        flag([pref.flashes, pref.bob, pref.kick, pref.lens, pref.streaks][row - 1])
-                    }
+                    flag([pref.flashes, pref.bob, pref.kick, pref.lens, pref.streaks][row - 1])
                 }
+                BLUR_ROW => flag(pref.blur),
+                LIGHT_ROW => flag(pref.ink_shading),
                 6 => {
                     if pref.large_sight {
                         "LARGE"
@@ -474,6 +493,8 @@ impl Desk {
                 p.kick = true;
                 p.lens = true;
                 p.streaks = true;
+                p.blur = d.blur;
+                p.ink_shading = d.ink_shading;
                 p.bob = true;
                 p.large_sight = false;
                 opt.calm = false;
@@ -495,6 +516,9 @@ impl Desk {
     }
     fn adjust(&self, opt: &mut Options, dir: i32, at: Option<f32>) {
         let r = self.row;
+        if self.page.motion_locked(r, opt.calm) {
+            return;
+        }
         let p = &mut opt.prefs;
         if let Some((lo, hi)) = self.page.meter(r) {
             let v = if self.page == Mouse {
@@ -530,10 +554,10 @@ impl Desk {
                     4 => &mut p.lens,
                     _ => &mut p.streaks,
                 };
-                if !opt.calm {
-                    *v ^= true;
-                }
+                *v ^= true;
             }
+            (Motion, BLUR_ROW) => p.blur ^= true,
+            (Motion, LIGHT_ROW) => p.ink_shading ^= true,
             (Motion, 6) => p.large_sight ^= true,
             (Motion, 7) => {
                 opt.edition =
@@ -660,6 +684,8 @@ impl Desk {
             let y = self.page.y(*r) as f32;
             let h = if self.page == Keys {
                 14.
+            } else if self.page == Motion {
+                VIEW_ROW_HEIGHT as f32
             } else if self.page.title() {
                 30.
             } else {
@@ -723,6 +749,104 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn old_view_preferences_gain_only_the_two_new_defaults() {
+        let saved = Prefs {
+            sensitivity: 165,
+            bob: false,
+            large_sight: true,
+            display: 3,
+            counter_key: Some(12),
+            ..default()
+        };
+        let mut old = serde_json::to_value(saved).unwrap();
+        let fields = old.as_object_mut().unwrap();
+        fields.remove("blur").unwrap();
+        fields.remove("ink_shading").unwrap();
+        let migrated: Prefs = serde_json::from_value(old).unwrap();
+        assert!(migrated.valid());
+        assert_eq!(migrated, saved);
+        assert!(migrated.blur && migrated.ink_shading);
+        for (blur, ink_shading) in [(false, true), (true, false), (false, false)] {
+            let changed = Prefs {
+                blur,
+                ink_shading,
+                ..migrated
+            };
+            let bytes = serde_json::to_vec(&changed).unwrap();
+            assert_eq!(serde_json::from_slice::<Prefs>(&bytes).unwrap(), changed);
+        }
+    }
+
+    #[test]
+    fn all_view_rows_take_keyboard_and_pointer_input_at_both_edges() {
+        let mut d = Desk::default();
+        let mut o = Options::default();
+        d.show(Audio, None);
+        let mut tab = ButtonInput::default();
+        tab.press(Tab);
+        d.take(&tab, &default(), None, &mut o);
+        assert_eq!(d.page, Motion);
+        let mut down = ButtonInput::default();
+        down.press(ArrowDown);
+        for i in 0..Motion.count() {
+            assert_eq!(d.row, i);
+            d.take(&down, &default(), None, &mut o);
+        }
+        assert_eq!(d.row, 0);
+        for i in 0..Motion.count() {
+            for y in [Motion.y(i) - 5, Motion.y(i) - 6 + VIEW_ROW_HEIGHT] {
+                d.take(
+                    &default(),
+                    &default(),
+                    Some(Vec2::new(480., y as f32)),
+                    &mut o,
+                );
+                assert_eq!(d.row, i);
+            }
+        }
+        assert!(Motion.y(0) - 5 >= 79);
+        assert!(Motion.y(Motion.count() - 1) - 5 + VIEW_ROW_HEIGHT <= 273);
+    }
+
+    #[test]
+    fn low_motion_holds_the_blur_preference_and_leaves_station_light_editable() {
+        let mut d = Desk::default();
+        let mut o = Options::default();
+        o.prefs.sensitivity = 160;
+        d.show(Motion, None);
+        let mut enter = ButtonInput::default();
+        enter.press(Enter);
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Left);
+        let point = |row| Some(Vec2::new(145., Motion.y(row) as f32));
+        let click_row =
+            |d: &mut Desk, o: &mut Options, row| d.take(&default(), &mouse, point(row), o);
+        d.take(&enter, &default(), None, &mut o);
+        assert!(o.calm);
+        click_row(&mut d, &mut o, BLUR_ROW);
+        assert_eq!(Motion.value(BLUR_ROW, &o), "OFF / LOW MOTION");
+        assert!(o.prefs.blur);
+        click_row(&mut d, &mut o, LIGHT_ROW);
+        assert!(!o.prefs.ink_shading);
+        click_row(&mut d, &mut o, 0);
+        assert_eq!(Motion.value(BLUR_ROW, &o), "ON");
+        click_row(&mut d, &mut o, BLUR_ROW);
+        assert!(!o.prefs.blur);
+        click_row(&mut d, &mut o, 0);
+        click_row(&mut d, &mut o, BLUR_ROW);
+        assert!(!o.prefs.blur);
+        click_row(&mut d, &mut o, 0);
+        assert_eq!(Motion.value(BLUR_ROW, &o), "OFF");
+        assert_eq!(Motion.value(LIGHT_ROW, &o), "OFF");
+        d.take(&default(), &mouse, Some(Vec2::new(490., 305.)), &mut o);
+        assert!(d.reset);
+        d.take(&enter, &default(), None, &mut o);
+        assert!(o.prefs.blur && o.prefs.ink_shading);
+        assert_eq!(o.prefs.sensitivity, 160);
+        assert!(!d.reset);
+    }
+
     #[test]
     fn old_bindings_keep_their_keys_and_never_steal_a_counter() {
         let mut p = Prefs::default();

@@ -171,7 +171,7 @@ impl Draw<'_> {
             } else {
                 "PRACTICE   /   CHECKPOINT AND TIMES UNCHANGED"
             })
-        } else if page == Page::Motion && opt.calm && (1..=5).contains(&row) {
+        } else if page.motion_locked(row, opt.calm) {
             Some("TURN LOW MOTION OFF TO EDIT EFFECTS")
         } else if page == Page::Motion {
             Some("F10 WINDOW SIZE   /   F11 FULL SCREEN")
@@ -258,6 +258,52 @@ impl Draw<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paused_view_paints_both_controls_and_the_locked_blur_hint_at_both_type_sizes() {
+        let mut book = profile::Book::open(false);
+        book.desk.show(Page::Motion, None);
+        book.desk.row = settings::BLUR_ROW;
+        for bigger in [false, true] {
+            for calm in [false, true] {
+                let mut opt = Options { calm, ..default() };
+                opt.prefs.bigger = bigger;
+                let palette = EDITIONS[opt.edition];
+                let mut pixels = vec![0; (W * H * 4) as usize];
+                Draw(&mut pixels, palette, bigger).desk(&book, &opt, false);
+                let mut expected = vec![0; pixels.len()];
+                let mut sample = Draw(&mut expected, palette, bigger);
+                let blur = Page::Motion.y(settings::BLUR_ROW);
+                let light = Page::Motion.y(settings::LIGHT_ROW);
+                sample.rect(115, blur - 4, 410, 15, SHADE);
+                sample.rect(115, blur - 4, 4, 15, SUN);
+                sample.rect(115, light - 4, 410, 15, BLACK);
+                sample.print(133, blur, "MOTION BLUR", 1, BONE);
+                let value = if calm { "OFF / LOW MOTION" } else { "ON" };
+                sample.print(510 - 8 * value.len() as i32, blur, value, 1, SIGNAL);
+                sample.print(133, light, "STATION LIGHT", 1, LIGHT);
+                sample.print(494, light, "ON", 1, MOON);
+                sample.rect(115, 269, 410, 18, BLACK);
+                let hint = if calm {
+                    "TURN LOW MOTION OFF TO EDIT EFFECTS"
+                } else {
+                    "F10 WINDOW SIZE   /   F11 FULL SCREEN"
+                };
+                sample.centered(273, hint, 1, MOON);
+                for y in (blur - 4..blur + 11)
+                    .chain(light - 4..light + 11)
+                    .chain(269..287)
+                {
+                    let i = ((y * W + 115) * 4) as usize;
+                    assert_eq!(
+                        &pixels[i..i + 410 * 4],
+                        &expected[i..i + 410 * 4],
+                        "row {y}, large type {bigger}, low motion {calm}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn practice_times_always_clear_the_gallery_label() {
         let end = 141 + 16 * Page::Practice.label(1).len();

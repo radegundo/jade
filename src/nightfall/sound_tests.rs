@@ -35,7 +35,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
     let labels = [
         Rail, Kiln, Plate, Wall, Shatter, Rush, Ready, Charge, Flank, Bolt, Pain, Mend, Relay,
         Switch, Clear, Loss, Clock, LastCall, Board, Select, Latch, Doors, Traction, Arrival, Step,
-        Collapse, Skid, Flyby, Ratchet, Rebound, Valve, Steam, Glide,
+        Collapse, Skid, Flyby, Ratchet, Rebound, Riposte, Valve, Steam, Glide,
     ];
     let mut count = 0;
     for kind in labels {
@@ -67,7 +67,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
         }
         count += 1;
     }
-    assert_eq!(count, 60);
+    assert_eq!(count, 61);
 }
 #[test]
 fn input_events_land_on_their_own_simulation_tick_even_in_a_long_frame() {
@@ -819,7 +819,61 @@ fn a_return_hit_does_not_replace_a_simultaneous_gun_miss() {
     };
     let p = visit(&mut Director::default(), &f, &Options::default());
     let kinds: Vec<_> = p.events().iter().map(|v| v.kind).collect();
-    assert_eq!(kinds, [Rail, Wall, Plate]);
+    assert_eq!(kinds, [Rail, Wall, Riposte]);
+}
+
+#[test]
+fn the_score_dips_on_the_actual_catch_and_keeps_its_place() {
+    for step in [0, 1, 7, 23] {
+        let mut p = Packet {
+            combat: true,
+            ..default()
+        };
+        p.add(Rebound, step, 0., 1., 0);
+        let mut m = Mixer::new();
+        m.update(&p);
+        render(&mut m, usize::from(step) * 400);
+        assert_eq!(m.catch_frames, 0);
+        let place = m.music_position;
+        render(&mut m, 400);
+        assert_eq!(m.music_position, place + 400);
+        assert_eq!(m.catch_frames, RATE * 9 / 100 - 400);
+        assert!(m.duck < 0.26);
+        m.update(&Packet {
+            quiet: true,
+            ..default()
+        });
+        assert_eq!(m.catch_frames, 0);
+    }
+}
+#[test]
+fn the_return_plays_one_heavy_hit_from_the_struck_guard() {
+    let mut f = Fight {
+        started: true,
+        cues: vec![Cue::ReturnHit, Cue::Hit, Cue::Hit, Cue::Hit],
+        ..default()
+    };
+    f.cue_tick[0] = 1;
+    f.emitter[0] = 2;
+    f.centers[2] = Vec3::new(54., 46., 1.8);
+    let p = listen(
+        &mut Director::default(),
+        &f,
+        &Options::default(),
+        Vec2::splat(50.),
+        Vec2::X,
+    );
+    let events = p.events();
+    assert_eq!(events.len(), 1);
+    assert_eq!((events[0].kind, events[0].offset), (Riposte, 400));
+    assert!(events[0].pan > 0.3);
+    f.cues = vec![Cue::Brace];
+    let p = visit(&mut Director::default(), &f, &Options::default());
+    assert!(
+        p.events()
+            .iter()
+            .all(|e| !matches!(e.kind, Rebound | Riposte))
+    );
 }
 
 fn siding() -> (Map, Fight) {

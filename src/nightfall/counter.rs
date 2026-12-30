@@ -170,6 +170,9 @@ impl Fight {
             let (at, victim, wall) = self.trace_round(map, b.pos, b.dir, RETURN_STEP.min(left));
             if let Some((target, _)) = victim {
                 self.guard.hits = self.guard.hits.saturating_add(1);
+                if let Some(slot) = self.emitter.get_mut(self.cues.len()) {
+                    *slot = target as u8;
+                }
                 self.cues.push(Cue::ReturnHit);
                 self.contact[target] = at;
                 self.fx.burst(at, self.guard.caught, fx::Kind::Hit);

@@ -110,6 +110,7 @@ pub(super) enum Sound {
     Glide,
     Ratchet,
     Rebound,
+    Riposte,
     Valve,
     Steam,
 }
@@ -131,6 +132,7 @@ impl Sound {
             Valve => pcm!("valve"),
             Steam => pcm!("steam"),
             Ratchet => pcm!("brace"),
+            Riposte => pcm!("riposte"),
             Rebound => [pcm!("return0"), pcm!("return1")][variant % 2],
             Charge => [
                 pcm!("wind0"),
@@ -178,7 +180,7 @@ impl Sound {
             Step | Select | Wall | Ready => 0,
             Plate | Switch | Latch | Arrival | Traction | Ratchet | Glide => 1,
             Shatter | Collapse | Rush | Doors | Bolt | Flyby | Skid => 2,
-            Rail | Kiln | Mend | Relay | Board | Rebound => 3,
+            Rail | Kiln | Mend | Relay | Board | Rebound | Riposte => 3,
             Charge | Flank | Clock | LastCall | Pain | Loss | Clear => 4,
             Valve | Steam => 5,
         }
@@ -199,7 +201,8 @@ impl Sound {
             Valve => 0.47,
             Steam => 0.58,
             Ratchet => 0.27,
-            Rebound => 0.56,
+            Rebound => 0.67,
+            Riposte => 0.44,
             Charge | Flank => 0.30,
             Bolt => 0.299,
             Pain => 0.59,
@@ -521,8 +524,20 @@ impl Director {
                         }
                     }
                     Cue::Brace => p.add(Ratchet, tick, -0.22, 1., 0),
-                    Cue::Return(take) => p.add(Rebound, tick, -0.08, 1., take),
-                    Cue::ReturnHit => plate = false,
+                    Cue::Return(take) => p.add(
+                        Rebound,
+                        tick,
+                        -0.08,
+                        if take.is_multiple_of(2) { 0.91 } else { 1. },
+                        take,
+                    ),
+                    Cue::ReturnHit => {
+                        // This replaces the ordinary plate tap. A bolt may have
+                        // hit a different guard or travelled past the player.
+                        let i = usize::from(f.emitter.get(index).copied().unwrap_or(0)).min(2);
+                        p.add(Riposte, tick, bearing(front, machine(i)), 1., 0);
+                        plate = true;
+                    }
                     Cue::Hit if !plate => {
                         p.add(Plate, tick, 0., 1., f.serial as usize);
                         plate = true;
@@ -755,6 +770,7 @@ pub(super) struct Mixer {
     duck: f32,
     duck_target: f32,
     duck_frames: usize,
+    catch_frames: usize,
     tail_frames: usize,
     echo: Vec<[f32; 2]>,
     head: usize,
@@ -860,6 +876,9 @@ impl Mixer {
             self.duck_frames = 0;
             self.tail_frames = 0;
         }
+        if p.quiet || p.restart || l.effects == 0 || l.master == 0 {
+            self.catch_frames = 0;
+        }
         if !p.quiet {
             for &note in p.events() {
                 self.schedule(note);
@@ -885,7 +904,7 @@ impl Mixer {
         };
         if p.events()
             .iter()
-            .any(|e| matches!(e.kind, Mend | Pain | Loss | Board | Clear | Relay | Rebound))
+            .any(|e| matches!(e.kind, Mend | Pain | Loss | Board | Clear | Relay | Riposte))
         {
             self.duck_frames = RATE / 6;
         }
@@ -895,6 +914,16 @@ impl Mixer {
         for v in &mut self.voices {
             if let Some(a) = v {
                 if let Some(x) = a.next() {
+                    // Start on the sample at contact, not on the packet boundary.
+                    // Keep the score playing in time. Warnings are on the FX bus.
+                    if a.event.kind == Rebound
+                        && a.pos == 1
+                        && !a.ending
+                        && self.goals[0] > 0.
+                        && self.goals[1] > 0.
+                    {
+                        self.catch_frames = RATE * 9 / 100;
+                    }
                     fx[0] += x[0];
                     fx[1] += x[1];
                 } else {
@@ -936,7 +965,12 @@ impl Mixer {
         } else {
             self.duck_target
         };
-        let rate = if duck < self.duck { 0.0032 } else { 0.00032 };
+        let (duck, rate) = if self.catch_frames > 0 {
+            self.catch_frames -= 1;
+            (duck.min(0.245), 0.012)
+        } else {
+            (duck, if duck < self.duck { 0.0032 } else { 0.00032 })
+        };
         ease_to(&mut self.duck, duck, rate);
         ease_to(
             &mut self.danger,

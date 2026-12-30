@@ -344,25 +344,36 @@ master('traction',tape(env(x,.0006,.29),1.20),['41b81a','132b55','a3bb37',*sprin
 mechanical('arrival_gallery',.99,[(0.,'ebdbd3',0.,.143,1.,.82),(.047,'727620',.83,1.44,1.99,.89),(.499,'3eae50',.003,.50,1.16,.47)])
 mechanical('arrival_platform',1.10,[(0.,'spring',0.,.14,1.17,.9),(.033,'6b5284',.002,1.09,1.36,.71),(.187,'7d1172',.11,.721,1.13,.77),(.48,'a3bb37',.803,.36,1.22,.55)])
 # The guard opens with one short ratchet and a scraped spring. Contact
-# couples a steel strike to an air brake. Alternate the heavy plate and
-# the looser pipe so two fast returns have different decay envelopes.
+# couples a steel strike to an air brake. Alternate the two strikes so
+# consecutive returns have different decay envelopes.
 mechanical('brace',.172,[
     (0.,'108092',.04,.136,1.52,1.04,380,9400),
     (.008,'77193b',.117,.23,1.86,.97,170,7000),
     (.071,'ebdbd3',.003,.084,1.51,.61)],1.27)
-mechanical('return0',.429,[
-    (0.,'f9efd4',0.,.401,1.17,1.18,61,6820),
-    (.003,'panel',0.,.236,1.08,1.21,55,1420),
-    (.013,'c63a83',.307,.347,1.67,.85,720,12000),
-    (.044,'3eae50',.047,.461,1.66,.68,130,5600),
-    (.144,'a3bb37',.796,.20,1.19,.47)],1.61)
-mechanical('return1',.47,[
-    (0.,'ebdbd3',.003,.145,.83,.85),
-    (.001,'f9efd4',0.,.471,1.1,1.16,68,7750),
-    (.005,'panel',0.,.281,.93,1.18,54,1510),
-    (.017,'77a31d',.205,.39,1.95,.88,590,10800),
-    (.063,'286275',1.009,.544,1.46,.63,120,6700),
-    (.185,'a3bb37',.378,.249,.94,.46)],1.58)
+# Catch the moving bolt with hard steel, then let the latch kick open
+# 45 ms later as the frozen picture releases. The short high scrape is a
+# real sliding edge. On the way back, the second blow is at the machine.
+mechanical('return0',.545,[
+    (0.,'6c4f16',0.,.46,.79,1.31,46,1240),
+    (.0006,'13bad7',.003,.176,1.12,1.15,410,12160),
+    (.002,'e9d9c7',.002,.354,.76,.95,67,6520),
+    (.044,'49a159',1.607,.194,1.27,1.05,730,10120),
+    (.048,'2204ba',.493,.315,1.68,.74,580,9380),
+    (.069,'286275',.93,.621,1.95,.57,141,7210),
+    (.195,'61455e',2.93,.363,1.1,.33,577,6400)],1.60)
+mechanical('return1',.521,[
+    (0.,'e9d9c7',0.,.48,.93,1.09,61,8100),
+    (.002,'9a0c70',.102,.42,.68,1.36,42,1410),
+    (.003,'13bad7',.004,.152,1.56,1.02,1010,13100),
+    (.044,'b8bab1',.152,.218,1.08,.88,590,8100),
+    (.050,'c63a83',.291,.353,1.91,.73,612,9150),
+    (.077,'3eae50',.047,.611,1.67,.65,148,6110),
+    (.183,'a3bb37',.79,.215,.99,.32,311,7330)],1.49)
+mechanical('riposte',.388,[
+    (0.,'9a0c70',.099,.29,1.34,.94,60,6500),
+    (.003,'6c4f16',0.,.37,1.09,1.01,52,1740),
+    (.012,'77193b',.18,.233,1.87,.77,560,12500),
+    (.062,'61455e',2.91,.36,1.33,.75,256,9280)],1.49)
 # Siding. A rusty gate loads the relief valve in two pulls. A pipe shock
 # precedes a real train brake opening. The hiss trails off over the drain.
 mechanical('valve',.576,[
@@ -383,7 +394,7 @@ mechanical('glide',.281,[
     (0.,'9227ba',5.829,.19,.81,.94,62,1620),
     (.004,'2204ba',.235,.322,1.14,.91,95,2410),
     (.021,'c63a83',.339,.342,1.38,.46,680,6150)],1.32)
-assert len(report['clips'])==60
+assert len(report['clips'])==61
 assert set(credits)==set(k for c in report['clips'].values() for k in c.get('inputs',[]))
 assert all(c.get('attackSample',0)<800 for c in report['clips'].values()),[(n,c['attackSample']) for n,c in report['clips'].items() if c.get('attackSample',0)>=800]
 report['credits']=dict(sorted(credits.items()))

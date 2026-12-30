@@ -116,7 +116,8 @@ fn reverse_during_a_dash_does_not_change_charge_or_physical_aim() {
             assert_eq!(physical.transform, unchanged.transform);
         }
         assert!(peak > 0.06);
-        assert!(f.dash > 0.09 && f.dash < 0.12);
+        // The new 105-tick charge is ready before the one-second mark.
+        assert_eq!(f.dash, 0.);
         let state = (p, f.hp, f.hull, f.serial, f.dash.to_bits(), f.aim_end);
         assert_eq!(*baseline.get_or_insert(state), state);
     }

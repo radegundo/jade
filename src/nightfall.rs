@@ -38,9 +38,14 @@ const NESTS: [Vec2; 3] = [
 ];
 const RADIUS: f32 = 1.65;
 const DT: f32 = 1. / 120.;
-const FIRE_PERIOD: f32 = 20. * DT;
-const DASH: f32 = 1.1;
-const BURST: f32 = 0.15;
+// Movement and weapon cycles share the fixed 120 Hz clock. Keep all input
+// edges, enemy tells and counter windows in real time.
+// At 120 Hz a straight input advances exactly one quarter of a map unit.
+const RUN_SPEED: f32 = 30.;
+const FIRE_PERIOD: f32 = 16. * DT;
+const DASH: f32 = 105. * DT;
+const BURST: f32 = 15. * DT;
+const DASH_RANGE: f32 = 11.5;
 fn sat(x: f32) -> f32 {
     x.clamp(0., 1.)
 }
@@ -52,7 +57,7 @@ fn tail(age: f32, length: f32) -> f32 {
     1. - ease(age / length)
 }
 fn dash_distance(t: f32) -> f32 {
-    10. * (1. - (1. - sat(t / BURST)).powi(2))
+    DASH_RANGE * (1. - (1. - sat(t / BURST)).powi(2))
 }
 #[derive(Resource, Clone, Copy)]
 pub(super) struct Options {
@@ -327,14 +332,14 @@ impl Fight {
             *p = self.walk(map, *p, self.dash_dir * d);
         }
         let old = *p;
-        *p = self.walk(map, *p, v * DT * 22.);
+        *p = self.walk(map, *p, v * DT * RUN_SPEED);
         self.update_route(*p);
         if self.ended() {
             return;
         }
         let stride = old.distance(*p);
         self.step += stride * 0.66;
-        self.run += (sat(stride / (DT * 22.)) - self.run) * 0.13;
+        self.run += (sat(stride / (DT * RUN_SPEED)) - self.run) * 0.13;
         self.lean += (v.dot(c.front.perp()) - self.lean) * 0.11;
         for i in 0..3 {
             if self.active(i) {

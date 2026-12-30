@@ -517,8 +517,9 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
             assert_eq!(count(Cue::Pain), 1);
         }
         Scenario::DescendAndReturn => {
-            close(first.player.x, 96.);
-            close(last.player.x, 104.8);
+            // One westbound dash, then 48 eastbound ticks at 30 units per second.
+            close(first.player.x, 94.5);
+            close(last.player.x, 106.5);
             assert_eq!(first.gates, [false; 2]);
             assert_eq!(last.gates, [true, false]);
             assert_eq!(last.events.iter().filter(|e| **e == Cue::Gate).count(), 1);
@@ -680,7 +681,7 @@ fn keyboard_diagonal_dash_slides_along_a_pillar_and_cannot_exit_a_corner() {
     for _ in 0..12 {
         frame(&mut app);
     }
-    close(position(&app, player).distance(stop), 2.2);
+    close(position(&app, player).distance(stop), 3.);
 }
 
 #[test]
@@ -753,7 +754,7 @@ fn weapon_lane(map: &Map, burst: bool, distance: f32) -> (Fight, Vec2, Control) 
 fn weapon_range_and_recovery_bound_the_number_of_ticks_to_kill() {
     let map = step_room();
     for burst in [false, true] {
-        let recovery = if burst { 78 } else { 20 };
+        let recovery = if burst { 78 } else { 16 };
         for distance in [3., 8., 12., 15., 16., 17., 22., 30., 32., 33., 42.] {
             let (mut f, mut pos, held) = weapon_lane(&map, burst, distance);
             let mut fired = Vec::new();
@@ -819,7 +820,7 @@ fn held_fire_keeps_the_previous_recovery_across_fast_and_slow_swaps() {
                     assert_eq!(f.burst, requested);
                     assert!(f.swap_age >= tool::LOCK);
                     if let Some(&(time, was_kiln)) = shots.last() {
-                        assert!(tick - time >= if was_kiln { 78 } else { 20 });
+                        assert!(tick - time >= if was_kiln { 78 } else { 16 });
                     }
                     shots.push((tick, f.burst));
                 }

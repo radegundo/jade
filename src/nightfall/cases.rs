@@ -35,11 +35,53 @@ fn at_rate(hz: u32, fire: bool, dash: bool) -> (Vec2, Fight, usize) {
 fn dash_and_automatic_fire_match_at_multiple_display_rates() {
     for hz in [30, 60, 120, 165, 240] {
         let (p, f, shots) = at_rate(hz, true, true);
-        assert!(p.distance(SPAWN + 10. * Vec2::X) < 0.0001, "{hz} {p}");
-        assert!((f.dash - 0.108333).abs() < 0.0001);
-        assert_eq!(shots, 6);
+        assert!(p.distance(SPAWN + 11.5 * Vec2::X) < 0.0001, "{hz} {p}");
+        assert_eq!(f.dash, 0.);
+        assert_eq!(shots, 8);
         assert_eq!(f.hp, [3; 3]);
         assert!((f.elapsed - 1.).abs() < 0.0001);
+    }
+}
+#[test]
+fn faster_stride_crosses_thirty_units_and_the_dash_rearms_at_tick_105() {
+    let m = map();
+    for hz in [30u32, 60, 120, 165, 240] {
+        let mut f = Fight::default();
+        let mut p = SPAWN;
+        let c = Control {
+            front: Vec2::X,
+            motion: Vec2::X,
+            eye: 1.6,
+            ..default()
+        };
+        for _ in 0..hz {
+            f.advance(1. / hz as f64, &m, &mut p, c);
+        }
+        assert!(p.distance(Vec2::new(80., 50.)) < 0.0001, "{hz} {p}");
+        assert_eq!(f.stage(), Stage::Scout);
+    }
+    let mut f = Fight {
+        jump: true,
+        ..default()
+    };
+    let c = Control {
+        front: Vec2::X,
+        eye: 1.6,
+        ..default()
+    };
+    let mut p = SPAWN;
+    for t in 0..=105 {
+        f.cues.clear();
+        f.jump = true;
+        f.tick(&m, &mut p, c);
+        assert_eq!(
+            f.cues.contains(&Cue::Dash),
+            matches!(t, 0 | 105),
+            "tick {t}"
+        );
+        if t == 14 || t == 104 {
+            assert!(p.distance(SPAWN + Vec2::X * 11.5) < 0.0001);
+        }
     }
 }
 #[test]

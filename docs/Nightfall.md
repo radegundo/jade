@@ -19,11 +19,20 @@ Choose **New run**. **F3** opens practice and **F4** shows credits. For a short 
 | --- | --- |
 | Mouse and WASD | Aim and move |
 | Left mouse | Fire or hold for repeat fire |
+| F or right mouse | Catch one incoming bolt and return it |
 | 1 / 2 / Q | Kestrel / Kiln / switch weapon |
 | Space | Dash along your movement or straight ahead |
 | Esc / R | Pause / restart the current fight |
 | Enter | Board after the room is clear |
 | T | Return to the title from pause or results in episode mode |
+
+## Learn the counter
+
+Open **F3 → Signal Drill** at the title. Turn toward the eye that wakes up. The two small wings beside the sight close as its shot approaches. Tap **F** once at that signal. A steel snap and a pale return dart confirm a catch. Send three bolts home to clear the drill. The pad holds you in place, keeps the guns safe and absorbs missed shots. Press **R** to retry, or **Esc** then **T** to leave. A completed drill also accepts **Enter** for an immediate rematch.
+
+In a fight, a catch refills your dash. The bolt travels back along its actual path. Cover or another machine can intercept it and a moving guard can dodge it. A miss takes longer to recover from. Release the control before trying again. The ticket shows catches over attempts and the separate tally of returns that hit a machine.
+
+Use **F2 → Keys → Counter** to change the binding. A custom binding replaces both defaults. An older setup keeps any action already using F or right mouse. Check the key shown in the menu before starting. Low motion keeps the sight cue and a compact return dart.
 
 ## Read the room
 

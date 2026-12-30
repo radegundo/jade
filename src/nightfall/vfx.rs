@@ -569,7 +569,8 @@ fn lens_pulse(f: &Fight, calm: bool) -> f32 {
     } else {
         0.
     };
-    thrust + boom
+    // Let the catch breathe without exceeding the tested handoff frustum.
+    thrust.max(0.038 * f.slide.carry) + boom
 }
 pub(super) fn expose(
     f: Res<Fight>,

@@ -229,7 +229,8 @@ pub(super) fn recovery(f: &Fight, opt: &Options) -> f32 {
     let settle = 0.1 * ease((d - 0.147) / 0.055) * tail((d - 0.202).max(0.), 0.07);
     let a = travel(f).0;
     let counter = ease(a / 0.063) * tail((a - 0.166).max(0.), 0.263);
-    (plant - settle).max(0.) * (1. - 0.24 * f.run) * (1. - counter)
+    let brace = (plant - settle).max(0.) * (1. - 0.24 * f.run);
+    brace.max(0.95 * f.slide.carry) * (1. - counter)
 }
 pub(super) fn wrist(f: &Fight, calm: bool, brace: f32) -> Option<Transform> {
     let (a, t) = travel(f);

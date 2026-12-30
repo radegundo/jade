@@ -350,6 +350,7 @@ impl Fight {
         if self.slide.weight > 0. && p.distance_squared(old) < 1e-8 {
             self.slide.grip(false);
         }
+        self.slide.settle(self.dash_age, self.dash_dir, c.front, v);
         self.update_route(*p);
         if self.ended() {
             return;
@@ -586,9 +587,7 @@ pub fn install(app: &mut App) {
             (
                 press::update.after(play),
                 shutter::expose.after(crate::sync_camera_to_player),
-                light::update
-                    .after(station::build)
-                    .after(crate::sync_camera_to_player),
+                light::update.after(station::build).after(shutter::expose),
                 station::build.after(play).run_if(resource_changed::<Map>),
             ),
         )

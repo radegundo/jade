@@ -11,6 +11,8 @@ pub(super) struct Slide {
     linked: bool,
     ticks: u8,
     pub(super) weight: f32,
+    pub(super) bank: f32,
+    pub(super) carry: f32,
 }
 impl Slide {
     pub(super) fn grip(&mut self, held: bool) {
@@ -25,6 +27,23 @@ impl Slide {
         self.linked = self.held;
         self.ticks = 0;
         self.weight = 0.;
+    }
+
+    // Integrate lean on the same clock as the feet. The short lunge follows
+    // the launch direction. The longer catch follows the player's steering.
+    pub(super) fn settle(&mut self, age: f32, launch: Vec2, front: Vec2, motion: Vec2) {
+        let thrust = ease(age / 0.051) * tail((age - 0.078).max(0.), 0.15);
+        let lateral = (launch * (0.044 * thrust) + motion * (0.055 * self.weight))
+            .dot(front.perp())
+            .clamp(-0.059, 0.059);
+        self.bank += 0.24 * (lateral - self.bank);
+        self.carry += 0.29 * (self.weight - self.carry);
+        if self.bank.abs() < 0.00005 {
+            self.bank = 0.;
+        }
+        if self.carry < 0.0001 {
+            self.carry = 0.;
+        }
     }
 
     pub(super) fn stride(&mut self, age: f32, forward: Vec2, movement: Vec2) -> f32 {
@@ -83,6 +102,35 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn lean_mirrors_turns_settles_after_braking_and_cannot_build_up() {
+        let mut left = Slide::default();
+        let mut right = Slide::default();
+        for tick in 0..96 {
+            let age = tick as f32 * DT;
+            left.weight = if (16..31).contains(&tick) { 1. } else { 0. };
+            right.weight = left.weight;
+            left.settle(age, Vec2::Y, Vec2::X, Vec2::Y);
+            right.settle(age, -Vec2::Y, Vec2::X, -Vec2::Y);
+            assert_eq!(left.bank, -right.bank);
+            assert!((0.0..0.06).contains(&left.bank));
+            if tick == 10 {
+                assert!(left.bank > 0.03);
+            }
+            if tick == 30 {
+                assert!(left.bank > 0.055);
+            }
+            if tick == 31 {
+                assert!(left.bank > 0.035 && left.carry > 0.65);
+            }
+        }
+        assert_eq!((left.bank, left.carry), (0., 0.));
+        for tick in 0..64 {
+            left.settle(tick as f32 * DT, Vec2::X, Vec2::X, Vec2::X);
+            assert_eq!(left.bank, 0.);
+        }
+    }
+
     #[test]
     fn release_stop_and_reversal_cut_the_glide_without_spending_another_dash() {
         let mut slide = Slide::default();

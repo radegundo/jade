@@ -42,23 +42,31 @@ impl Exposure {
     }
 }
 
+// sync_camera_to_player supplies a fresh, upright look direction each frame.
+// Rotate around that exact sight line. Neither the aim ray nor the HUD moves.
+fn tilt(camera: &mut Transform, radians: f32, opt: &Options, playing: bool) {
+    if playing && opt.prefs.lens && !opt.calm && radians != 0. {
+        camera.rotate_local_z(radians);
+    }
+}
+
 pub(super) fn expose(
     f: Res<Fight>,
     opt: Res<Options>,
     book: Res<profile::Book>,
     window: Single<&Window, With<PrimaryWindow>>,
     clock: Res<Time>,
-    mut camera: Single<(&Transform, &mut MotionBlur), With<Camera3d>>,
+    mut camera: Single<(&mut Transform, &mut MotionBlur), With<Camera3d>>,
     mut state: Local<Exposure>,
 ) {
-    let live = opt.prefs.blur
-        && !opt.calm
-        && window.focused
+    let playing = window.focused
         && !book.screen.stop_input
         && !book.title
         && !book.desk.open
         && !f.paused
         && !f.ended();
+    tilt(&mut camera.0, f.slide.bank, &opt, playing);
+    let live = opt.prefs.blur && !opt.calm && playing;
     let angle = state.sample(*camera.0, f.age, clock.delta_secs(), live);
     camera.1.shutter_angle = angle;
 }
@@ -66,6 +74,37 @@ pub(super) fn expose(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_bank_preserves_the_aim_ray_and_respects_the_lens_and_comfort_controls() {
+        for aim in [
+            Vec3::X,
+            Vec3::new(1., -0.8, 1.53),
+            Vec3::new(-1., 0.7, -1.58),
+        ] {
+            let start = Transform::from_xyz(13., 14., 7.).looking_to(aim, Vec3::Z);
+            let mut opt = Options::default();
+            opt.prefs.blur = false;
+            for (play, lens, calm) in [
+                (true, true, false),
+                (true, false, false),
+                (true, true, true),
+                (false, true, false),
+            ] {
+                opt.prefs.lens = lens;
+                opt.calm = calm;
+                let mut tr = start;
+                tilt(&mut tr, 0.055, &opt, play);
+                assert!(tr.forward().distance(*start.forward()) < 0.000001);
+                assert_eq!(tr.translation, start.translation);
+                if play && lens && !calm {
+                    assert!(tr.up().dot(*start.left()) > 0.05);
+                } else {
+                    assert_eq!(tr, start);
+                }
+            }
+        }
+    }
+
     fn measure(speed: f32, yaw: f32, fps: f32) -> f32 {
         let mut exposure = Exposure::default();
         let dt = 1. / fps;

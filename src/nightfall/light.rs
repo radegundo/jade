@@ -58,13 +58,11 @@ impl PrintLight {
         sky
     }
     pub(super) fn new(
-        map: &Map,
-        geometry: &geo::Geo,
+        (image, bounds): (Image, Vec4),
         ink: Handle<Image>,
         images: &mut Assets<Image>,
         moon: Vec3,
     ) -> Self {
-        let (image, bounds) = ground_light::bake(map, geometry, moon.xy());
         Self {
             frame: Exposure {
                 bounds,

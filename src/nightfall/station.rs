@@ -2,8 +2,15 @@
 //! and obstacle polygons are the source of all walkable floors and cover.
 //! The skyline, train sidings and signal boxes sit beyond the collision line.
 use super::{geo::*, *};
-use crate::{map::LineDef, surface::triangulate_polygon};
+use crate::{
+    map::{
+        LineDef,
+        save::{self, SaveLine, SaveMap},
+    },
+    surface::triangulate_polygon,
+};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::sync::{Arc, OnceLock};
 #[derive(Component)]
 pub(super) struct Station;
 #[allow(clippy::too_many_arguments)]
@@ -16,6 +23,7 @@ pub(super) fn build(
     map: Res<Map>,
     press: Res<PrintAtlas>,
     f: Res<Fight>,
+    fields: Local<Fields>,
 ) {
     for e in &old {
         cmds.entity(e).despawn();
@@ -32,7 +40,11 @@ pub(super) fn build(
     }
     let hall = architecture(&map, room);
     let source = moon(room);
-    let lamp = light::PrintLight::new(&map, &hall, press.surface_ink(), &mut images, source.xyz());
+    let field = fields.for_map(&map, &hall, room);
+    let lamp = light::PrintLight::new(field, press.surface_ink(), &mut images, source.xyz());
+    if let Some(i) = room.filter(|i| *i < episode::CHAPTERS.len()) {
+        fields.prepare((i + 1) % episode::CHAPTERS.len());
+    }
     cmds.spawn((
         Station,
         Mesh3d(meshes.add(landscape(room).mesh())),
@@ -44,14 +56,47 @@ pub(super) fn build(
         MeshMaterial3d(surfaces.add(lamp)),
     ));
 }
-/// The workshop renames a map on save or preview. Match the fixed scenery
-/// to the actual floor plan, independently of campaign identity and rules.
-/// A moved wall, opening or prop makes the stock trim unsafe to place.
-fn dressing(map: &Map) -> Option<usize> {
-    use crate::map::save::{SaveLine, SaveMap};
-    use std::sync::OnceLock;
+// Four CPU lightmaps at most, scoped to this world. Only an exact match
+// against the bundled floor plan can reuse a field. Live event light,
+// current materials and the phase of a workshop vent stay outside it.
+type Field = (Image, Vec4);
+#[derive(Default)]
+pub(super) struct Fields([Arc<OnceLock<Field>>; 4]);
+
+impl Fields {
+    fn for_map(&self, map: &Map, hall: &Geo, room: Option<usize>) -> Field {
+        let bake = || ground_light::bake(map, hall, moon(room).xy());
+        match room {
+            Some(i) => self.0[i].get_or_init(bake).clone(),
+            None => bake(),
+        }
+    }
+
+    fn prepare(&self, next: usize) {
+        let slot = &self.0[next];
+        if slot.get().is_some() {
+            return;
+        }
+        let slot = Arc::clone(slot);
+        // No resource access or file I/O on the task. Repeated visits
+        // share the finished pixels, even if a transfer starts early.
+        bevy::tasks::AsyncComputeTaskPool::get()
+            .spawn(async move {
+                slot.get_or_init(|| planned_field(next));
+            })
+            .detach();
+    }
+}
+
+fn planned_field(i: usize) -> Field {
+    let map = save::geometry(plans()[i].clone());
+    let hall = architecture(&map, Some(i));
+    ground_light::bake(&map, &hall, moon(Some(i)).xy())
+}
+
+fn plans() -> &'static [SaveMap; 4] {
     static PLANS: OnceLock<[SaveMap; 4]> = OnceLock::new();
-    let plans = PLANS.get_or_init(|| {
+    PLANS.get_or_init(|| {
         [
             include_str!("../../assets/maps/nightfall.json"),
             include_str!("../../assets/maps/nf_gallery.json"),
@@ -59,7 +104,13 @@ fn dressing(map: &Map) -> Option<usize> {
             include_str!("../../assets/maps/nf_siding.json"),
         ]
         .map(|json| serde_json::from_str(json).expect("bundled station plan"))
-    });
+    })
+}
+
+/// The workshop renames a map on save or preview. Match the fixed scenery
+/// to the actual floor plan, independently of campaign identity and rules.
+/// A moved wall, opening or prop makes the stock trim unsafe to place.
+fn dressing(map: &Map) -> Option<usize> {
     let edges = |a: &[LineDef], b: &[SaveLine]| {
         a.len() == b.len()
             && a.iter().zip(b).all(|(w, r)| {
@@ -70,7 +121,7 @@ fn dressing(map: &Map) -> Option<usize> {
                         == r.back.as_ref().map(|s| s.facing)
             })
     };
-    plans.iter().position(|plan| {
+    plans().iter().position(|plan| {
         map.vertices == plan.vertices
             && map.sectors.len() == plan.sectors.len()
             && map.sectors.iter().zip(&plan.sectors).all(|(s, r)| {
@@ -877,6 +928,34 @@ fn architecture(map: &Map, room: Option<usize>) -> Geo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn prepared_light_is_exact_and_modified_geometry_is_always_baked_locally() {
+        let fields = Fields::default();
+        for (i, name) in episode::CHAPTERS.iter().chain([&drill::SIDING]).enumerate() {
+            let (mut map, _) = episode::level(name, 0.).unwrap();
+            let which = dressing(&map);
+            assert_eq!(which, Some(i));
+            let hall = architecture(&map, which);
+            let fresh = ground_light::bake(&map, &hall, moon(which).xy());
+            fields.0[i].get_or_init(|| planned_field(i));
+            let cached = fields.for_map(&map, &hall, which);
+            assert_eq!(cached.1, fresh.1);
+            assert_eq!(cached.0.data, fresh.0.data);
+
+            if i == 3 {
+                map.vertices[0].x += 0.125;
+                let edited = dressing(&map);
+                assert!(edited.is_none());
+                let bare = architecture(&map, edited);
+                let actual = fields.for_map(&map, &bare, edited);
+                let expected = ground_light::bake(&map, &bare, moon(edited).xy());
+                assert_eq!(actual.1, expected.1);
+                assert_eq!(actual.0.data, expected.0.data);
+                assert_ne!(actual.0.data, cached.0.data);
+            }
+        }
+    }
+
     #[test]
     fn renamed_workshop_yards_keep_the_sky_until_the_floor_plan_changes() {
         let (mut map, mut f) = episode::level(drill::SIDING, 0.).unwrap();

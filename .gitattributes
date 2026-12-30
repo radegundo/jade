@@ -1,0 +1,8 @@
+# Preserve the authored campaign bytes across platforms.
+assets/maps/nightfall.json text eol=lf
+assets/encounters/nightfall.json text eol=lf
+assets/maps/nf_gallery.json text eol=lf
+assets/encounters/nf_gallery.json text eol=lf
+assets/maps/nf_platform.json text eol=lf
+assets/encounters/nf_platform.json text eol=lf
+/audio/bank/*.s16 binary

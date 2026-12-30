@@ -22,6 +22,15 @@ pub(super) fn build(
     } else {
         f.route.sheet.ordinal()
     };
+    if let Some(plate) = f.route.sheet.vent {
+        let origin = plate.at.extend(trace::ground(&map, plate.at));
+        cmds.spawn((
+            Station,
+            Mesh3d(meshes.add(grate::plate().mesh())),
+            MeshMaterial3d(press.mat.clone()),
+            Transform::from_translation(origin).with_rotation(grate::turn(plate)),
+        ));
+    }
     for g in [landscape(room), architecture(&map, room)] {
         cmds.spawn((
             Station,

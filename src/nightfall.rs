@@ -12,6 +12,7 @@ mod drill;
 mod episode;
 mod fx;
 mod geo;
+mod grate;
 mod hud;
 mod metal;
 mod press;

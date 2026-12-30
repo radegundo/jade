@@ -609,7 +609,18 @@ impl Draw<'_> {
             self.print(570, 14, &clock, 1, if time < 7.0 { SIGNAL } else { BONE });
         }
         let approach = gate_hint(f, player);
-        if let Some((bearing, wakes)) = approach
+        if let Some(v) = s.vent
+            && v.gap(player.translation.xy()).length() < 12.
+        {
+            let (notice, ink) = match v.phase(f.steam.clock) {
+                _ if !f.steam.armed => ("COLD VENT  /  FIRST SHOT OPENS THE VALVE", MOON),
+                vent::Phase::Idle => ("VENT QUIET  /  WATCH THE NEEDLE", LIGHT),
+                vent::Phase::Warning => ("PRESSURE RISING  /  CLEAR THE GRATE", MOON),
+                vent::Phase::Blast => ("STEAM  /  KEEP CLEAR", BONE),
+                vent::Phase::Cooling => ("COOLING  /  CROSS NOW", BONE),
+            };
+            self.label(18, notice, ink);
+        } else if let Some((bearing, wakes)) = approach
             && pref.tutorial
             && f.age > 0.38
         {

@@ -5,6 +5,16 @@ use crate::nightfall::{
     press::{LIVERY, SUN},
     settings::{self, Page},
 };
+// The long Gallery name occupies 256 pixels. Leave two letter cells of
+// breathing room even for a slow record or an eleven-row large-type label.
+fn practice_record(t: Option<f32>) -> String {
+    match t {
+        None => "NO BEST".into(),
+        Some(s) if s >= 1000. => format!("BEST {:.0} S", s),
+        Some(s) => format!("BEST {s:.2} S"),
+    }
+}
+
 impl Draw<'_> {
     pub(super) fn desk(&mut self, book: &profile::Book, opt: &Options, silent: bool) {
         let s = &book.desk;
@@ -87,18 +97,16 @@ impl Draw<'_> {
             }
             if page.title() {
                 self.print(141, y, page.label(i), 2, col);
-                if page == Page::Practice && i == drill::ROW {
-                    self.print(395, y + 5, "COUNTERS", 1, SIGNAL);
-                } else if page == Page::Practice {
-                    self.print(
-                        395,
-                        y + 5,
-                        &book
-                            .record_for(i, opt.prefs.support.affects(i == 2))
-                            .map_or_else(|| "NO BEST".into(), |t| format!("BEST {t:.2} S")),
-                        1,
-                        MOON,
-                    );
+                if page == Page::Practice {
+                    let (note, ink) = if i == drill::ROW {
+                        ("COUNTERS".into(), SIGNAL)
+                    } else {
+                        (
+                            practice_record(book.record_for(i, opt.prefs.support.affects(i == 2))),
+                            MOON,
+                        )
+                    };
+                    self.print(517 - 8 * note.len() as i32, y + 5, &note, 1, ink);
                 }
             } else {
                 self.print(133, y, page.label(i), 1, col);
@@ -129,7 +137,7 @@ impl Draw<'_> {
                     y,
                     &value,
                     1,
-                    if selected { SUN } else { MOON },
+                    if selected { SIGNAL } else { MOON },
                 );
             }
         }
@@ -239,6 +247,26 @@ impl Draw<'_> {
                 1,
                 MOON,
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn practice_times_always_clear_the_gallery_label() {
+        let end = 141 + 16 * Page::Practice.label(1).len();
+        for t in [
+            None,
+            Some(0.01),
+            Some(17.50),
+            Some(999.99),
+            Some(1000.),
+            Some(259200.),
+        ] {
+            let text = practice_record(t);
+            assert!(517 - 8 * text.len() >= end + 16, "{text}");
         }
     }
 }

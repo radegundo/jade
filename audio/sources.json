@@ -1,0 +1,2504 @@
+{
+  "sampleRate": 48000,
+  "master": {
+    "eyesplit": {
+      "file": "eyesplit.mp3",
+      "page": "https://www.silvermansound.com/free-music/eyesplit",
+      "original": "https://www.silvermansound.com/wp-content/uploads/eyesplit.mp3",
+      "author": "Shane Ivers",
+      "licence": "CC BY 4.0",
+      "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sha256": "1c6215115f86d0211e09dc0144e259080cd954ed547310733f8ecef2c495a7af",
+      "creditPage": "d699bf6b15fbb8cd95add9cba1bf666e40c5239b8e205b82e067e73ab7923146",
+      "title": "Eyesplit",
+      "year": 2016,
+      "bpmOriginal": 154,
+      "barSamples": 69120,
+      "changes": "Selected bars, reordered, faster tape speed, loops and filters. Dynamic game mix.",
+      "phrases": {
+        "pressure": [
+          [
+            1,
+            16
+          ],
+          [
+            21,
+            16
+          ],
+          [
+            63,
+            16
+          ]
+        ],
+        "pulse": [
+          [
+            17,
+            8
+          ]
+        ]
+      }
+    }
+  },
+  "clips": {
+    "rail0": {
+      "frames": 23520,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -16.69,
+      "sha256": "e5a367642b5e6d06b09b91b2d0f6ee3baec93915199ba50bfb967d194879d325",
+      "attackSample": 13,
+      "inputs": [
+        "13bad7",
+        "29b0cd",
+        "6c4f16",
+        "ear/key2",
+        "ear/rack"
+      ]
+    },
+    "rail1": {
+      "frames": 23520,
+      "channels": 1,
+      "peak": -2.83,
+      "rms": -16.52,
+      "sha256": "2aac29e586c5320a05dc9d011fbb25e46444214d6cafa40a76cd1721ba58e8b6",
+      "attackSample": 15,
+      "inputs": [
+        "13bad7",
+        "6c4f16",
+        "a53f74",
+        "ear/key2",
+        "ear/rack"
+      ]
+    },
+    "rail2": {
+      "frames": 23520,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -16.06,
+      "sha256": "fdbdc5aff86b5faa8011cfd854f3f6a8ce55e0811bea03c84c166191b4ee390c",
+      "attackSample": 10,
+      "inputs": [
+        "13bad7",
+        "29b0cd",
+        "6c4f16",
+        "ear/key2",
+        "ear/rack"
+      ]
+    },
+    "kiln0": {
+      "frames": 41760,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -14.28,
+      "sha256": "ea8411a5a53a5b658561fe2564bd08543fad983a82a7b30c16f4b870390c2fc1",
+      "attackSample": 10,
+      "inputs": [
+        "4941c4",
+        "49a159",
+        "8f01e6",
+        "9a0c70",
+        "a53f74",
+        "b8bab1",
+        "e9d9c7",
+        "ear/rack"
+      ]
+    },
+    "kiln1": {
+      "frames": 41760,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -13.18,
+      "sha256": "eab178f91517e5aecbdd46a380d93745493d781039247b165a5705c679a5fb8a",
+      "attackSample": 23,
+      "inputs": [
+        "4941c4",
+        "49a159",
+        "8f01e6",
+        "9a0c70",
+        "a53f74",
+        "b8bab1",
+        "e9d9c7",
+        "ear/rack"
+      ]
+    },
+    "hit": {
+      "frames": 10416,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.34,
+      "sha256": "777397dc0fa4f333c7b8ee7cff39533844bd0ebaa1d1e490df23de8232a2c3e5",
+      "attackSample": 29,
+      "inputs": [
+        "13bad7",
+        "6c4f16",
+        "8f01e6",
+        "9a0c70",
+        "d19c4c",
+        "e9d9c7"
+      ],
+      "edits": [
+        [
+          0.0,
+          "shell",
+          0,
+          0.181,
+          0.817,
+          0.576,
+          151,
+          4300
+        ],
+        [
+          0.009,
+          "d19c4c",
+          0.387,
+          0.22,
+          1.63,
+          1.11
+        ],
+        [
+          0.008,
+          "panel",
+          0.0,
+          0.143,
+          1.2,
+          0.63,
+          190,
+          1870
+        ]
+      ]
+    },
+    "hit1": {
+      "frames": 10416,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.73,
+      "sha256": "109ce900adfe32bfa498efbd987af0253ea4f3aaee429ffc6ed942b591fa08b1",
+      "attackSample": 27,
+      "inputs": [
+        "13bad7",
+        "6c4f16",
+        "8f01e6",
+        "9a0c70",
+        "a3bb37",
+        "e9d9c7"
+      ],
+      "edits": [
+        [
+          0.0,
+          "shell",
+          0,
+          0.181,
+          0.9039999999999999,
+          0.576,
+          151,
+          4300
+        ],
+        [
+          0.009,
+          "a3bb37",
+          0.789,
+          0.22,
+          1.34,
+          1.11
+        ],
+        [
+          0.008,
+          "panel",
+          0.0,
+          0.143,
+          1.343,
+          0.63,
+          190,
+          1870
+        ]
+      ]
+    },
+    "hit2": {
+      "frames": 10416,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -13.19,
+      "sha256": "80be139f19a23d9490b9cc39d4beb1a0c8085bbad41355e9ac0c65ba3695c589",
+      "attackSample": 25,
+      "inputs": [
+        "13bad7",
+        "6c4f16",
+        "8f01e6",
+        "9a0c70",
+        "e9d9c7",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "shell",
+          0,
+          0.181,
+          0.9909999999999999,
+          0.576,
+          151,
+          4300
+        ],
+        [
+          0.009,
+          "ebdbd3",
+          0.31,
+          0.22,
+          1.24,
+          1.11
+        ],
+        [
+          0.008,
+          "panel",
+          0.0,
+          0.143,
+          1.486,
+          0.63,
+          190,
+          1870
+        ]
+      ]
+    },
+    "miss": {
+      "frames": 15840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -22.32,
+      "sha256": "0e26f10f9c2a11f68ebb4e11f6b9c1f51350e8a3b2a63a74db50758f2297ad77",
+      "attackSample": 13,
+      "inputs": [
+        "a1369a",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "a1369a",
+          0.023,
+          0.38,
+          1.49,
+          0.72,
+          690,
+          12300
+        ],
+        [
+          0.026,
+          "ebdbd3",
+          0.314,
+          0.156,
+          1.15,
+          0.42
+        ]
+      ]
+    },
+    "break": {
+      "frames": 37920,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -13.74,
+      "sha256": "d07c2c5d00ad1d52eb5d78e4d5e3288878d6f1e9ab3be727c6e221e4240fa36e",
+      "attackSample": 16,
+      "inputs": [
+        "61455e",
+        "77193b",
+        "8f01e6",
+        "9a0c70",
+        "a3bb37",
+        "e9d9c7",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "panel",
+          0.0,
+          0.7,
+          1.15,
+          1.33
+        ],
+        [
+          0.0,
+          "ebdbd3",
+          0,
+          0.17,
+          0.72,
+          0.74
+        ],
+        [
+          0.019,
+          "77193b",
+          0.11,
+          0.699,
+          1.24,
+          0.84
+        ],
+        [
+          0.113,
+          "61455e",
+          2.92,
+          0.52,
+          1.14,
+          0.55
+        ],
+        [
+          0.229,
+          "a3bb37",
+          0.804,
+          0.29,
+          0.88,
+          0.43
+        ]
+      ]
+    },
+    "dash": {
+      "frames": 18720,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.98,
+      "sha256": "96a876eeb558698cf0e870a027405d77171895bc35e5a8c29aac35ed2f79829d",
+      "attackSample": 34,
+      "inputs": [
+        "2204ba",
+        "6b5284",
+        "77a31d"
+      ],
+      "edits": [
+        [
+          0.0,
+          "6b5284",
+          0.0,
+          0.62,
+          1.72,
+          0.52,
+          320,
+          8400
+        ],
+        [
+          0.005,
+          "77a31d",
+          0.149,
+          0.683,
+          1.87,
+          1.05,
+          52,
+          3850
+        ],
+        [
+          0.012,
+          "2204ba",
+          0.221,
+          0.444,
+          1.53,
+          0.61,
+          52,
+          1180
+        ]
+      ]
+    },
+    "ready": {
+      "frames": 11760,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -20.86,
+      "sha256": "9e26564e69352d4ce0403b6a369c66d62a742e7720c8dddd6338fcdb5760d957",
+      "attackSample": 17,
+      "inputs": [
+        "4c2715",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "4c2715",
+          0.008,
+          0.23,
+          1.04,
+          0.94
+        ],
+        [
+          0.049,
+          "ebdbd3",
+          0.0,
+          0.135,
+          1.07,
+          0.6
+        ]
+      ]
+    },
+    "wind0": {
+      "frames": 29040,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -10.39,
+      "sha256": "d2f7d3ba47973facd5a3e6e6a88413f0cd173b126b6d17f41a37c0beb5f592e8",
+      "attackSample": 23,
+      "inputs": [
+        "286275",
+        "61455e",
+        "6b5284",
+        "727620",
+        "a3bb37",
+        "ebdbd3"
+      ]
+    },
+    "wind1": {
+      "frames": 29040,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -9.79,
+      "sha256": "ebf6f2db4e6fc220ca011efaad228384250b88a770da9879db2743aeebf68500",
+      "attackSample": 18,
+      "inputs": [
+        "078965",
+        "286275",
+        "3eae50",
+        "61455e",
+        "a1369a",
+        "d32f96"
+      ]
+    },
+    "wind2": {
+      "frames": 57840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.48,
+      "sha256": "81ba4cba03848cffe5b2c92cc6651320d718b053f231fb0f55dfbdf1b3bfc4fd",
+      "attackSample": 23,
+      "inputs": [
+        "286275",
+        "61455e",
+        "6b5284",
+        "727620",
+        "a3bb37",
+        "ebdbd3"
+      ]
+    },
+    "wind3": {
+      "frames": 57840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -10.97,
+      "sha256": "b683f7840c415ed9a5a5038cf1542f0e8385503d05557efbc0335cba471623d9",
+      "attackSample": 13,
+      "inputs": [
+        "078965",
+        "286275",
+        "3eae50",
+        "61455e",
+        "a1369a",
+        "d32f96"
+      ]
+    },
+    "wind4": {
+      "frames": 29040,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.16,
+      "sha256": "25cd5cceccb9e4445519ea6729a97112ac939ed4610d7ada824b9ff8cb1c65a8",
+      "attackSample": 21,
+      "inputs": [
+        "286275",
+        "61455e",
+        "6b5284",
+        "77a31d",
+        "a3bb37",
+        "ebdbd3"
+      ]
+    },
+    "wind5": {
+      "frames": 29040,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -9.75,
+      "sha256": "26f7fae11e280e4bace4798f9804d27676b50ec12b21a1be685539f50930ef6b",
+      "attackSample": 18,
+      "inputs": [
+        "286275",
+        "3eae50",
+        "61455e",
+        "a1369a",
+        "cc1edb",
+        "d32f96"
+      ]
+    },
+    "wind6": {
+      "frames": 57840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -12.89,
+      "sha256": "a6f05c921ef77eb589d40acc1ed895e4c52011f537dae16cb5d2ad1f82ba212b",
+      "attackSample": 23,
+      "inputs": [
+        "286275",
+        "61455e",
+        "6b5284",
+        "77a31d",
+        "a3bb37",
+        "ebdbd3"
+      ]
+    },
+    "wind7": {
+      "frames": 57840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.09,
+      "sha256": "dd7ad8ec4902a0b5db541446257bc13ec1d675c712c04ff9793e9ee13c1a08eb",
+      "attackSample": 13,
+      "inputs": [
+        "286275",
+        "3eae50",
+        "61455e",
+        "a1369a",
+        "cc1edb",
+        "d32f96"
+      ]
+    },
+    "wind8": {
+      "frames": 29040,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -12.68,
+      "sha256": "a6571466d70c8714892d0c5f34459f05d79f171f526c1f22245084841d9fce84",
+      "attackSample": 18,
+      "inputs": [
+        "286275",
+        "61455e",
+        "6b5284",
+        "7d1172",
+        "a3bb37",
+        "ebdbd3"
+      ]
+    },
+    "wind9": {
+      "frames": 29040,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -9.49,
+      "sha256": "d0735ff2b82df424be6cb75dd5ecb81b07d834c2c8e11e61db6b59e64044b8bd",
+      "attackSample": 18,
+      "inputs": [
+        "286275",
+        "3eae50",
+        "61455e",
+        "a1369a",
+        "d32f96"
+      ]
+    },
+    "wind10": {
+      "frames": 57840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -14.11,
+      "sha256": "5d8f820825a71c5f07fe7683d698e101d5385748924c1621a9c9ab0295caf63f",
+      "attackSample": 19,
+      "inputs": [
+        "286275",
+        "61455e",
+        "6b5284",
+        "7d1172",
+        "a3bb37",
+        "ebdbd3"
+      ]
+    },
+    "wind11": {
+      "frames": 57840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -10.86,
+      "sha256": "ab534aee429a8cfad6ec6ae4d169b81ce7d9ed3e82d76185f3f8e34a47fb6fde",
+      "attackSample": 13,
+      "inputs": [
+        "286275",
+        "3eae50",
+        "61455e",
+        "a1369a",
+        "d32f96"
+      ]
+    },
+    "bolt": {
+      "frames": 21024,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -15.72,
+      "sha256": "d482d9ef3f2cc6f1563f54902760dabac8e2e2654cd382723ca31a76e7be9679",
+      "attackSample": 11,
+      "inputs": [
+        "286275",
+        "3eae50",
+        "455c42",
+        "49a159",
+        "77193b"
+      ],
+      "edits": [
+        [
+          0.0,
+          "286275",
+          1.009,
+          0.319,
+          1.67,
+          1.06
+        ],
+        [
+          0.004,
+          "77193b",
+          0.113,
+          0.51,
+          1.49,
+          0.69
+        ],
+        [
+          0.013,
+          "3eae50",
+          0.05,
+          0.452,
+          1.36,
+          0.41,
+          430,
+          4800
+        ],
+        [
+          0.049,
+          "spring",
+          0.0,
+          0.22,
+          1.51,
+          0.44
+        ]
+      ]
+    },
+    "pass": {
+      "frames": 12960,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.74,
+      "sha256": "02b8f18f9c60ed1f064c683603df394047597ab757be55b5b9be1c15cb5d29aa",
+      "attackSample": 10,
+      "inputs": [
+        "77a31d",
+        "c63a83"
+      ],
+      "edits": [
+        [
+          0.0,
+          "c63a83",
+          0.313,
+          0.47,
+          1.98,
+          0.61,
+          540,
+          13200
+        ],
+        [
+          -0.009,
+          "77a31d",
+          0.217,
+          0.39,
+          1.68,
+          0.78
+        ]
+      ]
+    },
+    "pain": {
+      "frames": 25440,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -12.65,
+      "sha256": "e4d3dafeec5cad80cce9d43e078dffa01d373647c83a55505bb8155bfccb0ec9",
+      "attackSample": 23,
+      "inputs": [
+        "77193b",
+        "8f01e6",
+        "9a0c70",
+        "a3bb37",
+        "e9d9c7",
+        "f9efd4"
+      ],
+      "edits": [
+        [
+          0.0,
+          "f9efd4",
+          0,
+          0.84,
+          1.1,
+          1.18,
+          54,
+          1700
+        ],
+        [
+          0.005,
+          "77193b",
+          0.1,
+          0.42,
+          0.76,
+          0.77
+        ],
+        [
+          0.014,
+          "panel",
+          0,
+          0.41,
+          0.76,
+          1.02
+        ],
+        [
+          0.088,
+          "a3bb37",
+          1.039,
+          0.26,
+          0.81,
+          0.39
+        ]
+      ]
+    },
+    "repair": {
+      "frames": 26880,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -15.81,
+      "sha256": "09538b91525f7a5ad63946774747b4739f8ccf3235eb5a3e85c3dc8e5e658eb6",
+      "attackSample": 19,
+      "inputs": [
+        "108092",
+        "49a159",
+        "6b5284",
+        "b8bab1",
+        "cc1edb",
+        "d19c4c",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "ebdbd3",
+          0.003,
+          0.149,
+          0.92,
+          0.79
+        ],
+        [
+          0.046,
+          "cc1edb",
+          0.0,
+          0.303,
+          0.86,
+          1.07
+        ],
+        [
+          0.146,
+          "6b5284",
+          0,
+          0.419,
+          1.37,
+          0.241
+        ],
+        [
+          0.101,
+          "108092",
+          0.04,
+          0.42,
+          1.47,
+          0.84
+        ],
+        [
+          0.296,
+          "rack",
+          0.0,
+          0.195,
+          1.31,
+          0.91
+        ],
+        [
+          0.308,
+          "d19c4c",
+          0.391,
+          0.34,
+          1.27,
+          0.64
+        ]
+      ]
+    },
+    "gate": {
+      "frames": 35808,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -15.11,
+      "sha256": "35cd72c5962ee8241e0529caf3e99f3023703c9597d756933680d4f090ef77cb",
+      "attackSample": 5,
+      "inputs": [
+        "61455e",
+        "7d1172",
+        "a3bb37",
+        "d19c4c"
+      ],
+      "edits": [
+        [
+          0.0,
+          "d19c4c",
+          0.39,
+          0.51,
+          1.01,
+          1.16
+        ],
+        [
+          0.025,
+          "7d1172",
+          0.126,
+          0.475,
+          1.12,
+          0.85
+        ],
+        [
+          0.127,
+          "61455e",
+          0.397,
+          0.589,
+          1.23,
+          0.88
+        ],
+        [
+          0.411,
+          "a3bb37",
+          0.804,
+          0.331,
+          0.85,
+          0.77
+        ]
+      ]
+    },
+    "switch": {
+      "frames": 17232,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -15.97,
+      "sha256": "936c575503a3e32b4115d5ca093cfc999f2f7c2630b24f214d8d8d1cf4acf514",
+      "attackSample": 34,
+      "inputs": [
+        "455c42",
+        "49a159",
+        "b8bab1",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "rack",
+          0,
+          0.17,
+          1.22,
+          0.93
+        ],
+        [
+          0.115,
+          "ebdbd3",
+          0.315,
+          0.17,
+          0.88,
+          0.63
+        ],
+        [
+          0.14,
+          "spring",
+          0.0,
+          0.189,
+          1.0,
+          0.61
+        ]
+      ]
+    },
+    "skid": {
+      "frames": 14976,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -13.75,
+      "sha256": "10ea63bae3c72e35cea15e48fe28f8b7ddc748fa6454bd45d162016571f45cf5",
+      "attackSample": 8,
+      "inputs": [
+        "078965",
+        "77a31d"
+      ],
+      "edits": [
+        [
+          0.0,
+          "77a31d",
+          0.183,
+          0.51,
+          1.74,
+          1.0
+        ],
+        [
+          0.041,
+          "078965",
+          0.009,
+          0.31,
+          1.43,
+          0.44
+        ]
+      ]
+    },
+    "collapse": {
+      "frames": 45168,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -18.13,
+      "sha256": "6b2fd1c0f6267dae41c4096678d93a5505f70e825062c4e79ecbaeb77fdf2db0",
+      "attackSample": 21,
+      "inputs": [
+        "61455e",
+        "a3bb37",
+        "d19c4c",
+        "f9efd4"
+      ],
+      "edits": [
+        [
+          0.0,
+          "f9efd4",
+          0,
+          0.84,
+          0.83,
+          0.97
+        ],
+        [
+          0.017,
+          "d19c4c",
+          0.34,
+          0.72,
+          0.83,
+          0.88
+        ],
+        [
+          0.085,
+          "a3bb37",
+          0.37,
+          0.82,
+          1.11,
+          0.57
+        ],
+        [
+          0.139,
+          "61455e",
+          2.779,
+          0.653,
+          1.21,
+          0.55
+        ]
+      ]
+    },
+    "clear": {
+      "frames": 63840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -18.32,
+      "sha256": "f1979c9e9de68980afcd4f3a6af6d47d879f74f2c308a11d5759137dec683dcb",
+      "attackSample": 19,
+      "inputs": [
+        "6b5284",
+        "7d1172",
+        "d19c4c",
+        "ebdbd3",
+        "f9efd4"
+      ],
+      "edits": [
+        [
+          0.0,
+          "f9efd4",
+          0.0,
+          1.4,
+          0.91,
+          1.0
+        ],
+        [
+          0.038,
+          "6b5284",
+          0,
+          1.52,
+          1.35,
+          0.67,
+          150,
+          7200
+        ],
+        [
+          0.101,
+          "7d1172",
+          0.108,
+          0.64,
+          0.91,
+          0.72
+        ],
+        [
+          0.319,
+          "ebdbd3",
+          0.314,
+          0.38,
+          0.82,
+          0.62
+        ],
+        [
+          0.571,
+          "d19c4c",
+          0.387,
+          0.72,
+          1.04,
+          0.81
+        ]
+      ]
+    },
+    "loss": {
+      "frames": 76320,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -13.74,
+      "sha256": "ac3b1c7d3d0c6001c3593baf41c622d009d0cb97d940645f59a632f0fe6e8b3a",
+      "attackSample": 23,
+      "inputs": [
+        "727620",
+        "77a31d",
+        "8f01e6",
+        "9a0c70",
+        "e9d9c7",
+        "f9efd4"
+      ],
+      "edits": [
+        [
+          0.0,
+          "panel",
+          0.0,
+          0.78,
+          0.74,
+          1.0
+        ],
+        [
+          0.024,
+          "727620",
+          1.31,
+          1.01,
+          0.79,
+          0.551,
+          120,
+          3900
+        ],
+        [
+          0.196,
+          "77a31d",
+          0.149,
+          1.18,
+          0.88,
+          0.86
+        ],
+        [
+          0.886,
+          "f9efd4",
+          0.0,
+          0.84,
+          0.77,
+          0.96
+        ]
+      ]
+    },
+    "tick": {
+      "frames": 7344,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -18.67,
+      "sha256": "2b7c190c2300bda5e1a0650fbb066d2113f1859dc3049ac21f747d24f8b2778e",
+      "attackSample": 12,
+      "inputs": [
+        "4c2715",
+        "a3bb37"
+      ],
+      "edits": [
+        [
+          0.0,
+          "4c2715",
+          0.022,
+          0.134,
+          1.25,
+          1.0
+        ],
+        [
+          0.007,
+          "a3bb37",
+          0.799,
+          0.124,
+          1.0,
+          0.51
+        ]
+      ]
+    },
+    "last": {
+      "frames": 23040,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -12.19,
+      "sha256": "ec194d3994b0062686fc89d847846c8f62844aed65be98c5153341b5637cdb87",
+      "attackSample": 16,
+      "inputs": [
+        "13bad7",
+        "6c4f16",
+        "a3bb37"
+      ],
+      "edits": [
+        [
+          0.0,
+          "a3bb37",
+          0.374,
+          0.28,
+          1.11,
+          1.0
+        ],
+        [
+          0.0,
+          "shell",
+          0.0,
+          0.2,
+          1.2,
+          0.73
+        ],
+        [
+          0.136,
+          "a3bb37",
+          0.795,
+          0.29,
+          1.03,
+          1.02
+        ],
+        [
+          0.136,
+          "shell",
+          0.0,
+          0.257,
+          1.17,
+          0.77
+        ]
+      ]
+    },
+    "board": {
+      "frames": 42720,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -16.02,
+      "sha256": "19d591ab287c21ba76aa46e2208a0b2922b751733b32d7d9c3ec02cc2c42621b",
+      "attackSample": 21,
+      "inputs": [
+        "3eae50",
+        "b7adc3",
+        "d19c4c",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "ebdbd3",
+          0.002,
+          0.145,
+          0.87,
+          0.85
+        ],
+        [
+          0.072,
+          "b7adc3",
+          0.593,
+          0.825,
+          1.19,
+          0.79
+        ],
+        [
+          0.139,
+          "3eae50",
+          0,
+          0.59,
+          1.32,
+          0.42
+        ],
+        [
+          0.324,
+          "d19c4c",
+          0.385,
+          0.394,
+          1.08,
+          0.88
+        ]
+      ]
+    },
+    "select": {
+      "frames": 4656,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -21.28,
+      "sha256": "775c3770403d3f7947a1b12d3581730de5489c08913662d54beb2761828a6157",
+      "attackSample": 12,
+      "inputs": [
+        "4c2715"
+      ],
+      "edits": [
+        [
+          0.0,
+          "4c2715",
+          0.03,
+          0.095,
+          1.27,
+          0.85
+        ]
+      ]
+    },
+    "latch": {
+      "frames": 9840,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -18.2,
+      "sha256": "8ca4b69038b642fd762b502a71e7007eaf0b499d8158f0637e23f903c77958b1",
+      "attackSample": 18,
+      "inputs": [
+        "108092",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "ebdbd3",
+          0.0,
+          0.183,
+          1.0,
+          1.0
+        ],
+        [
+          0.058,
+          "108092",
+          0.009,
+          0.187,
+          1.51,
+          0.71
+        ]
+      ]
+    },
+    "doors": {
+      "frames": 60528,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -17.1,
+      "sha256": "d213315d76c2abfdbd5c21832b03a49219156cb0bcba58164e7569ddc48b0e6b",
+      "attackSample": 95,
+      "inputs": [
+        "727620",
+        "7dd538",
+        "8f01e6",
+        "9a0c70",
+        "b055b5",
+        "e9d9c7",
+        "ebdbd3",
+        "f11911"
+      ]
+    },
+    "sole0": {
+      "frames": 12144,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -18.02,
+      "sha256": "219dcc5973eadeec0881c8891d7f5b5450175772247fa503ca1bddb3afbda89f",
+      "attackSample": 8,
+      "inputs": [
+        "5aa539",
+        "a3bb37"
+      ],
+      "edits": [
+        [
+          0.0,
+          "5aa539",
+          0.0,
+          0.293,
+          1.03,
+          1.1
+        ],
+        [
+          0.006,
+          "a3bb37",
+          0.377,
+          0.11,
+          0.73,
+          0.165,
+          160,
+          4520
+        ]
+      ]
+    },
+    "sole1": {
+      "frames": 12144,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -18.31,
+      "sha256": "da193a126f20f09b0a0c65f4cdf9c7a3806e628b781cef792034b96a37b01ca4",
+      "attackSample": 9,
+      "inputs": [
+        "a3bb37",
+        "b7758f"
+      ],
+      "edits": [
+        [
+          0.0,
+          "b7758f",
+          0.0,
+          0.297,
+          0.984,
+          1.1
+        ],
+        [
+          0.006,
+          "a3bb37",
+          0.798,
+          0.11,
+          0.769,
+          0.165,
+          160,
+          4520
+        ]
+      ]
+    },
+    "sole2": {
+      "frames": 12144,
+      "channels": 1,
+      "peak": -1.85,
+      "rms": -14.02,
+      "sha256": "c70ca2fc413cb4f39acb3139021346d4117e2fd12b5bfa83a938340b7e8491b7",
+      "attackSample": 15,
+      "inputs": [
+        "9227ba",
+        "a3bb37"
+      ],
+      "edits": [
+        [
+          0.0,
+          "9227ba",
+          1.369,
+          0.24,
+          1.047,
+          1.1
+        ],
+        [
+          0.006,
+          "a3bb37",
+          0.377,
+          0.11,
+          0.8079999999999999,
+          0.165,
+          160,
+          4520
+        ]
+      ]
+    },
+    "sole3": {
+      "frames": 12144,
+      "channels": 1,
+      "peak": -1.85,
+      "rms": -14.71,
+      "sha256": "7101bf648bf425645cef13eac3eed7c383786acd2d6b7e606b72d6d9f7f066ab",
+      "attackSample": 18,
+      "inputs": [
+        "9227ba",
+        "a3bb37"
+      ],
+      "edits": [
+        [
+          0.0,
+          "9227ba",
+          5.829,
+          0.269,
+          0.94,
+          1.1
+        ],
+        [
+          0.006,
+          "a3bb37",
+          0.798,
+          0.11,
+          0.847,
+          0.165,
+          160,
+          4520
+        ]
+      ]
+    },
+    "sole4": {
+      "frames": 12144,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -16.71,
+      "sha256": "4aaa91b8b102dbf15ccbff6b0716e37fb5c4b9e0242517c791ed7a71c82b27ec",
+      "attackSample": 10,
+      "inputs": [
+        "10ed93",
+        "8f01e6"
+      ],
+      "edits": [
+        [
+          0.0,
+          "10ed93",
+          2.621,
+          0.208,
+          0.85,
+          1.1
+        ],
+        [
+          0.008,
+          "8f01e6",
+          4.364,
+          0.26,
+          0.692,
+          0.42,
+          60,
+          2050
+        ]
+      ]
+    },
+    "sole5": {
+      "frames": 12144,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -17.48,
+      "sha256": "4cd632a50302d6a78d462dd17e91738410d4ff6f4daef7d6c2f80f351a6f8fa5",
+      "attackSample": 19,
+      "inputs": [
+        "10ed93",
+        "8f01e6"
+      ],
+      "edits": [
+        [
+          0.0,
+          "10ed93",
+          3.879,
+          0.193,
+          0.9,
+          1.1
+        ],
+        [
+          0.008,
+          "8f01e6",
+          9.699,
+          0.26,
+          0.692,
+          0.42,
+          60,
+          2050
+        ]
+      ]
+    },
+    "pressure": {
+      "frames": 3317760,
+      "channels": 2,
+      "peak": -2.71,
+      "rms": -13.34,
+      "sha256": "3c744465406d3ca8de28682c4e896f452fadadc6ea31929366ec038e48441cfc",
+      "seam": 0.0,
+      "inputs": [],
+      "score": "eyesplit"
+    },
+    "pulse": {
+      "frames": 552960,
+      "channels": 2,
+      "peak": -5.02,
+      "rms": -15.6,
+      "sha256": "8440b847bc1a7354f29428b8d2a2b649dd88bc66681bafac193935b3b4bdbb42",
+      "seam": 0.0,
+      "inputs": [],
+      "score": "eyesplit"
+    },
+    "boiler": {
+      "frames": 307200,
+      "channels": 2,
+      "peak": -0.49,
+      "rms": -16.57,
+      "sha256": "d6e93f6998c97a4ed8ea2d6541bcd867da1358b8b3d3ed70560547e922e9e740",
+      "seam": 0.0,
+      "inputs": [
+        "1de5fa",
+        "41b81a"
+      ]
+    },
+    "gallery": {
+      "frames": 307200,
+      "channels": 2,
+      "peak": -0.49,
+      "rms": -17.98,
+      "sha256": "e498843f4d54ea328f03557ddfc5b295c04d06c205e26b552e9a710272f36b81",
+      "seam": 0.0,
+      "inputs": [
+        "41b81a"
+      ]
+    },
+    "platform": {
+      "frames": 307200,
+      "channels": 2,
+      "peak": -0.49,
+      "rms": -17.2,
+      "sha256": "56e9f62dbb26a6a899b3bc187a584873aa8b8cf230b169e20d99ef3234f0e345",
+      "seam": 0.0,
+      "inputs": [
+        "41b81a"
+      ]
+    },
+    "traction": {
+      "frames": 89280,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -11.55,
+      "sha256": "8d3eb379f8108e105d252f2e7e1e395ffa26072517abf34f1bca654427b8c5d8",
+      "attackSample": 9,
+      "inputs": [
+        "132b55",
+        "41b81a",
+        "455c42",
+        "49a159",
+        "a3bb37"
+      ]
+    },
+    "arrival_gallery": {
+      "frames": 47520,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -16.06,
+      "sha256": "1615e05c648051c67bcf7264be7707300d6fe5ceee7f75bec783740af4cddabe",
+      "attackSample": 18,
+      "inputs": [
+        "3eae50",
+        "727620",
+        "ebdbd3"
+      ],
+      "edits": [
+        [
+          0.0,
+          "ebdbd3",
+          0.0,
+          0.143,
+          1.0,
+          0.82
+        ],
+        [
+          0.047,
+          "727620",
+          0.83,
+          1.44,
+          1.99,
+          0.89
+        ],
+        [
+          0.499,
+          "3eae50",
+          0.003,
+          0.5,
+          1.16,
+          0.47
+        ]
+      ]
+    },
+    "arrival_platform": {
+      "frames": 52800,
+      "channels": 1,
+      "peak": 0.0,
+      "rms": -17.08,
+      "sha256": "cae246905feb0f43dc460b2435989dfe315b6d0aadba4b5975032851147c9bcc",
+      "attackSample": 17,
+      "inputs": [
+        "455c42",
+        "49a159",
+        "6b5284",
+        "7d1172",
+        "a3bb37"
+      ],
+      "edits": [
+        [
+          0.0,
+          "spring",
+          0.0,
+          0.14,
+          1.17,
+          0.9
+        ],
+        [
+          0.033,
+          "6b5284",
+          0.002,
+          1.09,
+          1.36,
+          0.71
+        ],
+        [
+          0.187,
+          "7d1172",
+          0.11,
+          0.721,
+          1.13,
+          0.77
+        ],
+        [
+          0.48,
+          "a3bb37",
+          0.803,
+          0.36,
+          1.22,
+          0.55
+        ]
+      ]
+    }
+  },
+  "credits": {
+    "078965": {
+      "id": "0789650f-513c-4cad-9c57-1dba877baa90",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/591524",
+      "url": "https://cdn.freesound.org/previews/591/591524_4921277-hq.mp3",
+      "creator": "Rudmer_Rotteveel",
+      "creator_url": "https://freesound.org/people/Rudmer_Rotteveel",
+      "title": "Ratchet Wrench Avg Speed Multiple",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 6536,
+      "name": "field/078965-ratchet-wrench-avg-speed-multiple.mp3",
+      "sha256": "9715211a924ba278233910fe5ba983ad7936e4f792dd371937620c2c470f784a",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/0789650f-513c-4cad-9c57-1dba877baa90",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "108092": {
+      "id": "108092b3-8eec-460c-ac87-88fb5e37b9ac",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/ldezem/sounds/386206",
+      "url": "https://cdn.freesound.org/previews/386/386206_1655965-hq.mp3",
+      "creator": "ldezem",
+      "creator_url": "https://freesound.org/people/ldezem",
+      "title": "Ratchet - Stahlwille - Tighten 1",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1479,
+      "name": "field/108092-ratchet-stahlwille-tighten-1.mp3",
+      "sha256": "c50c6cf039ed2ee235a4d0084d4a5bcdbe1c8cc588e4efe25c7cd286020aa0fa",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/108092b3-8eec-460c-ac87-88fb5e37b9ac",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "10ed93": {
+      "id": "10ed93c3-ee42-48c1-8f80-c6b89522b800",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/14GPanskaHonc_Petr/sounds/419165",
+      "url": "https://cdn.freesound.org/previews/419/419165_8353567-hq.mp3",
+      "creator": "14GPanskaHonc_Petr",
+      "creator_url": "https://freesound.org/people/14GPanskaHonc_Petr",
+      "title": "02-Man fast walking concrete.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 14521,
+      "name": "field/10ed93-02-man-fast-walking-concrete-wav.mp3",
+      "sha256": "ea46c8a28d568acdda7210eda5e3f93e179cc7cc474a53bc3536d076da2bb57a",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/10ed93c3-ee42-48c1-8f80-c6b89522b800",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "132b55": {
+      "id": "132b55e5-8d0f-4511-8f34-c220866ae61e",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/15GPanskaHladikova_Danuse/sounds/461143",
+      "url": "https://cdn.freesound.org/previews/461/461143_9675614-hq.mp3",
+      "creator": "15GPanskaHladikova_Danuse",
+      "creator_url": "https://freesound.org/people/15GPanskaHladikova_Danuse",
+      "title": "15_metro_line_C_departure.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 19936,
+      "name": "field/132b55-15-metro-line-c-departure-wav.mp3",
+      "sha256": "394ee0eb0a97bc03fdc4ff80ed42847771f96f354244869c6155504f6b93576a",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/132b55e5-8d0f-4511-8f34-c220866ae61e",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "13bad7": {
+      "id": "13bad73f-778d-438e-a18b-a57aab155095",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/j1987/sounds/140714",
+      "url": "https://cdn.freesound.org/previews/140/140714_367313-hq.mp3",
+      "creator": "j1987",
+      "creator_url": "https://freesound.org/people/j1987",
+      "title": "Metal Impact",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 351,
+      "name": "field/13bad7-metal-impact.mp3",
+      "sha256": "d2f6410f55dea2459792aa8d59dc9074e05682b6fab8f6b541c152030965c08c",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/13bad73f-778d-438e-a18b-a57aab155095",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "1de5fa": {
+      "id": "1de5fade-6cc0-44fb-bf63-10601d33c935",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/goose278/sounds/165167",
+      "url": "https://cdn.freesound.org/previews/165/165167_2994289-hq.mp3",
+      "creator": "goose278",
+      "creator_url": "https://freesound.org/people/goose278",
+      "title": "tractor connecting to trailer with air brk.WAV",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 13138,
+      "name": "field/1de5fa-tractor-connecting-to-trailer-with-air-brk-wav.mp3",
+      "sha256": "449fad830f945f42f1e3f6d98032c0219e7374d3413362bf6635a9aecdaa5d11",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/1de5fade-6cc0-44fb-bf63-10601d33c935",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "2204ba": {
+      "id": "2204ba42-c96d-4ff3-9b6b-c7fa0f45e096",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/tyballer92/sounds/673329",
+      "url": "https://cdn.freesound.org/previews/673/673329_1696610-hq.mp3",
+      "creator": "tyballer92",
+      "creator_url": "https://freesound.org/people/tyballer92",
+      "title": "Metallic Scrape Slide",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1732,
+      "name": "field/2204ba-metallic-scrape-slide.mp3",
+      "sha256": "7b5e057e7dc730ab91b9366b71843ec59af5004bfb782053227aa59226acc864",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/2204ba42-c96d-4ff3-9b6b-c7fa0f45e096",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "286275": {
+      "id": "286275ae-be98-468b-ac13-7e728d6d20e4",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/okpato123/sounds/801435",
+      "url": "https://cdn.freesound.org/previews/801/801435_17244242-hq.mp3",
+      "creator": "okpato123",
+      "creator_url": "https://freesound.org/people/okpato123",
+      "title": "air brake sound effect",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 2304,
+      "name": "field/286275-air-brake-sound-effect.mp3",
+      "sha256": "1db922421fd4aa844203697ba0ddc91084ab8dc9ef37dd656460b96c7a9e3505",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/286275ae-be98-468b-ac13-7e728d6d20e4",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "29b0cd": {
+      "id": "29b0cd75-a4fa-4495-aca2-f0a5a7d9cf14",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/acidsnowflake/sounds/402789",
+      "url": "https://cdn.freesound.org/previews/402/402789_7111288-hq.mp3",
+      "creator": "acidsnowflake",
+      "creator_url": "https://freesound.org/people/acidsnowflake",
+      "title": "Small pistol gunshot indoors",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 3040,
+      "name": "field/29b0cd-small-pistol-gunshot-indoors.mp3",
+      "sha256": "058a1196e86452e67fe2588f1247e69e0ffd7687e07b93ce737bd62d1df60b4f",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/29b0cd75-a4fa-4495-aca2-f0a5a7d9cf14",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "3eae50": {
+      "id": "3eae503b-e756-4e70-a2e8-1c7209ca18d9",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/totalcult/sounds/388568",
+      "url": "https://cdn.freesound.org/previews/388/388568_14360-hq.mp3",
+      "creator": "totalcult",
+      "creator_url": "https://freesound.org/people/totalcult",
+      "title": "Train Air Brake 01.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 3707,
+      "name": "field/3eae50-train-air-brake-01-wav.mp3",
+      "sha256": "ec4a9de30707a7bf3f4289427daec12a043d308a03253987b8a7d65ba5283c62",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/3eae503b-e756-4e70-a2e8-1c7209ca18d9",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "41b81a": {
+      "id": "41b81ae9-4f10-4eea-945e-56830ba63ebd",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/Sandermotions/sounds/275442",
+      "url": "https://cdn.freesound.org/previews/275/275442_1402315-hq.mp3",
+      "creator": "Sandermotions",
+      "creator_url": "https://freesound.org/people/Sandermotions",
+      "title": "Two electric trains departing.WAV",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 65344,
+      "name": "field/41b81a-two-electric-trains-departing-wav.mp3",
+      "sha256": "993599027d3c77ac812c8bf2d9a6894da8fbda4e62aa6f0ad7f5fa504da582cd",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/41b81ae9-4f10-4eea-945e-56830ba63ebd",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "455c42": {
+      "id": "455c422c-0e94-44c0-a39a-4365385fa1c2",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/craigsmith/sounds/675628",
+      "url": "https://cdn.freesound.org/previews/675/675628_2524442-hq.mp3",
+      "creator": "craigsmith",
+      "creator_url": "https://freesound.org/people/craigsmith",
+      "title": "S25-15 Cocking bolt-action rifle; indoors.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 3908,
+      "name": "field/455c42-s25-15-cocking-bolt-action-rifle-indoors-wav.mp3",
+      "sha256": "d6e167b03e72cc3fe9cde652d65201373e777aeff8e593aa5c136f283e1a64d9",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/455c422c-0e94-44c0-a39a-4365385fa1c2",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "4941c4": {
+      "id": "4941c47b-b2b8-4953-9111-e141029baea3",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/cedarstudios/sounds/148841",
+      "url": "https://cdn.freesound.org/previews/148/148841_2676248-hq.mp3",
+      "creator": "cedarstudios",
+      "creator_url": "https://freesound.org/people/cedarstudios",
+      "title": "shotgun targetside.mp3",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 15530,
+      "name": "field/4941c4-shotgun-targetside-mp3.mp3",
+      "sha256": "55435a809ea25a839b52b16d69dd1c14b00f528a4e225630ba54126b46377223",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/4941c47b-b2b8-4953-9111-e141029baea3",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "49a159": {
+      "id": "49a159da-4237-448c-a2f1-474149ce44a7",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/MHockett/sounds/249161",
+      "url": "https://cdn.freesound.org/previews/249/249161_4557650-hq.mp3",
+      "creator": "MHockett",
+      "creator_url": "https://freesound.org/people/MHockett",
+      "title": "BrowningABolt_Action.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 2375,
+      "name": "field/49a159-browningabolt-action-wav.mp3",
+      "sha256": "5d54a4cdacac356ef630712a3a86e915d0eb3cb43a70fd108559bc37745d6742",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/49a159da-4237-448c-a2f1-474149ce44a7",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "4c2715": {
+      "id": "4c271590-12a0-42dc-8104-c99d5a1baf8b",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/ldezem/sounds/386203",
+      "url": "https://cdn.freesound.org/previews/386/386203_1655965-hq.mp3",
+      "creator": "ldezem",
+      "creator_url": "https://freesound.org/people/ldezem",
+      "title": "Ratchet - Vlc - Tighten 1",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1479,
+      "name": "field/4c2715-ratchet-vlc-tighten-1.mp3",
+      "sha256": "59c93996a43e35759a8abb19315c05d9a9e3275e5b9007af7ad5c95980624bd7",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/4c271590-12a0-42dc-8104-c99d5a1baf8b",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "5aa539": {
+      "id": "5aa539ef-19c9-4c5f-a420-eb61e11cb35b",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/Yoyodaman234/sounds/166507",
+      "url": "https://cdn.freesound.org/previews/166/166507_2792951-hq.mp3",
+      "creator": "Yoyodaman234",
+      "creator_url": "https://freesound.org/people/Yoyodaman234",
+      "title": "concrete footstep 3",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 476,
+      "name": "field/5aa539-concrete-footstep-3.mp3",
+      "sha256": "04b0f8c35c40895549530456e30343cb4adc0e12192ce08f704fad77e1921652",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/5aa539ef-19c9-4c5f-a420-eb61e11cb35b",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "61455e": {
+      "id": "61455eb1-6e67-4359-9c02-ed4e19c53ac1",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/kyles/sounds/454148",
+      "url": "https://cdn.freesound.org/previews/454/454148_612689-hq.mp3",
+      "creator": "kyles",
+      "creator_url": "https://freesound.org/people/kyles",
+      "title": "ratchet pulley winch pull metal plastic junk slide rattle.flac",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 3834,
+      "name": "field/61455e-ratchet-pulley-winch-pull-metal-plastic-junk-slide-rattl.mp3",
+      "sha256": "4dd6784b627318eb85f0c0a6cb8ceb2c77cc346f113bbfb39b58b640a3821495",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/61455eb1-6e67-4359-9c02-ed4e19c53ac1",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "6b5284": {
+      "id": "6b5284ff-52e9-401e-9b10-953c2f67f6ad",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/rabbydaw/sounds/504865",
+      "url": "https://cdn.freesound.org/previews/504/504865_7708176-hq.mp3",
+      "creator": "rabbydaw",
+      "creator_url": "https://freesound.org/people/rabbydaw",
+      "title": "air_brakes_loud_fade_out.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 5500,
+      "name": "field/6b5284-air-brakes-loud-fade-out-wav.mp3",
+      "sha256": "0ea51edef294c8bc6ed5ce7d26ccf179a936035d7fb51166dd9463d2a3703365",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/6b5284ff-52e9-401e-9b10-953c2f67f6ad",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "6c4f16": {
+      "id": "6c4f1624-0d6b-4640-9a09-09bf75e0347c",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/magnuswaker/sounds/614063",
+      "url": "https://cdn.freesound.org/previews/614/614063_11537497-hq.mp3",
+      "creator": "magnuswaker",
+      "creator_url": "https://freesound.org/people/magnuswaker",
+      "title": "Heavy Metal Impact 2",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1455,
+      "name": "field/6c4f16-heavy-metal-impact-2.mp3",
+      "sha256": "79efb6e40bc5d64959a3619b6d1dd2295178777f652050b70b7ff023b4aa6df0",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/6c4f1624-0d6b-4640-9a09-09bf75e0347c",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "727620": {
+      "id": "72762042-2dac-4406-b406-c2a75a491c80",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/kyles/sounds/637583",
+      "url": "https://cdn.freesound.org/previews/637/637583_612689-hq.mp3",
+      "creator": "kyles",
+      "creator_url": "https://freesound.org/people/kyles",
+      "title": "gate big rusty metal door garage open heavy creak rattle.flac",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 6339,
+      "name": "field/727620-gate-big-rusty-metal-door-garage-open-heavy-creak-rattle.mp3",
+      "sha256": "81be92a4a57032e58702c055a6f41aa4034ca748500c48f3d159af8a9a22c8c8",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/72762042-2dac-4406-b406-c2a75a491c80",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "77193b": {
+      "id": "77193be1-ff92-4cb9-b190-636099fad3f3",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/newagesoup/sounds/337841",
+      "url": "https://cdn.freesound.org/previews/337/337841_4067257-hq.mp3",
+      "creator": "newagesoup",
+      "creator_url": "https://freesound.org/people/newagesoup",
+      "title": "small-metal-scrape-04.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1261,
+      "name": "field/77193b-small-metal-scrape-04-wav.mp3",
+      "sha256": "8b9d932cd0ad0e79665aab1948626e7e9ef31d2b69c6cd711d2596fca3f1bfe6",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/77193be1-ff92-4cb9-b190-636099fad3f3",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "77a31d": {
+      "id": "77a31d06-abec-4562-a0e6-9c104a5bcdf8",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/newagesoup/sounds/337829",
+      "url": "https://cdn.freesound.org/previews/337/337829_4067257-hq.mp3",
+      "creator": "newagesoup",
+      "creator_url": "https://freesound.org/people/newagesoup",
+      "title": "long-metal-scrape-03.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 10173,
+      "name": "field/77a31d-long-metal-scrape-03-wav.mp3",
+      "sha256": "e09043897628271e4bdd1d589cf193acd2680770d8a2631ff9accc9d6981ca94",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/77a31d06-abec-4562-a0e6-9c104a5bcdf8",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "7d1172": {
+      "id": "7d1172ef-5596-4715-9cdc-b93b97c7e7f3",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/AslakHostaker/sounds/395042",
+      "url": "https://cdn.freesound.org/previews/395/395042_7487276-hq.mp3",
+      "creator": "AslakHostaker",
+      "creator_url": "https://freesound.org/people/AslakHostaker",
+      "title": "Turn crank_Old_Metal_Machine_Loop.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 6720,
+      "name": "field/7d1172-turn-crank-old-metal-machine-loop-wav.mp3",
+      "sha256": "cab536cc787aba236c6a8534f07a81af15ee6492bf14b64faf7c480a78f19a5c",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/7d1172ef-5596-4715-9cdc-b93b97c7e7f3",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "7dd538": {
+      "id": "7dd53853-1169-418d-8cc6-9fa88e0f4f0f",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/VIPERSTRONG/sounds/655733",
+      "url": "https://cdn.freesound.org/previews/655/655733_13815154-hq.mp3",
+      "creator": "VIPERSTRONG",
+      "creator_url": "https://freesound.org/people/VIPERSTRONG",
+      "title": "Bolt Action 1.0.mp3",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1678,
+      "name": "field/7dd538-bolt-action-1-0-mp3.mp3",
+      "sha256": "3ff73b889ea07618337c488f2ffbbf2d000cb9b081248a3ab1e4767e451f9486",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/7dd53853-1169-418d-8cc6-9fa88e0f4f0f",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "8f01e6": {
+      "id": "8f01e695-aaa9-4cbc-8518-1ec542eb0db5",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/hello_flowers/sounds/39473",
+      "url": "https://cdn.freesound.org/previews/39/39473_199517-hq.mp3",
+      "creator": "hello_flowers",
+      "creator_url": "https://freesound.org/people/hello_flowers",
+      "title": "0129_Walking on Metal 1.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 14510,
+      "name": "field/8f01e6-0129-walking-on-metal-1-wav.mp3",
+      "sha256": "529220e030c22768fe7bdb90822dbf7eb9bc3b9511f658898ede5c523be89d83",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/8f01e695-aaa9-4cbc-8518-1ec542eb0db5",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "9227ba": {
+      "id": "9227ba7a-d84b-47ad-8aea-041829cd0a8d",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/martian/sounds/19310",
+      "url": "https://cdn.freesound.org/previews/19/19310_84709-hq.mp3",
+      "creator": "martian",
+      "creator_url": "https://freesound.org/people/martian",
+      "title": "FX_030908 running on metal .aiff",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 12091,
+      "name": "field/9227ba-fx-030908-running-on-metal-aiff.mp3",
+      "sha256": "f86116b0f0ffbbccc0b0de216290468c62ba76b2a98d6fd68448b568a1d9948b",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/9227ba7a-d84b-47ad-8aea-041829cd0a8d",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "9a0c70": {
+      "id": "9a0c70b7-09da-4d3c-bd1c-70e35bcdf958",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/ronnyver/sounds/488589",
+      "url": "https://cdn.freesound.org/previews/488/488589_7015196-hq.mp3",
+      "creator": "ronnyver",
+      "creator_url": "https://freesound.org/people/ronnyver",
+      "title": "Hard metal impact",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1437,
+      "name": "field/9a0c70-hard-metal-impact.mp3",
+      "sha256": "933e2d841ab098129ff471ea0940ef68d6eca5824ac1dc82148f771901cb4b5b",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/9a0c70b7-09da-4d3c-bd1c-70e35bcdf958",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "a1369a": {
+      "id": "a1369abe-d98f-457c-a22f-1f8e5dd9db5c",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/sentryx86/sounds/52199",
+      "url": "https://cdn.freesound.org/previews/52/52199_626508-hq.mp3",
+      "creator": "sentryx86",
+      "creator_url": "https://freesound.org/people/sentryx86",
+      "title": "Metal Scraping Metal.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 7128,
+      "name": "field/a1369a-metal-scraping-metal-wav.mp3",
+      "sha256": "5f7da5c1884f46b42c110cabeb1b9cb738cad00d524aeda974632f018c2be700",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/a1369abe-d98f-457c-a22f-1f8e5dd9db5c",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "a3bb37": {
+      "id": "a3bb371e-aada-4665-aca4-4584ab3097fa",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/j1987/sounds/178843",
+      "url": "https://cdn.freesound.org/previews/178/178843_367313-hq.mp3",
+      "creator": "j1987",
+      "creator_url": "https://freesound.org/people/j1987",
+      "title": "pipeshake.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 14195,
+      "name": "field/a3bb37-pipeshake-wav.mp3",
+      "sha256": "81b3287411cfb538569184fd8c0d4a6129ada4ce8d24da7c12fcbb32f4e067a7",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/a3bb371e-aada-4665-aca4-4584ab3097fa",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "a53f74": {
+      "id": "a53f74e3-58c1-49eb-ba5f-59db36389544",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/chris_81/sounds/388051",
+      "url": "https://cdn.freesound.org/previews/388/388051_82256-hq.mp3",
+      "creator": "chris_81",
+      "creator_url": "https://freesound.org/people/chris_81",
+      "title": "gunshot indoors.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 10960,
+      "name": "field/a53f74-gunshot-indoors-wav.mp3",
+      "sha256": "0a0d93d52303f8b5f2030a37163e0c4d47195c33053714da10da5f029567a891",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/a53f74e3-58c1-49eb-ba5f-59db36389544",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "b055b5": {
+      "id": "b055b501-74d6-4f26-b756-7f5f8beca0fd",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/iamaviolin/sounds/439494",
+      "url": "https://cdn.freesound.org/previews/439/439494_6470379-hq.mp3",
+      "creator": "iamaviolin",
+      "creator_url": "https://freesound.org/people/iamaviolin",
+      "title": "Train Door Closing",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1776,
+      "name": "field/b055b5-train-door-closing.mp3",
+      "sha256": "10e052eff3f7d60b9102ff7968f746ac0a69d917ff688abbadb39b263f2ddcb9",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/b055b501-74d6-4f26-b756-7f5f8beca0fd",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "b7758f": {
+      "id": "b7758ff8-0a90-4058-ba71-3faa0764b0b0",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/Yoyodaman234/sounds/166506",
+      "url": "https://cdn.freesound.org/previews/166/166506_2792951-hq.mp3",
+      "creator": "Yoyodaman234",
+      "creator_url": "https://freesound.org/people/Yoyodaman234",
+      "title": "concrete footstep 4",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 420,
+      "name": "field/b7758f-concrete-footstep-4.mp3",
+      "sha256": "bf4adf390fb185081a3e5d1f91db8a48d932a007589898192f49ae98bba8461f",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/b7758ff8-0a90-4058-ba71-3faa0764b0b0",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "b7adc3": {
+      "id": "b7adc32e-3356-4130-8263-e5f58695d170",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/leonelmail/sounds/429130",
+      "url": "https://cdn.freesound.org/previews/429/429130_4437257-hq.mp3",
+      "creator": "leonelmail",
+      "creator_url": "https://freesound.org/people/leonelmail",
+      "title": "Spring Loaded Metal Door Creak Open Close 02",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 9522,
+      "name": "field/b7adc3-spring-loaded-metal-door-creak-open-close-02.mp3",
+      "sha256": "9ec2523d78061c2609e7b4bddf546ea6a5be93959f7507657c3c5407b2afd6ec",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/b7adc32e-3356-4130-8263-e5f58695d170",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "b8bab1": {
+      "id": "b8bab145-5668-461c-9510-b008e1c5e4bd",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/Krovi/sounds/613801",
+      "url": "https://cdn.freesound.org/previews/613/613801_2338259-hq.mp3",
+      "creator": "Krovi",
+      "creator_url": "https://freesound.org/people/Krovi",
+      "title": "Shotgun Rack Sample.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 845,
+      "name": "field/b8bab1-shotgun-rack-sample-wav.mp3",
+      "sha256": "a01e5ec37048d2a174a000649cd0c9330fd420b75568c5aff6563d50c7e7e526",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/b8bab145-5668-461c-9510-b008e1c5e4bd",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "c63a83": {
+      "id": "c63a83dc-a38c-4eef-b134-63d061e23059",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/BehanSean/sounds/422437",
+      "url": "https://cdn.freesound.org/previews/422/422437_6613494-hq.mp3",
+      "creator": "BehanSean",
+      "creator_url": "https://freesound.org/people/BehanSean",
+      "title": "metal scrape 2.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1133,
+      "name": "field/c63a83-metal-scrape-2-wav.mp3",
+      "sha256": "374555e4262c17db580079fae846a85baf8a00467319077697dec1f45cf6eae1",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/c63a83dc-a38c-4eef-b134-63d061e23059",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "cc1edb": {
+      "id": "cc1edba1-a53b-4aa0-9c06-e7942b31ff96",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/591529",
+      "url": "https://cdn.freesound.org/previews/591/591529_4921277-hq.mp3",
+      "creator": "Rudmer_Rotteveel",
+      "creator_url": "https://freesound.org/people/Rudmer_Rotteveel",
+      "title": "Ratchet Wrench Fast Multiple",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 5071,
+      "name": "field/cc1edb-ratchet-wrench-fast-multiple.mp3",
+      "sha256": "f48e30564911c14252dd112e2f73924317af1b769b6a79100b566c8a528610f0",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/cc1edba1-a53b-4aa0-9c06-e7942b31ff96",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "d19c4c": {
+      "id": "d19c4cf1-d402-4dc1-a6e3-5a5b473609d6",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/newagesoup/sounds/337842",
+      "url": "https://cdn.freesound.org/previews/337/337842_4067257-hq.mp3",
+      "creator": "newagesoup",
+      "creator_url": "https://freesound.org/people/newagesoup",
+      "title": "small-metal-scrape-02.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1810,
+      "name": "field/d19c4c-small-metal-scrape-02-wav.mp3",
+      "sha256": "6b70dfc347858046e65076959c8f040d0bfde94da8127ef202068f8531be86df",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/d19c4cf1-d402-4dc1-a6e3-5a5b473609d6",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "d32f96": {
+      "id": "d32f9691-6f94-4919-bdb8-a52c4ed2dfce",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/AlaskaRobotics/sounds/551497",
+      "url": "https://cdn.freesound.org/previews/551/551497_1282865-hq.mp3",
+      "creator": "AlaskaRobotics",
+      "creator_url": "https://freesound.org/people/AlaskaRobotics",
+      "title": "ratchet socket wrench tool",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1273,
+      "name": "field/d32f96-ratchet-socket-wrench-tool.mp3",
+      "sha256": "d8cb545a0c07a79c838d3a482b178c4cdc5011b9b79e1599a6265ec4a11549cb",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/d32f9691-6f94-4919-bdb8-a52c4ed2dfce",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "e9d9c7": {
+      "id": "e9d9c7de-2a0e-4488-9468-b7b96214771a",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/Sheyvan/sounds/569406",
+      "url": "https://cdn.freesound.org/previews/569/569406_3248005-hq.mp3",
+      "creator": "Sheyvan",
+      "creator_url": "https://freesound.org/people/Sheyvan",
+      "title": "Metal Impact Container 1 4.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 3000,
+      "name": "field/e9d9c7-metal-impact-container-1-4-wav.mp3",
+      "sha256": "4124cd2de699dc01f0da820fca22bf85f7c0c1083deb4452027e71da3f9ce007",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/e9d9c7de-2a0e-4488-9468-b7b96214771a",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "ear/key2": {
+      "id": "key2",
+      "voice": "switch/electronic",
+      "seed": 3132,
+      "command": [
+        "-B",
+        "-m",
+        "earshot",
+        "make",
+        "a mechanical switch click",
+        "--sound",
+        "switch/electronic",
+        "--seed",
+        "3132",
+        "--mono",
+        "-o",
+        "key2.wav"
+      ],
+      "sha256": "b5183b8e16d4254b1e96f544902e623c9304febfae0039f4185636ea8426ce11",
+      "method": "Earshot CPU render",
+      "name": "earshot/key2.wav"
+    },
+    "ear/rack": {
+      "id": "rack",
+      "voice": "ratchet/wrench",
+      "seed": 9985,
+      "command": [
+        "-B",
+        "-m",
+        "earshot",
+        "make",
+        "a ratchet tightening with several small clicks",
+        "--sound",
+        "ratchet/wrench",
+        "--seed",
+        "9985",
+        "--mono",
+        "-o",
+        "rack.wav"
+      ],
+      "sha256": "c9fcc72023cf0488b80dfb73fa66a76a8cf4ea00376cf12b14668ea7dcbbe9c7",
+      "method": "Earshot CPU render",
+      "name": "earshot/rack.wav"
+    },
+    "ebdbd3": {
+      "id": "ebdbd394-541b-433d-850d-d4c5400ccc08",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/j1987/sounds/106116",
+      "url": "https://cdn.freesound.org/previews/106/106116_367313-hq.mp3",
+      "creator": "j1987",
+      "creator_url": "https://freesound.org/people/j1987",
+      "title": "metalgate.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 1183,
+      "name": "field/ebdbd3-metalgate-wav.mp3",
+      "sha256": "9668085e6e48f40ffddbd61cd0c8e1418301dbbbe7cde4861b09a19a527f099a",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/ebdbd394-541b-433d-850d-d4c5400ccc08",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "f11911": {
+      "id": "f119118e-3eb9-46f7-96d5-eac061006389",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/iamaviolin/sounds/439499",
+      "url": "https://cdn.freesound.org/previews/439/439499_6470379-hq.mp3",
+      "creator": "iamaviolin",
+      "creator_url": "https://freesound.org/people/iamaviolin",
+      "title": "Train Door Opening",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 3529,
+      "name": "field/f11911-train-door-opening.mp3",
+      "sha256": "9de7cf2fefffade30164be63e020e855574a1d6948c2f0c46dca25561a863d0c",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/f119118e-3eb9-46f7-96d5-eac061006389",
+      "method": "Openverse discovery and Real SFX analysis"
+    },
+    "f9efd4": {
+      "id": "f9efd490-bbc4-442a-a0cc-25c32b9b8bf5",
+      "source": "freesound",
+      "foreign_landing_url": "https://freesound.org/people/TrygveN/sounds/235440",
+      "url": "https://cdn.freesound.org/previews/235/235440_2183761-hq.mp3",
+      "creator": "TrygveN",
+      "creator_url": "https://freesound.org/people/TrygveN",
+      "title": "Clang!.wav",
+      "license": "cc0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "duration": 5082,
+      "name": "field/f9efd4-clang-wav.mp3",
+      "sha256": "a149d615de30018c371666de5b3c0afd5111657508bc5990d989aa8e55f9ab37",
+      "landing_page_cc0": true,
+      "openverse": "https://openverse.org/audio/f9efd490-bbc4-442a-a0cc-25c32b9b8bf5",
+      "method": "Openverse discovery and Real SFX analysis"
+    }
+  },
+  "workshop": {
+    "sha256": "ea7fb184b2a6ba403ac62eaf87ed7b8b0d24bb7200b22af473614fb342ef9dde",
+    "events": [
+      [
+        "f11911",
+        0.24,
+        "Coach valve",
+        0.175,
+        0.407
+      ],
+      [
+        "b055b5",
+        0.796,
+        "Berlin coach",
+        0.802,
+        0.491
+      ],
+      [
+        "7dd538",
+        0.976,
+        "Lock pin",
+        1.004,
+        0.171
+      ],
+      [
+        "b8bab1",
+        2.4,
+        "Extractor",
+        0.089,
+        0.168
+      ],
+      [
+        "49a159",
+        2.505,
+        "Closing detent",
+        1.607,
+        0.193
+      ],
+      [
+        "e9d9c7",
+        3.9,
+        "Cabinet",
+        0.0,
+        0.762
+      ],
+      [
+        "9a0c70",
+        3.9,
+        "Striking plate",
+        0.117,
+        0.414
+      ],
+      [
+        "8f01e6",
+        4.151,
+        "Side bounce",
+        4.364,
+        0.247
+      ],
+      [
+        "455c42",
+        5.6,
+        "Safety spring",
+        0.181,
+        0.175
+      ],
+      [
+        "49a159",
+        5.732,
+        "Lock tongue",
+        0.705,
+        0.194
+      ],
+      [
+        "13bad7",
+        7.0,
+        "Shield strike",
+        0.0,
+        0.27
+      ],
+      [
+        "6c4f16",
+        7.0,
+        "Thin wall",
+        0.07,
+        0.42
+      ]
+    ]
+  },
+  "tools": {
+    "Earshot": {
+      "url": "https://github.com/Leonxlnx/earshot",
+      "revision": "613c86743cc912c1dbbbf7a8c54ac472184b5b05"
+    },
+    "Real SFX": {
+      "url": "https://github.com/Clipwing/skills/tree/edbefcbc3474869e6cc1e8a7ca583b0efd0dab7e/skills/real-sfx",
+      "revision": "edbefcbc3474869e6cc1e8a7ca583b0efd0dab7e"
+    },
+    "Openverse": {
+      "url": "https://openverse.org/",
+      "selection": "Audio tagged CC0, with confirmation on its original page. 48 kHz edit from the credited preview."
+    }
+  }
+}

@@ -25,6 +25,7 @@ mod station;
 mod tool;
 mod trace;
 mod vfx;
+mod wing;
 pub(crate) use profile::check_slot;
 use sound::Cue;
 const NESTS: [Vec2; 3] = [

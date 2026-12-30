@@ -7,6 +7,8 @@ use std::f32::consts::PI;
 #[derive(Component, Clone, Copy)]
 pub(super) enum Part {
     Weapon,
+    Gauntlet,
+    Vane(usize),
     Jacket(f32),
     Seal,
     BurstRay(usize),
@@ -87,6 +89,22 @@ pub(super) fn setup(
         (Part::Flash, flash()),
     ] {
         cmds.spawn((ChildOf(weapon), part, opaque(meshes.add(shape.mesh()))));
+    }
+    let guard = cmds
+        .spawn((
+            ChildOf(cam),
+            Part::Gauntlet,
+            Transform::IDENTITY,
+            Visibility::Hidden,
+            opaque(meshes.add(wing::gauntlet().mesh())),
+        ))
+        .id();
+    for i in 0..wing::N {
+        cmds.spawn((
+            ChildOf(guard),
+            Part::Vane(i),
+            opaque(meshes.add(wing::leaf(i).mesh())),
+        ));
     }
     let shell = meshes.add(casing().mesh());
     for i in 0..3 {
@@ -566,6 +584,12 @@ pub(super) fn animate(
                 a.scale *= 0.18;
                 a
             }
+            Part::Gauntlet => {
+                let pose = wing::wrist(&f, calm);
+                visible = pose.is_some();
+                pose.unwrap_or_default()
+            }
+            Part::Vane(i) => wing::spread(&f, i),
             Part::Jacket(s) => {
                 let a = f.fire_age - if s > 0. { 0.045 } else { 0. };
                 let open = ease(a / 0.145) * tail((a - 0.225).max(0.), 0.29);

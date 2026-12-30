@@ -20,6 +20,8 @@ pub(super) struct Guard {
     pub(super) caught: u32,
     pub(super) hits: u32,
     pub(super) darts: Vec<Bolt>,
+    pub(super) raised_at: Option<f32>,
+    pub(super) contact: Option<(f32, Bolt)>,
 }
 impl Guard {
     pub(super) fn input(&mut self, edge: bool, held: bool) {
@@ -78,6 +80,9 @@ impl Fight {
         if self.guard.open == 0 {
             return;
         }
+        if self.guard.open == OPEN {
+            self.guard.raised_at = Some(self.age);
+        }
         let Some(i) = self.incoming(map, eye, aim) else {
             if self.guard.open == OPEN {
                 self.cues.push(Cue::Brace);
@@ -86,6 +91,7 @@ impl Fight {
         };
         self.cues.push(Cue::Return(self.guard.caught as usize));
         let bolt = self.shots.remove(i);
+        self.guard.contact = Some((self.age, bolt));
         self.guard.caught = self.guard.caught.saturating_add(1);
         self.guard.open = 0;
         self.guard.cooldown = FOLLOW_THROUGH;

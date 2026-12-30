@@ -50,15 +50,7 @@ impl Fight {
 mod tests {
     use super::*;
     fn new_drill() -> (Map, Fight) {
-        let mut a = App::new();
-        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>();
-        let (m, mut f) = episode::level(
-            episode::CHAPTERS[0],
-            a.world().resource::<AssetServer>(),
-            0.,
-        )
-        .unwrap();
+        let (m, mut f) = episode::level(episode::CHAPTERS[0], 0.).unwrap();
         f.set_drill(true);
         (m, f)
     }

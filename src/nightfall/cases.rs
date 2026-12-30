@@ -240,12 +240,8 @@ fn replay_private_inputs_when_supplied() {
         dy: f32,
     }
     let inputs: Vec<Frame> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-    let mut a = App::new();
-    a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-        .init_asset::<Image>();
-    let server = a.world().resource::<AssetServer>();
     let name = std::env::var("JADE_TEST_START").unwrap_or("nightfall".into());
-    let (mut world, mut f) = episode::level(&name, server, 0.).unwrap();
+    let (mut world, mut f) = episode::level(&name, 0.).unwrap();
     let mut view = ViewInfo::default();
     let mut rot = Transform::from_translation(f.route.sheet.spawn.extend(0.));
     let mut p = f.route.sheet.spawn;
@@ -263,7 +259,7 @@ fn replay_private_inputs_when_supplied() {
             f.route.travel_to = f.route.sheet.ordinal().map(|j| (j + 1) % 3)
         }
         if f.route.travel_to.is_some() {
-            if episode::travel(&mut f, &mut rot, &mut view, &mut world, server, 1. / 60.)
+            if episode::travel(&mut f, &mut rot, &mut view, &mut world, 1. / 60.)
                 && f.route.travel_to.is_none()
             {
                 p = rot.translation.xy();

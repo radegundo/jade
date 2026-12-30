@@ -393,8 +393,8 @@ impl Fight {
     }
 }
 
-pub(super) fn level(name: &str, server: &AssetServer, prior: f32) -> Result<(Map, Fight), String> {
-    let map = save::from_save(save::read_map(name)?, server);
+pub(super) fn level(name: &str, prior: f32) -> Result<(Map, Fight), String> {
+    let map = save::geometry(save::read_map(name)?);
     let sheet = Sheet::load(name, &map)?;
     let fight = Fight::load_sheet(sheet, &map, prior);
     Ok((map, fight))
@@ -404,7 +404,6 @@ pub(super) fn travel(
     player: &mut Transform,
     view: &mut ViewInfo,
     map: &mut Map,
-    server: &AssetServer,
     delta: f32,
 ) -> bool {
     let Some(n) = f.route.travel_to else {
@@ -419,7 +418,7 @@ pub(super) fn travel(
     } else {
         f.route.prior + f.elapsed
     };
-    match level(CHAPTERS[n], server, committed) {
+    match level(CHAPTERS[n], committed) {
         Ok((next, run)) => {
             *map = next;
             let with_help = n != 0 && (f.route.prior_help || f.assisted());
@@ -442,18 +441,10 @@ pub(super) fn travel(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn app() -> App {
-        let mut a = App::new();
-        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>();
-        a
-    }
     #[test]
     fn all_companions_are_loadable_and_restorable() {
-        let a = app();
-        let s = a.world().resource::<AssetServer>();
         for (k, name) in CHAPTERS.iter().enumerate() {
-            let (m, f) = level(name, s, 0.).unwrap();
+            let (m, f) = level(name, 0.).unwrap();
             assert_eq!(f.route.sheet.ordinal(), Some(k));
             let bytes = serde_json::to_string(&f.route.sheet).unwrap();
             let same: Sheet = serde_json::from_str(&bytes).unwrap();
@@ -463,8 +454,7 @@ mod tests {
     }
     #[test]
     fn reject_stale_version_duplicate_id_blocked_actor_and_gate() {
-        let a = app();
-        let (m, f) = level("nf_gallery", a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (m, f) = level("nf_gallery", 0.).unwrap();
         let source = f.route.sheet;
         for i in 0..7 {
             let mut b = source.clone();
@@ -482,8 +472,7 @@ mod tests {
     }
     #[test]
     fn threshold_requires_accepted_forward_departure_and_only_pays_once() {
-        let a = app();
-        let (m, mut f) = level("nf_gallery", a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (m, mut f) = level("nf_gallery", 0.).unwrap();
         assert_eq!(f.left(), 2);
         f.dash = 1.;
         let at = Vec2::new(66., 50.);
@@ -504,8 +493,7 @@ mod tests {
     }
     #[test]
     fn covered_route_does_not_wake_a_unit_and_retains_exit() {
-        let a = app();
-        let (m, mut f) = level("nf_gallery", a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (m, mut f) = level("nf_gallery", 0.).unwrap();
         let mut p = Vec2::new(64., 32.);
         let end = f.walk(&m, p, Vec2::X * 35.);
         assert!(end.x > 98.);
@@ -521,8 +509,7 @@ mod tests {
     }
     #[test]
     fn door_apertures_and_steps_agree_with_collision() {
-        let a = app();
-        let (m, _) = level("nf_gallery", a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (m, _) = level("nf_gallery", 0.).unwrap();
         let cast = |y, z| trace::surface(&m, Vec3::new(60., y, z), Vec3::new(71., y, z));
         assert_eq!(cast(50., 1.6), None);
         assert!(cast(41., 1.6).is_some());
@@ -532,8 +519,7 @@ mod tests {
     }
     #[test]
     fn platform_counts_both_gates_and_times_out_once() {
-        let a = app();
-        let (m, mut f) = level("nf_platform", a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (m, mut f) = level("nf_platform", 0.).unwrap();
         let p = f.walk(&m, Vec2::new(70., 50.), Vec2::X * 37.);
         assert!(p.x > 100.);
         assert_eq!(f.route.opened, [true; 2]);

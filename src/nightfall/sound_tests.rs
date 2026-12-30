@@ -823,10 +823,7 @@ fn a_return_hit_does_not_replace_a_simultaneous_gun_miss() {
 }
 
 fn siding() -> (Map, Fight) {
-    let mut app = App::new();
-    app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-        .init_asset::<Image>();
-    episode::level(drill::SIDING, app.world().resource::<AssetServer>(), 0.).unwrap()
+    episode::level(drill::SIDING, 0.).unwrap()
 }
 
 fn listen(d: &mut Director, f: &Fight, opt: &Options, pos: Vec2, front: Vec2) -> Packet {

@@ -879,11 +879,7 @@ mod tests {
     use super::*;
     #[test]
     fn renamed_workshop_yards_keep_the_sky_until_the_floor_plan_changes() {
-        let mut a = App::new();
-        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>();
-        let (mut map, mut f) =
-            episode::level(drill::SIDING, a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (mut map, mut f) = episode::level(drill::SIDING, 0.).unwrap();
         for name in ["preview", "brakespur"] {
             f.route.sheet.map = name.to_string();
             f.route.sheet.vent.as_mut().unwrap().warning = 120;
@@ -908,11 +904,8 @@ mod tests {
     }
     #[test]
     fn skyline_and_all_station_plates_are_finite() {
-        let mut a = App::new();
-        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>();
         for (i, name) in episode::CHAPTERS.iter().chain([&drill::SIDING]).enumerate() {
-            let (map, _) = episode::level(name, a.world().resource::<AssetServer>(), 0.).unwrap();
+            let (map, _) = episode::level(name, 0.).unwrap();
             assert_eq!(dressing(&map), Some(i));
             let world = architecture(&map, Some(i));
             world.verify();

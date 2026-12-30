@@ -521,10 +521,7 @@ pub(super) fn initial(name: &str, map: &Map) -> Result<Fight, String> {
     Ok(Fight::load_sheet(episode::Sheet::load(name, map)?, map, 0.))
 }
 pub(super) fn check_level(name: &str) -> Result<(), String> {
-    let mut a = App::new();
-    a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-        .init_asset::<Image>();
-    let (map, f) = episode::level(name, a.world().resource::<AssetServer>(), 0.)?;
+    let (map, f) = episode::level(name, 0.)?;
     println!(
         "{} v{} | {} sectors | {} actors | {} gates",
         name,
@@ -594,7 +591,6 @@ pub(super) fn play(
     mut player: Single<&mut Transform, With<Player>>,
     mut view: ResMut<ViewInfo>,
     mut map: ResMut<Map>,
-    server: Res<AssetServer>,
     mut window: Single<(&Window, &mut CursorOptions), With<PrimaryWindow>>,
     mut options: ResMut<Options>,
     mut book: ResMut<profile::Book>,
@@ -775,7 +771,7 @@ pub(super) fn play(
             (0, 0.)
         };
         let lesson = practice == Some(drill::ROW);
-        match episode::level(drill::level(i), &server, prior) {
+        match episode::level(drill::level(i), prior) {
             Ok((world, run)) => {
                 *map = world;
                 *f = run;
@@ -825,7 +821,6 @@ pub(super) fn play(
             &mut player,
             &mut view,
             map.bypass_change_detection(),
-            &server,
             clock.delta_secs(),
         );
         if f.route.travel_to.is_none() && !f.route.error {

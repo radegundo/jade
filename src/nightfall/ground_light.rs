@@ -212,11 +212,7 @@ mod tests {
     use super::*;
     #[test]
     fn lamps_follow_the_mesh_and_ignore_painted_stripes() {
-        let mut a = App::new();
-        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>();
-        let (map, _) =
-            episode::level(drill::SIDING, a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (map, _) = episode::level(drill::SIDING, 0.).unwrap();
         let mut g = Geo::default();
         for (z, y, ink) in [(0.01, 50., LIGHT), (5., 61., LIGHT), (4., 87., SIGNAL)] {
             g.slab([65., y, z], [4., 0.4, 0.1], 0., ink);

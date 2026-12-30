@@ -1,10 +1,7 @@
 //! Roadmap regressions for the fixed clock, the approach lane and the cost of a refill.
 use super::*;
 fn station(name: &str) -> (Map, Fight) {
-    let mut a = App::new();
-    a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-        .init_asset::<Image>();
-    episode::level(name, a.world().resource::<AssetServer>(), 0.).unwrap()
+    episode::level(name, 0.).unwrap()
 }
 fn forward() -> Control {
     Control {

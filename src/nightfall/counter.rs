@@ -207,11 +207,7 @@ impl Fight {
 mod tests {
     use super::*;
     fn trial() -> (Map, Fight) {
-        let mut a = App::new();
-        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
-            .init_asset::<Image>();
-        let (m, mut f) =
-            episode::level("nightfall", a.world().resource::<AssetServer>(), 0.).unwrap();
+        let (m, mut f) = episode::level("nightfall", 0.).unwrap();
         f.started = true;
         f.timers = [100.; 3];
         (m, f)

@@ -34,13 +34,13 @@ pub(super) fn build(
             Transform::from_translation(origin).with_rotation(grate::turn(plate)),
         ));
     }
+    let hall = architecture(&map, room);
+    let lamp = light::PrintLight::new(&map, &hall, press.surface_ink(), &mut images);
     cmds.spawn((
         Station,
         Mesh3d(meshes.add(landscape(room).mesh())),
-        MeshMaterial3d(press.mat.clone()),
+        MeshMaterial3d(surfaces.add(lamp.backdrop(moon(room)))),
     ));
-    let hall = architecture(&map, room);
-    let lamp = light::PrintLight::new(&map, &hall, press.surface_ink(), &mut images);
     cmds.spawn((
         Station,
         Mesh3d(meshes.add(hall.mesh())),
@@ -167,18 +167,41 @@ fn umbrella(g: &mut Geo, p: Vec3, h: f32) {
         }
     }
 }
-fn landscape(room: Option<usize>) -> Geo {
-    let mut g = Geo::default();
+const SKY_ORIGIN: Vec3 = Vec3::new(50., 50., 1.6);
+fn moon(room: Option<usize>) -> Vec4 {
     let (offset, lift, r) = match room {
         Some(1) => (0.31, 0.12, 0.17),
         Some(2) => (-0.295, 0.152, 0.175),
         Some(3) => (0.062, 0.175, 0.154),
         _ => (0.362, 0.112, 0.183),
     };
-    let origin = Vec3::new(50., 50., 1.6);
-    let d = Vec3::new(1., offset, lift).normalize();
+    (SKY_ORIGIN + 410. * Vec3::new(1., offset, lift).normalize()).extend(r * 410.)
+}
+
+fn landscape(room: Option<usize>) -> Geo {
+    let mut g = Geo::default();
+    // A clipped octahedron would cut straight through the moon at shallow
+    // elevations. These rings stay behind the farthest ridge at every pitch.
+    let at = |i: i32, j: i32| {
+        let (y, x) = (TAU * i as f32 / 32.).sin_cos();
+        let (z, r) = (PI * (j as f32 / 16. - 0.5)).sin_cos();
+        SKY_ORIGIN + Vec3::new(x * r, y * r, z) * 564.
+    };
+    for i in 0..32 {
+        for j in 0..16 {
+            let (a, b, c, d) = (at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1));
+            if j > 0 {
+                g.face(&[a, b, c], SKY);
+            }
+            if j < 15 {
+                g.face(&[a, c, d], SKY);
+            }
+        }
+    }
+    let source = moon(room);
+    let d = (source.xyz() - SKY_ORIGIN).normalize();
     let u = Vec3::Z.cross(d).normalize();
-    disc(&mut g, origin + 410. * d, r * 410., u, d.cross(u), SUN);
+    disc(&mut g, source.xyz(), source.w, u, d.cross(u), SUN);
     range(&mut g, 278., 12., 31., -0.74, MIST);
     range(&mut g, 214., 2., 21., -0.53, SHADE);
     viaduct(&mut g, 200., 46., 5., 6.15, MIST);

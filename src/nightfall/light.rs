@@ -25,6 +25,7 @@ struct Exposure {
     bolt: Vec4,
     reply: Vec4,
     steam: Vec4,
+    moon: Vec4,
 }
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub(super) struct PrintLight {
@@ -51,6 +52,11 @@ impl Material for PrintLight {
     }
 }
 impl PrintLight {
+    pub(super) fn backdrop(&self, moon: Vec4) -> Self {
+        let mut sky = self.clone();
+        sky.frame.moon = moon;
+        sky
+    }
     pub(super) fn new(
         map: &Map,
         geometry: &geo::Geo,
@@ -123,7 +129,8 @@ pub(super) fn update(
         let Some(mat) = materials.get(&h.0) else {
             continue;
         };
-        let next = expose(&f, &opt, camera.translation, mat.frame.bounds);
+        let mut next = expose(&f, &opt, camera.translation, mat.frame.bounds);
+        next.moon = mat.frame.moon;
         if mat.frame != next
             && let Some(mut mat) = materials.get_mut(&h.0)
         {

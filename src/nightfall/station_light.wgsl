@@ -7,6 +7,7 @@ struct Exposure {
     bolt: vec4<f32>,
     reply: vec4<f32>,
     steam: vec4<f32>,
+    moon: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> light: Exposure;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var ink: texture_2d<f32>;
@@ -30,6 +31,40 @@ fn pool(p: vec3<f32>, lamp: vec4<f32>, radius: f32) -> f32 {
     return t*t*lamp.w;
 }
 
+// Coal smoke is painted on the horizon in short strokes. Use the same
+// world-space centre and radius as the actual moon mesh, including on the
+// opposite side of the tracks. No noise depends on time or screen position.
+fn skyline(p: vec3<f32>, i: i32, base: vec3<f32>) -> vec3<f32> {
+    let v = normalize(p-light.eye.xyz);
+    let lamp = light.moon.xyz-light.eye.xyz;
+    let u = normalize(lamp);
+    let distance = length(v-u)*length(lamp)/light.moon.w;
+    let halo = max(0.0,1.0-distance*0.405);
+    let fog = 1.0-smoothstep(0.015,0.43,v.z);
+    let sky = colour(4);
+    let dusk = colour(1);
+    let ruby = colour(6);
+    let wash = vec3<f32>(0.62,0.75,1.06);
+    let panel = floor(v.xy*4.0+v.z*38.0);
+    let nib = floor(vec2<f32>((v.x-v.y)*17.0, v.z*136.0));
+    let scuff = grit(nib);
+    let wisps = (0.25+grit(panel)*0.75)*smoothstep(0.78,1.0,grit(floor(nib*vec2<f32>(0.13,0.73))));
+    if i == 4 {
+        let grad = floor(fog*20.0+scuff*0.6)/20.0;
+        var cloud = mix(dusk*wash,sky*vec3<f32>(0.74,0.71,0.83),grad);
+        cloud *= 1.0-0.18*wisps-0.022*scuff;
+        cloud += ruby*(halo*halo*0.43+0.021*fog);
+        return cloud;
+    }
+    if i == 6 {
+        let flecks = grit(floor(p.yz*0.86));
+        return base*(1.09-0.17*distance-0.145*wisps-0.038*flecks);
+    }
+    if i == 0 {return base;}
+    let far = smoothstep(80.0,265.0,length(p-light.eye.xyz));
+    return base*wash*(0.78+0.16*far)+far*fog*(dusk*0.47+halo*ruby*0.034);
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let i = i32(in.uv.x * f32(textureDimensions(ink).x));
@@ -38,6 +73,9 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4<f32>(base,1.0);
     }
     let p = in.world_position.xyz;
+    if light.moon.w > 0.0 {
+        return vec4<f32>(skyline(p,i,base),1.0);
+    }
     let n = abs(in.world_normal);
     let horizontal = n.z > 0.77;
     let ground = horizontal && p.z < light.eye.z - 0.6;

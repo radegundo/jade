@@ -595,24 +595,6 @@ pub(super) fn expose(
                     &ink.mat
                 }
             }
-            Part::Head(i)
-            | Part::Crown(i)
-            | Part::Primary(i, _, _)
-            | Part::Shoulder(i, _)
-            | Part::Runner(i)
-            | Part::Talon(i, _)
-            | Part::Skid(i, _) => {
-                if f.sleeping(i) {
-                    &ink.parked
-                } else if !opt.calm
-                    && opt.prefs.flashes
-                    && f.hurt[i] < if f.hp[i] == 0 { 0.072 } else { 0.047 }
-                {
-                    &ink.struck
-                } else {
-                    &ink.mat
-                }
-            }
             _ => continue,
         };
         if material.0 != *plate {

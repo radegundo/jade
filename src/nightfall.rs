@@ -23,6 +23,7 @@ mod rig;
 mod screen;
 mod settings;
 mod shutter;
+mod silhouette;
 mod sound;
 #[cfg(test)]
 mod stage_checks;
@@ -556,6 +557,7 @@ pub(super) fn front(app: &mut App, opening: bool) {
 pub fn install(app: &mut App) {
     sound::register(app);
     light::register(app);
+    silhouette::register(app);
     let mut controls = crate::input::Controls::default();
     controls.minimap = false;
     app.insert_resource(controls)
@@ -566,6 +568,7 @@ pub fn install(app: &mut App) {
             Startup,
             (
                 press::setup,
+                silhouette::prepare,
                 (rig::setup, hud::setup, sound::setup, vfx::setup),
             )
                 .chain(),

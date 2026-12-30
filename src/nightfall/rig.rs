@@ -48,6 +48,7 @@ pub(super) fn setup(
     mut cmds: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     press: Res<PrintAtlas>,
+    coats: Res<silhouette::Coats>,
     f: Res<Fight>,
 ) {
     let mat = press.mat.clone();
@@ -142,15 +143,15 @@ pub(super) fn setup(
     for s in [-1., 1.] {
         cmds.spawn((Part::Door(s), opaque(meshes.add(portal_leaf(s).mesh()))));
     }
-    let crawler = meshes.add(runner().mesh());
-    let shoes = [-1., 1.].map(|s| meshes.add(runner_skid(s).mesh()));
+    let crawler = meshes.add(silhouette::etched(runner()));
+    let shoes = [-1., 1.].map(|s| meshes.add(silhouette::etched(runner_skid(s))));
     let wheel = meshes.add(flywheel().mesh());
     for (x, y) in [(30., 16.36), (52., 16.36), (74., 16.36), (96., 16.36)] {
         cmds.spawn((Part::Fan(x, y), opaque(wheel.clone())));
     }
     let eye_mesh = meshes.add(eye().mesh());
-    let bird = meshes.add(crown().mesh());
-    let head_mesh = meshes.add(sentry().mesh());
+    let bird = meshes.add(silhouette::etched(crown()));
+    let head_mesh = meshes.add(silhouette::etched(sentry()));
 
     let shock = meshes.add(band(LIGHT).mesh());
     let warning = meshes.add(warning().mesh());
@@ -158,36 +159,41 @@ pub(super) fn setup(
     let arms = [-1., 1.].map(|s| {
         (
             s,
-            meshes.add(shoulder(s).mesh()),
-            meshes.add(talon(s).mesh()),
-            [0, 1, 2].map(|j| meshes.add(quill(s, j).mesh())),
+            meshes.add(silhouette::etched(shoulder(s))),
+            meshes.add(silhouette::etched(talon(s))),
+            [0, 1, 2].map(|j| meshes.add(silhouette::etched(quill(s, j)))),
         )
     });
-    for i in 0..3 {
+    for (i, coat) in coats.0.iter().enumerate() {
+        let enamel = |id| (Mesh3d(id), MeshMaterial3d(coat.clone()));
         let anchor = cmds.spawn((Part::Anchor(i), root)).id();
         for (part, id) in [
             (Part::Runner(i), crawler.clone()),
             (Part::Skid(i, -1.), shoes[0].clone()),
             (Part::Skid(i, 1.), shoes[1].clone()),
+            (Part::Head(i), head_mesh.clone()),
+        ] {
+            cmds.spawn((ChildOf(anchor), part, enamel(id)));
+        }
+        for (part, id) in [
             (Part::Twin(i, -1.), eye_mesh.clone()),
             (Part::Twin(i, 1.), eye_mesh.clone()),
-            (Part::Head(i), head_mesh.clone()),
             (Part::Ring(i), shock.clone()),
             (Part::Cone(i), warning.clone()),
         ] {
             cmds.spawn((ChildOf(anchor), part, opaque(id)));
         }
         let neck = cmds
-            .spawn((ChildOf(anchor), Part::Crown(i), opaque(bird.clone())))
+            .spawn((ChildOf(anchor), Part::Crown(i), enamel(bird.clone())))
             .id();
         cmds.spawn((ChildOf(neck), Part::Pupil(i), opaque(eye_mesh.clone())));
         for (s, arm, foot, quills) in &arms {
-            cmds.spawn((ChildOf(anchor), Part::Talon(i, *s), opaque(foot.clone())));
+            cmds.spawn((ChildOf(anchor), Part::Talon(i, *s), enamel(foot.clone())));
             let elbow = cmds
-                .spawn((ChildOf(anchor), Part::Shoulder(i, *s), opaque(arm.clone())))
+                .spawn((ChildOf(anchor), Part::Shoulder(i, *s), enamel(arm.clone())))
                 .id();
             for (j, id) in quills.iter().enumerate() {
-                cmds.spawn((ChildOf(elbow), Part::Primary(i, *s, j), opaque(id.clone())));
+                cmds.spawn((ChildOf(elbow), Part::Primary(i, *s, j), enamel(id.clone())));
             }
         }
         cmds.spawn((Part::Shadow(i), opaque(ground.clone())));

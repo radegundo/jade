@@ -98,11 +98,22 @@ pub(super) struct PrintAtlas {
     atlas: [Handle<Image>; 4],
     pub mat: Handle<StandardMaterial>,
     pub muzzle: Handle<StandardMaterial>,
-    pub struck: Handle<StandardMaterial>,
-    pub parked: Handle<StandardMaterial>,
     edition: usize,
 }
 impl PrintAtlas {
+    pub(super) fn machine_plate(&self, f: &Fight, opt: &Options, i: usize) -> Handle<Image> {
+        let index = if f.sleeping(i) {
+            3
+        } else if !opt.calm
+            && opt.prefs.flashes
+            && f.hurt[i] < if f.hp[i] == 0 { 0.072 } else { 0.047 }
+        {
+            2
+        } else {
+            0
+        };
+        self.atlas[index].clone()
+    }
     pub(super) fn surface_ink(&self) -> Handle<Image> {
         self.atlas[0].clone()
     }
@@ -129,7 +140,7 @@ pub(super) fn setup(
         image.sampler = ImageSampler::nearest();
         images.add(image)
     });
-    let [mat, muzzle, struck, parked] = atlas.clone().map(|texture| {
+    let [mat, muzzle] = [atlas[0].clone(), atlas[1].clone()].map(|texture| {
         materials.add(StandardMaterial {
             base_color_texture: Some(texture),
             unlit: true,
@@ -141,8 +152,6 @@ pub(super) fn setup(
         atlas,
         mat,
         muzzle,
-        struck,
-        parked,
         edition: opt.edition,
     });
     cmds.insert_resource(ClearColor(palette.background()));
@@ -168,6 +177,41 @@ pub(super) fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn original_atlas_tracks_parked_and_struck_machines_in_both_light_modes() {
+        let images = Assets::<Image>::default();
+        let ink = PrintAtlas {
+            atlas: std::array::from_fn(|_| images.reserve_handle()),
+            mat: default(),
+            muzzle: default(),
+            edition: DEFAULT,
+        };
+        for shade in [true, false] {
+            let mut f = Fight {
+                drill: true,
+                ..default()
+            };
+            let mut opt = Options::default();
+            opt.prefs.ink_shading = shade;
+            // A sleeping unit stays on the muted plate, even in a hit window.
+            f.hurt[1] = 0.;
+            assert_eq!(ink.machine_plate(&f, &opt, 1), ink.atlas[3]);
+            f.hurt[0] = 0.046;
+            assert_eq!(ink.machine_plate(&f, &opt, 0), ink.atlas[2]);
+            f.hurt[0] = 0.047;
+            assert_eq!(ink.machine_plate(&f, &opt, 0), ink.atlas[0]);
+            f.hp[0] = 0;
+            assert_eq!(ink.machine_plate(&f, &opt, 0), ink.atlas[2]);
+            opt.prefs.flashes = false;
+            assert_eq!(ink.machine_plate(&f, &opt, 0), ink.atlas[0]);
+            opt.prefs.flashes = true;
+            opt.calm = true;
+            assert_eq!(ink.machine_plate(&f, &opt, 0), ink.atlas[0]);
+            opt.calm = false;
+            f.hurt[0] = 0.072;
+            assert_eq!(ink.machine_plate(&f, &opt, 0), ink.atlas[0]);
+        }
+    }
     #[test]
     fn every_edition_has_an_independent_signal_and_paper() {
         for p in EDITIONS {

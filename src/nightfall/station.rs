@@ -1,0 +1,728 @@
+//! Hand-set station silhouettes. XY follows Jade map space. The sector loops
+//! and obstacle polygons are the source of all walkable floors and cover.
+//! The skyline, train sidings and signal boxes sit beyond the collision line.
+use super::{geo::*, *};
+use crate::{map::LineDef, surface::triangulate_polygon};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+#[derive(Component)]
+pub(super) struct Station;
+pub(super) fn build(
+    mut cmds: Commands,
+    old: Query<Entity, With<Station>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    map: Res<Map>,
+    press: Res<PrintAtlas>,
+    f: Res<Fight>,
+) {
+    for e in &old {
+        cmds.entity(e).despawn();
+    }
+    let room = f.route.sheet.ordinal();
+    for g in [landscape(room), architecture(&map, room)] {
+        cmds.spawn((
+            Station,
+            Mesh3d(meshes.add(g.mesh())),
+            MeshMaterial3d(press.mat.clone()),
+        ));
+    }
+}
+fn rect(g: &mut Geo, x0: f32, x1: f32, y0: f32, y1: f32, z: f32, c: Ink) {
+    g.poly(&[[x0, y0], [x1, y0], [x1, y1], [x0, y1]], z, c);
+}
+fn wall(g: &mut Geo, a: Vec2, b: Vec2, bottom: f32, top: f32, c: Ink) {
+    if (top - bottom).abs() > 1e-4 {
+        g.face(
+            &[
+                a.extend(bottom),
+                b.extend(bottom),
+                b.extend(top),
+                a.extend(top),
+            ],
+            c,
+        );
+    }
+}
+fn cord(g: &mut Geo, p: [f32; 3], q: [f32; 3], r: f32, c: Ink) {
+    g.stroke(Vec3::from(p), Vec3::from(q), r, c);
+}
+fn disc(g: &mut Geo, center: Vec3, r: f32, x: Vec3, y: Vec3, c: Ink) {
+    let vertices: Vec<_> = (0..84)
+        .map(|i| {
+            let (t, u) = (i as f32 * TAU / 84.).sin_cos();
+            center + (x * t + y * u) * r
+        })
+        .collect();
+    g.face(&vertices, c)
+}
+/// The mountain profiles make one unbroken loop all the way around the depot.
+fn range(g: &mut Geo, r: f32, z: f32, amp: f32, p: f32, c: Ink) {
+    let point = |i: usize| {
+        let t = TAU * (i % 112) as f32 / 112.;
+        let h = (t * 4. + p).sin() * 0.66 + (t * 11. + p).cos() * 0.26 + (t * 23. - p).sin() * 0.11;
+        let near = 1.0 - (t.cos().max(0.)).powi(19);
+        (Vec2::new(83., 50.) + Vec2::from_angle(t) * r)
+            .extend(z + amp * h - amp * (1. - near) * 0.81)
+    };
+    for i in 0..112 {
+        let a = point(i);
+        let b = point(i + 1);
+        g.face(&[a, b, b.with_z(-116.), a.with_z(-116.)], c)
+    }
+}
+/// A long stone span. The negative shape under each arch is real sky.
+fn viaduct(g: &mut Geo, x: f32, y: f32, z: f32, r: f32, c: Ink) {
+    let crown = |y| Vec3::new(x, y, z);
+    for i in -10..=10 {
+        let mid = y + i as f32 * r * 2.35;
+        let foot = z - 1.22 * r;
+        let a = Vec2::new(x, mid + r);
+        let b = Vec2::new(x, mid + r * 1.35);
+        wall(g, a, b, -68., z, c);
+        let arc = |j: i32| {
+            let v = Vec2::from_angle(PI * j as f32 / 14.) * r;
+            Vec3::new(x, mid + v.x, foot + v.y)
+        };
+        for j in 0..14 {
+            let a = arc(j);
+            let b = arc(j + 1);
+            g.face(&[a, b, crown(b.y), crown(a.y)], c)
+        }
+    }
+}
+fn pine(g: &mut Geo, at: Vec3, h: f32, c: Ink) {
+    let peak = at + Vec3::Z * h;
+    g.stroke(at, peak, h * 0.058, c);
+    for j in 0..6 {
+        let width = (0.24 - j as f32 * 0.024) * h;
+        let base = at + Vec3::Z * (0.14 + j as f32 * 0.119) * h;
+        let top = base + Vec3::Z * 0.282 * h;
+        for k in 0..6 {
+            let root =
+                |n: f32| base + Vec2::from_angle(TAU * n / 6. + 0.26 * j as f32).extend(0.) * width;
+            g.face(&[top, root(k as f32), root(k as f32 + 1.)], c);
+        }
+    }
+}
+/// Windswept stone pine, a spare forked silhouette printed across the disc.
+fn umbrella(g: &mut Geo, p: Vec3, h: f32) {
+    let a = p + Vec3::new(0., 0.09, 0.44) * h;
+    let b = p + Vec3::new(0., 0.065, 0.63) * h;
+    let t = p + Vec3::new(0., 0.115, 0.90) * h;
+    for (l, r, d) in [(p, a, 0.069), (a, b, 0.045), (b, t, 0.035)] {
+        g.stroke(l, r, d * h, BLACK);
+    }
+    for (j, (from, side, up, w)) in [
+        (a, -0.21, 0.2, 0.142),
+        (b, 0.16, 0.12, 0.152),
+        (b, -0.12, 0.19, 0.12),
+        (t, 0.02, 0.035, 0.19),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let joint = from + Vec3::new(0., side * 0.87, up * 0.58) * h;
+        let tip = from + Vec3::new(0., side, up) * h;
+        g.stroke(from, joint, h * 0.023, BLACK);
+        g.stroke(joint, tip, h * 0.014, BLACK);
+        for k in 0..5 {
+            let q = tip
+                + Vec3::new(
+                    0.,
+                    (k as f32 - 2.) * w * 0.38,
+                    0.014 * ((j + k) % 3) as f32 - 0.017 * (k as f32 - 2.).abs(),
+                ) * h;
+            let wing = Vec3::Y * h * w * 0.527;
+            let crest = Vec3::Z * h * 0.054;
+            g.face(
+                &[
+                    q - wing,
+                    q - wing * 0.48 + crest * 0.74,
+                    q + crest,
+                    q + wing * 0.62 + crest * 0.55,
+                    q + wing,
+                ],
+                BLACK,
+            );
+        }
+    }
+}
+fn landscape(room: Option<usize>) -> Geo {
+    let mut g = Geo::default();
+    let (offset, lift, r) = match room {
+        Some(1) => (0.31, 0.12, 0.17),
+        Some(2) => (-0.295, 0.152, 0.175),
+        _ => (0.362, 0.112, 0.183),
+    };
+    let origin = Vec3::new(50., 50., 1.6);
+    let d = Vec3::new(1., offset, lift).normalize();
+    let u = Vec3::Z.cross(d).normalize();
+    disc(&mut g, origin + 410. * d, r * 410., u, d.cross(u), SUN);
+    range(&mut g, 278., 12., 31., -0.74, MIST);
+    range(&mut g, 214., 2., 21., -0.53, SHADE);
+    viaduct(&mut g, 200., 46., 5., 6.15, MIST);
+    range(&mut g, 108., -4., 14., 1.09, DUSK);
+    rect(&mut g, -140., 280., -250., 250., -27., SHADE);
+    for (x, y, z, h) in [
+        (155., 88., -10., 33.),
+        (161., 84., -9., 23.),
+        (147., 78., -11., 21.),
+        (11., 113., -8., 36.),
+    ] {
+        umbrella(&mut g, Vec3::new(x, y, z), h)
+    }
+    for j in 0..48 {
+        let a = TAU * (j as f32 * 0.618034).fract();
+        let pos = Vec2::new(81., 50.) + Vec2::from_angle(a) * (87. + (j * 13 % 21) as f32);
+        let h = 8. + (j * 17 % 19) as f32 * 0.85;
+        if pos.y < -6. || pos.y > 117. || pos.x < 13. {
+            pine(&mut g, pos.extend(-8.), h, DUSK);
+        }
+    }
+    for j in 0..8 {
+        let x = 28. + j as f32 * 15.;
+        let w = 2. + (j * 4 % 7) as f32;
+        let h = 5. + (j * 7 % 12) as f32;
+        g.slab([x, -19., -3.], [12., 19., h + 10.], 0., SHADE);
+        g.slab([x, -18., h * 0.5], [w, 4., h * 2.2], 0., DUSK);
+        g.slab([x, -18., h * 1.5], [w + 0.9, 5., 1.6], 0., BLACK);
+        for k in 0..3 {
+            g.slab(
+                [x - 3. + k as f32 * 2., -9.46, 0.5 * h],
+                [1.2, 0.1, 1.3],
+                0.,
+                DECK,
+            );
+        }
+    }
+    g
+}
+
+/// A light in a flared pier head. Negative gaps recur on feathers and the tool.
+fn capital(g: &mut Geo, base: Vec3, axis: Vec2, r: f32, h: f32) {
+    let u = axis.extend(0.);
+    let near = u.cross(Vec3::Z);
+    let at = |s: f32, t: f32, d: f32| base + u * s * r + Vec3::Z * t * h + d * near;
+    g.face(
+        &[
+            at(-0.49, 0., 0.),
+            at(0.49, 0., 0.),
+            at(1., 1., 0.),
+            at(-1., 1., 0.),
+        ],
+        BLACK,
+    );
+    for j in -1..=1 {
+        let f = j as f32;
+        g.face(
+            &[
+                at(0.21 * f - 0.058, 0.07, 0.015),
+                at(0.21 * f + 0.058, 0.07, 0.015),
+                at(0.61 * f + 0.216, 0.93, 0.015),
+                at(0.61 * f - 0.216, 0.93, 0.015),
+            ],
+            LIGHT,
+        );
+    }
+}
+fn cap(g: &mut Geo, vertices: &[Vec2], z: f32, ink: Ink) {
+    for t in triangulate_polygon(vertices, true).as_chunks::<3>().0 {
+        let pt = |i: usize| vertices[t[i] as usize].extend(z);
+        g.face(&[pt(0), pt(1), pt(2)], ink);
+    }
+}
+fn plan(map: &Map, edges: &[LineDef]) -> Vec<Vec2> {
+    edges.iter().map(|e| map.vertices[e.start_idx]).collect()
+}
+fn railing(g: &mut Geo, a: Vec2, b: Vec2, z: f32) {
+    let p = (a + b) * 0.5;
+    let d = (b - a).abs();
+    let dist = a.distance(b);
+    wall(g, a, b, z - 1.10, z + 0.14, DUSK);
+    for h in [0.55, 1.12] {
+        g.slab(
+            [p.x, p.y, z + h],
+            [d.x + 0.09, d.y + 0.09, 0.105],
+            0.,
+            BLACK,
+        );
+    }
+    let n = (dist / 3.5).ceil() as i32;
+    for j in 0..n {
+        let k = a.lerp(b, j as f32 / n as f32);
+        g.slab([k.x, k.y, z + 0.61], [0.12, 0.12, 1.21], 0., BLACK);
+    }
+}
+fn cover(g: &mut Geo, v: &[Vec2], z0: f32, z1: f32, over: bool) {
+    let h = z1 - z0;
+    cap(g, v, z1, EDGE);
+    cap(g, v, z0, BLACK);
+    for (&a, &b) in v.iter().zip(v.iter().cycle().skip(1)) {
+        let axis = (b - a).normalize();
+        let normal = axis.perp();
+        let d = normal * 0.015;
+        let w = a.distance(b);
+        let bright = normal.y > 0.5 || normal.x < -0.5;
+        let mid = (a + b) * 0.5;
+        let color = if bright { DECK } else { DUSK };
+        wall(g, a, b, z0, z1, BLACK);
+        if over {
+            wall(
+                g,
+                a + d,
+                b + d,
+                z0 + 0.04,
+                z0 + h * 0.25,
+                if w >= 5. { LIGHT } else { DECK },
+            );
+            continue;
+        }
+        let post = h > 5.1;
+        let margin = if post { 0.12 } else { 0.06 };
+        let left = a.lerp(b, margin);
+        let right = b.lerp(a, margin);
+        let top = z1 - if post { 0.22 * h } else { h * 0.12 };
+        wall(g, left + d, right + d, z0 + 0.1 * h, top, color);
+        wall(
+            g,
+            left + 2. * d,
+            right + 2. * d,
+            z0 + 0.05 * h,
+            z0 + 0.075 * h,
+            SHADE,
+        );
+        if post {
+            let cw = (w * 0.67).min(2.42);
+            capital(g, (mid + 2. * d).extend(top), -axis, cw, h * 0.21);
+            wall(
+                g,
+                left + 2. * d,
+                right + 2. * d,
+                top - 0.15,
+                top - 0.06,
+                if bright { EDGE } else { DECK },
+            );
+        } else {
+            wall(g, a + d, b + d, z1 - h * 0.08, z1 - h * 0.03, EDGE);
+            let off = axis * (0.13 * w);
+            for j in 0..3 {
+                let q = a.lerp(b, 0.23 + 0.154 * j as f32) + 2. * d;
+                let foot = (q - off * 0.2).extend(z0 + h * 0.53);
+                let top = (q + off * 0.40).extend(z0 + h * 0.73);
+                g.face(
+                    &[
+                        foot,
+                        foot + (off * 0.66).extend(0.),
+                        top + (off * 0.66).extend(0.),
+                        top,
+                    ],
+                    BLACK,
+                )
+            }
+        }
+    }
+}
+fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
+    for s in &map.sectors {
+        let v = plan(map, &s.walls);
+        let lo = s.floor_height;
+        let hi = s.ceiling_height;
+        let min = v.iter().copied().reduce(Vec2::min).unwrap();
+        let max = v.iter().copied().reduce(Vec2::max).unwrap();
+        let enclosed = room.is_none() || max.y - min.y < 15.;
+        let portico = room == Some(1);
+        cap(g, &v, lo, if enclosed { SHADE } else { DECK });
+        if enclosed || portico {
+            cap(g, &v, hi, BLACK);
+        }
+        for e in &s.walls {
+            let a = map.vertices[e.start_idx];
+            let b = map.vertices[e.end_idx];
+            if let Some(t) = &e.back_side_def {
+                let adjacent = &map.sectors[t.facing];
+                if s.id < t.facing {
+                    wall(g, a, b, lo, adjacent.floor_height, DUSK);
+                    wall(g, a, b, hi, adjacent.ceiling_height, BLACK);
+                }
+                continue;
+            }
+            let outside = if room == Some(0) {
+                a.y == b.y && a.y == 84. || a.x == b.x && a.x == 102.
+            } else if room == Some(2) {
+                a.y == b.y && (a.y < 29. || a.y > 70.) || a.x == b.x && a.x == 150.
+            } else {
+                false
+            };
+            if outside {
+                let exit = room == Some(2)
+                    && a.x == 150.
+                    && b.x == 150.
+                    && a.y.min(b.y) >= 44.
+                    && a.y.max(b.y) <= 56.;
+                if !exit {
+                    railing(g, a, b, lo);
+                }
+                continue;
+            }
+            let u = (b - a).normalize();
+            let d = u.perp() * 0.02;
+            let w = a.distance(b);
+            wall(g, a, b, lo, hi, DUSK);
+            wall(g, a + d, b + d, lo, lo + 0.33, BLACK);
+            wall(g, a + d, b + d, lo + 0.33, lo + 0.40, EDGE);
+            let n = (w / 6.4).ceil() as usize;
+            let h = hi - lo;
+            for j in 0..n {
+                let l = a.lerp(b, (j as f32 + 0.035) / n as f32);
+                let r = a.lerp(b, (j as f32 + 0.965) / n as f32);
+                let shade = if (j + s.id).is_multiple_of(3) && !enclosed {
+                    DECK
+                } else {
+                    SHADE
+                };
+                wall(g, l + d, r + d, lo + h * 0.12, lo + h * 0.92, shade);
+                let w = l.distance(r);
+                let inlay = d * 2.;
+                if portico || enclosed {
+                    for k in 0..3 {
+                        let off = u * w * (0.13 + 0.275 * k as f32);
+                        wall(
+                            g,
+                            l + off + inlay,
+                            l + off + inlay + u * w * 0.18,
+                            lo + 0.50 * h,
+                            lo + 0.82 * h,
+                            if enclosed { DECK } else { EDGE },
+                        )
+                    }
+                    wall(g, l + inlay, r + inlay, lo + 0.45 * h, lo + 0.49 * h, BLACK);
+                    if !enclosed {
+                        wall(
+                            g,
+                            l + 3. * d,
+                            r + 3. * d,
+                            lo + 0.46 * h,
+                            lo + 0.474 * h,
+                            LIGHT,
+                        );
+                    }
+                } else {
+                    wall(g, l + inlay, r + inlay, hi - h * 0.27, hi - h * 0.13, BLACK);
+                    for k in 0..4 {
+                        let off = u * w * (0.09 + 0.215 * k as f32);
+                        wall(
+                            g,
+                            l + off + d * 3.,
+                            l + off + u * w * 0.154 + d * 3.,
+                            lo + h * 0.75,
+                            lo + h * 0.84,
+                            if j % 3 == 0 { LIGHT } else { EDGE },
+                        );
+                    }
+                }
+            }
+        }
+        for o in &s.obstacles {
+            let contour = plan(map, &o.edges);
+            let soffit = if room == Some(0) && o.top == 12. && contour.iter().all(|v| v.y < 50.) {
+                8.15
+            } else {
+                o.top
+            };
+            cover(g, &contour, o.bottom, soffit, o.bottom > lo + 3.);
+            if soffit < o.top {
+                for edge in &o.edges {
+                    wall(
+                        g,
+                        *edge.start(&map.vertices),
+                        *edge.end(&map.vertices),
+                        soffit,
+                        o.top,
+                        BLACK,
+                    );
+                }
+                cap(g, &contour, o.top, BLACK);
+            }
+        }
+        if room.is_some() {
+            // Registration cuts on paving end flush at each room boundary.
+            let mut x = min.x + 4.;
+            while x < max.x - 0.08 {
+                rect(g, x, x + 0.035, min.y, max.y, lo + 0.005, DUSK);
+                x += 7.5;
+            }
+            let mut y = min.y + 3.3;
+            while y < max.y - 0.08 {
+                rect(g, min.x, max.x, y, y + 0.045, lo + 0.006, DUSK);
+                y += 9.;
+            }
+            if enclosed {
+                for s in [-1., 1.] {
+                    let y = (min.y + max.y) * 0.5 + s * (max.y - min.y) * 0.39;
+                    rect(g, min.x, max.x, y - 0.05, y + 0.05, lo + 0.014, MOON);
+                    rect(g, min.x, max.x, y - 0.14, y + 0.14, hi - 0.03, LIGHT);
+                }
+            }
+        }
+    }
+}
+
+/// A hanging platform roof. The cut-outs recede in perspective as one row.
+fn canopy(g: &mut Geo, x0: f32, x1: f32, y: f32, depth: f32, z: f32) {
+    let s = depth.signum();
+    let inner = y + depth;
+    g.slab(
+        [(x0 + x1) * 0.5, y + depth * 0.5, z + 0.65],
+        [x1 - x0, depth.abs(), 1.3],
+        0.,
+        BLACK,
+    );
+    rect(g, x0, x1, y + 0.12 * s, y + 0.54 * s, z - 0.017, LIVERY);
+    let mut x = x0;
+    while x < x1 - 1.6 {
+        let b = (x + 6.85).min(x1);
+        rect(g, x, b, y + 0.91 * s, y + 1.53 * s, z - 0.032, MOON);
+        g.poly(
+            &[
+                [x, y + 1.78 * s],
+                [x + 1.24, y + 1.78 * s],
+                [x + 4.6, inner],
+                [x, inner],
+            ],
+            z - 0.034,
+            MOON,
+        );
+        x += 7.55;
+    }
+}
+fn overhead(g: &mut Geo, base: Vec3, dir: Vec3, n: usize) {
+    let side = Vec3::Z.cross(dir);
+    let step = dir * 19.;
+    for j in 0..n {
+        let root = base + step * j as f32;
+        let peak = root + Vec3::Z * 11.2;
+        let arm = peak - Vec3::Z * 1.52;
+        g.stroke(root, peak, 0.32, BLACK);
+        g.stroke(arm - side, arm + side * 5.2, 0.27, BLACK);
+        g.stroke(arm - Vec3::Z * 2.35, arm + side * 2., 0.19, BLACK);
+        for d in [2.4, 4.4] {
+            let p = arm + side * d;
+            g.stroke(p, p - Vec3::Z * 1.16, 0.164, BLACK);
+            for k in 0..3 {
+                g.slab(
+                    (p - Vec3::Z * (0.30 + 0.23 * k as f32)).to_array(),
+                    [0.36, 0.31, 0.112],
+                    0.,
+                    BLACK,
+                );
+            }
+            if j + 1 < n {
+                let pt = p - Vec3::Z * 1.15;
+                let mid = pt + step * 0.5 - Vec3::Z * 0.27;
+                g.stroke(pt, mid, 0.069, BLACK);
+                g.stroke(mid, pt + step, 0.069, BLACK);
+            }
+        }
+        g.stroke(
+            arm + side * 2.4 - Vec3::Z * 1.16,
+            arm + side * 4.4 - Vec3::Z * 1.16,
+            0.107,
+            BLACK,
+        );
+        if j + 1 < n {
+            g.stroke(peak, peak + step, 0.071, BLACK);
+        }
+    }
+}
+fn edge(g: &mut Geo, x0: f32, x1: f32, y: f32, s: f32, z: f32) {
+    rect(g, x0, x1, y - 0.11, y + 0.11, z + 0.018, BLACK);
+    rect(g, x0, x1, y + 0.14 * s, y + 0.31 * s, z + 0.019, MOON);
+    let mut x = x0;
+    while x < x1 - 0.5 {
+        rect(
+            g,
+            x,
+            (x + 1.66).min(x1),
+            y + 0.59 * s,
+            y + 1.37 * s,
+            z + 0.021,
+            MOON,
+        );
+        x += 1.95;
+    }
+}
+fn clock(g: &mut Geo, point: Vec3, r: f32) {
+    let mut m = Geo::default();
+    m.wheel([0., 0., 0.], 1., 0., 0.30, 32, BLACK);
+    m.wheel([0., 0., 0.17], 0.87, 0., 0.05, 32, MOON);
+    for j in 0..12 {
+        let axis = Vec2::from_angle(TAU * j as f32 / 12.);
+        m.bar(
+            (axis * 0.66).extend(0.20).to_array(),
+            (axis * 0.82).extend(0.2).to_array(),
+            0.05,
+            0.02,
+            BLACK,
+        )
+    }
+    for q in [[-0.27, 0.46, 0.23], [0.55, -0.24, 0.23]] {
+        m.bar([0., 0., 0.23], q, 0.098, 0.05, BLACK);
+    }
+    g.mount(m, point, super::rig::basis(PI), r);
+}
+fn boiler(g: &mut Geo) {
+    // Cold floor to the right of the roofline, skin of light on the left.
+    rect(g, 20., 102., 16., 43., 0.003, SHADE);
+    canopy(g, 19., 103., 51.7, -36., 8.15);
+    for x in [32., 54., 76., 94.] {
+        g.slab([x, 32.2, 8.23], [0.76, 33.6, 0.9], 0., BLACK);
+        cord(g, [x, 16., 4.7], [x, 33., 8.14], 0.7, DUSK);
+    }
+    edge(g, 20., 102., 56., -1., 0.);
+    rect(g, 20., 102., 79.1, 79.7, 0.021, MOON);
+    rect(g, 20., 102., 45.6, 45.72, 0.022, DUSK);
+    // The receding line of current collectors belongs to the lower track.
+    overhead(g, Vec3::new(29., 86., -2.), Vec3::X, 6);
+    overhead(g, Vec3::new(104., 55., 0.), Vec3::Y, 4);
+    let mut cars = Geo::default();
+    for i in 0..2 {
+        cars.mount(
+            metal::coach(),
+            Vec3::new((i as f32 - 0.5) * 29.8, 0., 0.),
+            Quat::IDENTITY,
+            1.,
+        );
+    }
+    g.mount(
+        cars,
+        Vec3::new(78., 85.45, -0.45),
+        Quat::from_rotation_x(FRAC_PI_2),
+        1.2,
+    );
+    for x in [30., 52., 74., 96.] {
+        // Half-buried boiler shells along the solid southern wall.
+        g.slab([x, 14.1, 5.6], [13., 3.92, 11.3], 0.84, BLACK);
+        for j in 0..6 {
+            let k = x - 4.9 + j as f32 * 1.96;
+            g.slab(
+                [k, 16.125, 2.1],
+                [1.04, 0.075, 2.1],
+                0.16,
+                if j % 3 == 1 { LIGHT } else { SHADE },
+            );
+        }
+        for z in [0.76, 4.1, 10.3] {
+            g.slab([x, 16.12, z], [13.2, 0.14, 0.19], 0., LIVERY);
+        }
+    }
+}
+fn gallery(g: &mut Geo) {
+    for start in [34.0_f32, 94.] {
+        let end = if start < 90. { 66. } else { 132. };
+        let mut x = start;
+        while x < end - 2. {
+            let b = (x + 4.4).min(end);
+            // Hard pools from the clerestory are trapezoids in the paving.
+            for y in [29., 48., 66.] {
+                rect(g, x, b, y - 2.2, y + 2.2, 10.95, MOON);
+                let x = x + 0.4;
+                g.poly(
+                    &[
+                        [x, y + 3.1],
+                        [b - 0.25, y + 3.1],
+                        [b - 1.8, y - 4.2],
+                        [x - 1.8, y - 4.2],
+                    ],
+                    0.003,
+                    MIST,
+                );
+            }
+            x += 7.;
+        }
+        for y in [25., 41., 59., 72.] {
+            g.slab(
+                [(start + end) * 0.5, y, 10.68],
+                [end - start, 0.56, 0.6],
+                0.,
+                DUSK,
+            );
+        }
+    }
+    edge(g, 34., 66., 55., -1., 0.);
+    edge(g, 94., 130., 55., -1., 0.);
+    edge(g, 34., 66., 27., 1., 0.);
+    edge(g, 94., 124., 27., 1., 0.);
+    clock(g, Vec3::new(65.48, 50., 9.15), 1.65);
+    g.slab([65.70, 50., 10.4], [0.55, 9., 1.16], 0., BLACK);
+    for x in [70., 85.] {
+        rect(g, x, x + 5., 26.5, 37.5, 5.84, MOON);
+    }
+    for y in [31.5, 67.] {
+        g.mount(
+            metal::badge(MOON),
+            Vec3::new(131.88, y, 3.8),
+            super::rig::basis(PI),
+            2.6,
+        );
+    }
+}
+fn platform(g: &mut Geo) {
+    canopy(g, 33., 74., 50.6, 22.4, 8.15);
+    canopy(g, 98., 151., 55.5, 19.5, 10.65);
+    for (a, b) in [(34., 74.), (98., 150.)] {
+        edge(g, a, b, 44., 1., 0.);
+        edge(g, a, b, 66., -1., 0.);
+        for x in [a + 5., b - 7.] {
+            cord(
+                g,
+                [x, 69., 5.9],
+                [x, 56., if a < 90. { 8.24 } else { 10.81 }],
+                0.69,
+                BLACK,
+            );
+        }
+    }
+    overhead(g, Vec3::new(21., 24., -1.2), Vec3::X, 8);
+    overhead(g, Vec3::new(154., 81., -1.2), -Vec3::Y, 5);
+    g.mount(
+        metal::coach(),
+        Vec3::new(55., 25., -0.4),
+        Quat::from_rotation_z(PI) * Quat::from_rotation_x(FRAC_PI_2),
+        1.16,
+    );
+    g.mount(
+        metal::coach(),
+        Vec3::new(117., 77., -0.4),
+        Quat::from_rotation_x(FRAC_PI_2),
+        1.3,
+    );
+    clock(g, Vec3::new(149.5, 50., 9.), 2.2);
+    g.slab([150., 50., 10.61], [0.42, 14., 0.55], 0., BLACK);
+}
+fn architecture(map: &Map, room: Option<usize>) -> Geo {
+    let mut g = Geo::default();
+    envelope(&mut g, map, room);
+    match room {
+        Some(0) => boiler(&mut g),
+        Some(1) => gallery(&mut g),
+        Some(2) => platform(&mut g),
+        _ => {}
+    }
+    g
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn skyline_and_all_station_plates_are_finite() {
+        let mut a = App::new();
+        a.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        for (i, name) in episode::CHAPTERS.iter().enumerate() {
+            let (map, _) = episode::level(name, a.world().resource::<AssetServer>(), 0.).unwrap();
+            let world = architecture(&map, Some(i));
+            world.verify();
+            landscape(Some(i)).verify();
+            assert!(world.pos.len() < 150_000);
+        }
+    }
+}

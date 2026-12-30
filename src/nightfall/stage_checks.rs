@@ -666,6 +666,43 @@ fn entering_a_live_vent_late_costs_one_hit_and_leaves_a_specific_loss_reason() {
 }
 
 #[test]
+fn a_dash_tests_each_accepted_axis_against_live_steam() {
+    // Movement slides along X and then Y. The NE dash cuts across the
+    // top-left corner. Its exact reverse goes around it, outside the paint.
+    for (before, northeast, hits) in [
+        (286, true, 0),
+        (287, true, 1),
+        (300, true, 1),
+        (340, true, 1),
+        (341, true, 0),
+        (300, false, 0),
+    ] {
+        let (m, mut f) = station(drill::SIDING);
+        let v = f.route.sheet.vent.unwrap();
+        let start = Vec2::new(74.95, 90.15);
+        let dir = Vec2::ONE.normalize();
+        let end = start + dir * dash_distance(DT);
+        let (mut p, goal, front) = if northeast {
+            (start, end, dir)
+        } else {
+            (end, start, -dir)
+        };
+        assert!(v.gap(p).length() > 0. && v.gap(goal).length() > 0.);
+        f.started = true;
+        f.steam.armed = true;
+        f.steam.clock = before;
+        f.jump = true;
+        f.tick(&m, &mut p, Control { front, ..forward() });
+        assert!(p.distance(goal) < 0.001);
+        assert_eq!(f.steam.clock, before + 1);
+        assert_eq!(f.taken, hits, "tick {} / NE {northeast}", before + 1);
+        assert_eq!(f.hull, 100 - 20 * hits as i32);
+        f.tick(&m, &mut p, forward());
+        assert_eq!(f.taken, hits, "a crossing must not leak into the next tick");
+    }
+}
+
+#[test]
 fn a_plate_can_never_straddle_a_threshold_solid_or_machine() {
     let (m, f) = station(drill::SIDING);
     let s = &f.route.sheet;

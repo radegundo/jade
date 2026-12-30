@@ -335,7 +335,14 @@ impl Fight {
         }
     }
     pub(super) fn walk(&mut self, map: &Map, p: Vec2, delta: Vec2) -> Vec2 {
-        collision::walk_observed(map, p, delta, |a, b| self.crossing(a, b))
+        collision::walk_observed(map, p, delta, |a, b| {
+            if self.steam.armed
+                && let Some(plate) = self.route.sheet.vent
+            {
+                self.steam.observe(plate, a, b);
+            }
+            self.crossing(a, b);
+        })
     }
     pub(super) fn update_route(&mut self, p: Vec2) {
         for t in &mut self.route.pulse {

@@ -34,6 +34,7 @@ pub(super) struct Cycle {
     // The last two kinds alternate, at most one onset per 30-tick input frame.
     pub onset: Option<(u8, sound::Sound)>,
     spent: bool,
+    crossed: bool,
     pub fatal: bool,
 }
 
@@ -132,7 +133,18 @@ impl Vent {
 }
 
 impl Cycle {
+    /// The collision walker accepts one axis at a time. Test each real
+    /// segment rather than the diagonal between the two frame endpoints.
+    pub fn observe(&mut self, vent: Vent, a: Vec2, b: Vec2) {
+        debug_assert!(a.x == b.x || a.y == b.y);
+        let half = vent.half();
+        self.crossed |=
+            a.min(b).cmple(vent.at + half).all() && a.max(b).cmpge(vent.at - half).all();
+    }
+
     pub fn step(&mut self, vent: Vent, p: Vec2) -> bool {
+        // A safe crossing cannot carry into the next tick's discharge.
+        let crossed = std::mem::take(&mut self.crossed);
         if !self.armed {
             return false;
         }
@@ -146,7 +158,7 @@ impl Cycle {
             self.spent = false;
             return false;
         }
-        if !self.spent && vent.gap(p) == Vec2::ZERO {
+        if !self.spent && (crossed || vent.gap(p) == Vec2::ZERO) {
             self.spent = true;
             return true;
         }

@@ -18,6 +18,7 @@ mod hud;
 mod light;
 mod metal;
 mod press;
+mod print;
 mod profile;
 mod rig;
 mod screen;
@@ -581,6 +582,7 @@ pub(super) fn front(app: &mut App, opening: bool) {
 pub fn install(app: &mut App) {
     sound::register(app);
     light::register(app);
+    print::register(app);
     silhouette::register(app);
     let mut controls = crate::input::Controls::default();
     controls.minimap = false;
@@ -601,6 +603,7 @@ pub fn install(app: &mut App) {
             Update,
             (
                 press::update.after(play),
+                print::expose.after(play),
                 shutter::expose.after(crate::sync_camera_to_player),
                 light::update.after(station::build).after(shutter::expose),
                 station::build.after(play).run_if(resource_changed::<Map>),

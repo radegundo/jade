@@ -7,6 +7,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
+mod counter;
 mod episode;
 mod fx;
 mod geo;
@@ -112,6 +113,7 @@ pub(super) struct Fight {
     hp: [u8; 3],
     timers: [f32; 3],
     shots: Vec<Bolt>,
+    guard: counter::Guard,
     fire: f32,
     dash: f32,
     hit: f32,
@@ -170,6 +172,7 @@ impl Default for Fight {
             hp: [3; 3],
             timers: [2.2, 3.3, 4.4],
             shots: Vec::with_capacity(12),
+            guard: default(),
             fire: 0.,
             dash: 0.,
             hit: 0.,
@@ -339,6 +342,7 @@ impl Fight {
             self.shoot(map, eye, c.front.extend(c.pitch).normalize_or_zero());
         }
         self.trigger = false;
+        self.counter(map, eye, c.front.extend(c.pitch).normalize_or_zero());
         if !self.started {
             return;
         }
@@ -559,6 +563,9 @@ pub(super) fn play(
     f.cue_tick.fill(0);
     book.desk.preview = false;
     let focused = window.0.focused;
+    if book.screen.stop_input || !window.0.focused || f.paused || book.desk.open || book.title {
+        f.guard.interrupt();
+    }
     if book.screen.stop_input {
         return;
     }
@@ -805,6 +812,7 @@ pub(super) fn play(
         f.trigger = false;
         f.jump = false;
         f.sway = Vec2::ZERO;
+        f.guard.interrupt();
         return;
     }
     if !held(Fire) {
@@ -826,6 +834,7 @@ pub(super) fn play(
         view.pitch = (view.pitch - mouse.delta.y * scale * if pref.invert { -1. } else { 1. })
             .clamp(-1.6, 1.6);
         f.sway = (f.sway + mouse.delta * 0.0016).clamp_length_max(0.2);
+        f.guard.input(pressed(Counter), held(Counter));
         f.jump |= pressed(Dash);
         f.trigger |= !f.locked && pressed(Fire);
     }

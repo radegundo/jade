@@ -13,6 +13,34 @@ struct Exposure {
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var ink: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(2) var field: texture_2d<f32>;
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var field_sampler: sampler;
+struct Stock {
+    ramp: array<vec4<f32>, 8>,
+}
+@group(#{MATERIAL_BIND_GROUP}) @binding(4) var<uniform> stock: Stock;
+
+// Freeze the screen tone on a 2 px grid. These are ranks, not random
+// samples: each 4x4 block lays down the same area of ink every frame.
+fn screen_rank(frag: vec2<f32>) -> f32 {
+    let b = vec2<u32>(frag) >> vec2<u32>(1u);
+    let u = (b.x ^ b.y) & 3u;
+    let v = b.y & 3u;
+    let r = ((u & 1u) << 3u) | ((v & 1u) << 2u) | (u & 2u) | (v >> 1u);
+    return (f32(r)+0.5) * 0.0625;
+}
+
+// Screen the combined lights once, after contact shadows and distance fog.
+// A second plate carries red enamel and broken reflections on the wet stone.
+fn overprint(rgb: vec3<f32>, pixel: vec2<f32>, heat: f32, tooth: f32) -> vec3<f32> {
+    let rank = screen_rank(pixel);
+    let luma = dot(rgb,vec3<f32>(0.213,0.715,0.072));
+    let value = log2(1.0+max(0.0,luma)*103.0);
+    let cold = i32(clamp(floor(value+0.5+(rank-0.5)*0.82),0.0,4.0));
+    let spill = max(0.0,rgb.r-rgb.b*1.14);
+    let warmth = heat + spill*2.7 + (tooth-0.5)*0.49;
+    let hot = i32(clamp(floor(0.13+value*0.20+1.66*heat+rank),1.0,3.0));
+    let index = select(cold, 4+hot, warmth > 0.27+0.46*rank);
+    return stock.ramp[index].rgb;
+}
 
 fn colour(i: i32) -> vec3<f32> {
     return textureLoad(ink, vec2<i32>(i,0), 0).rgb;
@@ -133,6 +161,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Broken moon and lamp reflections run across the wet stone. Gaps in
     // the enamel, below the glass and clear of the white platform stripe.
+    var reflection = 0.0;
     if ground && stone {
         let glint = grit(floor(st*vec2<f32>(3.0,12.0)));
         let wet = smoothstep(0.25,0.79,rough*0.48+salt*0.52);
@@ -140,6 +169,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let streak = smoothstep(0.86,0.999,dot(direction.xy,toward_moon/max(0.001,length(toward_moon))));
         let shine = wet*glint*shade*contact*(1.0-groove)*fade;
         c += shine*(streak*pigment*0.155+lamp*paper*0.044);
+        // Long, intermittent reflection, never a solid red path to a door.
+        let skip = grit(floor(st*vec2<f32>(0.98,7.0)));
+        let pool_edge = grit(floor(st*vec2<f32>(0.43,1.12)+vec2<f32>(rough,glint)*0.31));
+        reflection = streak*streak*shade*contact*(1.0-groove)*fade*
+            smoothstep(0.39,0.81,skip*0.41+glint*0.21+rough*0.16+pool_edge*0.22);
     }
 
     let flash = pool(p,light.muzzle,9.0);
@@ -151,5 +185,14 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if i == 0 { c = mix(base,c,0.34); }
     let fog = smoothstep(31.0,100.0,range);
     c = mix(c,night*vec3<f32>(0.94,1.03,1.24),fog*0.55);
+    if stone {
+        let chip = grit(floor(st*vec2<f32>(2.0, 3.25)));
+        let flakes = clamp(0.36*fleck+0.27*rough+0.37*chip,0.0,1.0);
+        let wear = mix(0.5, flakes, relief);
+        let patina = 1.0+1.05*(wear-0.5)+0.64*(lip-groove)*relief;
+        let radiance = clamp(reflection*0.65+enamel*0.41+lamp*0.27+
+                             flash*0.74+red+heat*0.9+white*0.31,0.0,1.0);
+        c = overprint(max(0.0,patina)*c, in.position.xy, radiance, wear);
+    }
     return vec4<f32>(max(c,vec3<f32>(0.0)),1.0);
 }

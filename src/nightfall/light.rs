@@ -27,6 +27,53 @@ struct Exposure {
     steam: Vec4,
     moon: Vec4,
 }
+// Five value steps for cold masonry, three for reflected station light.
+// The drawing, not the name on the save, selects a station's ink stock.
+// Red Moon keeps a different paper colour in each of the four rooms.
+#[derive(Clone, Debug, ShaderType)]
+struct Stock {
+    ramp: [Vec4; 8],
+}
+impl Stock {
+    fn new(room: Option<usize>, edition: usize) -> Self {
+        let chips: [u32; 8] = match (room, edition) {
+            (Some(1), press::DEFAULT) => [
+                0x0b0c13, 0x151b26, 0x293443, 0x485565, 0x8996a1, 0x553535, 0xb77253, 0xffdb9c,
+            ],
+            (Some(2), press::DEFAULT) => [
+                0x0d0b13, 0x211c29, 0x3b303e, 0x645566, 0xa69397, 0x60262f, 0xc84837, 0xffbb87,
+            ],
+            (Some(3), press::DEFAULT) => [
+                0x0c0d10, 0x191e21, 0x2a3a3b, 0x4c6060, 0x95a3a0, 0x612f25, 0xbb5530, 0xffcd86,
+            ],
+            (_, press::DEFAULT) => [
+                0x0b0b11, 0x1b1924, 0x33303c, 0x555360, 0x96939b, 0x58202a, 0xa7302a, 0xf3ac87,
+            ],
+            _ => {
+                let p = press::EDITIONS[edition].ink;
+                [
+                    press::BLACK,
+                    press::DUSK,
+                    press::SHADE,
+                    press::MIST,
+                    press::EDGE,
+                    press::DECK,
+                    press::LIVERY,
+                    press::LIGHT,
+                ]
+                .map(|idx| p[idx])
+            }
+        };
+        Self {
+            ramp: chips.map(|c| {
+                let [_, r, g, b] = c.to_be_bytes();
+                let col = LinearRgba::from(Color::srgb_u8(r, g, b));
+                Vec4::new(col.red, col.green, col.blue, 1.)
+            }),
+        }
+    }
+}
+
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
 pub(super) struct PrintLight {
     #[uniform(0)]
@@ -36,6 +83,10 @@ pub(super) struct PrintLight {
     #[texture(2)]
     #[sampler(3)]
     field: Handle<Image>,
+    #[uniform(4)]
+    stock: Stock,
+    room: Option<usize>,
+    edition: usize,
 }
 impl Material for PrintLight {
     fn fragment_shader() -> ShaderRef {
@@ -62,6 +113,7 @@ impl PrintLight {
         ink: Handle<Image>,
         images: &mut Assets<Image>,
         moon: Vec3,
+        room: Option<usize>,
     ) -> Self {
         Self {
             frame: Exposure {
@@ -72,6 +124,9 @@ impl PrintLight {
             },
             ink,
             field: images.add(image),
+            stock: Stock::new(room, press::DEFAULT),
+            room,
+            edition: press::DEFAULT,
         }
     }
 }
@@ -132,16 +187,40 @@ pub(super) fn update(
         };
         let mut next = expose(&f, &opt, camera.translation, mat.frame.bounds);
         next.moon = mat.frame.moon;
-        if mat.frame != next
+        if (mat.frame != next || mat.edition != opt.edition)
             && let Some(mut mat) = materials.get_mut(&h.0)
         {
             mat.frame = next;
+            if mat.edition != opt.edition {
+                mat.stock = Stock::new(mat.room, opt.edition);
+                mat.edition = opt.edition;
+            }
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn masonry_has_five_ordered_steps_and_keeps_alternate_inks() {
+        let rooms = [None, Some(0), Some(1), Some(2), Some(3)];
+        let value = |p: Vec4| p.dot(Vec4::new(0.213, 0.715, 0.072, 0.));
+        for (edition, _) in press::EDITIONS.iter().enumerate() {
+            let plates = rooms.map(|room| Stock::new(room, edition).ramp);
+            for (i, plate) in plates.iter().enumerate() {
+                assert!(plate[..5].windows(2).all(|p| value(p[1]) > value(p[0])));
+                assert!(
+                    plate
+                        .iter()
+                        .all(|p| p.is_finite() && p.min_element() >= 0. && p.max_element() <= 1.)
+                );
+                if i > 1 {
+                    assert_eq!(plates[..i].contains(plate), edition != press::DEFAULT);
+                }
+            }
+        }
+    }
+
     #[test]
     fn flash_overrides_leave_static_shading_independent() {
         let mut f = Fight {

@@ -41,7 +41,7 @@ pub(super) fn build(
     let hall = architecture(&map, room);
     let source = moon(room);
     let field = fields.for_map(&map, &hall, room);
-    let lamp = light::PrintLight::new(field, press.surface_ink(), &mut images, source.xyz());
+    let lamp = light::PrintLight::new(field, press.surface_ink(), &mut images, source.xyz(), room);
     if let Some(i) = room.filter(|i| *i < episode::CHAPTERS.len()) {
         fields.prepare((i + 1) % episode::CHAPTERS.len());
     }

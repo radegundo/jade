@@ -28,9 +28,10 @@ pub(super) enum Action {
     Use,
     Retry,
     Pause,
+    Counter,
 }
 use Action::*;
-pub(super) const ACTIONS: [Action; 12] = [
+pub(super) const ACTIONS: [Action; 13] = [
     Forward,
     Back,
     Left,
@@ -43,6 +44,7 @@ pub(super) const ACTIONS: [Action; 12] = [
     Use,
     Retry,
     Action::Pause,
+    Counter,
 ];
 const DEFAULT_KEYS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 impl Action {
@@ -60,6 +62,7 @@ impl Action {
             "NEXT TRAIN",
             "RETRY",
             "PAUSE",
+            "COUNTER",
         ][self as usize]
     }
 }
@@ -168,6 +171,9 @@ pub(super) struct Prefs {
     #[serde(default)]
     pub display: u8,
     keys: [u8; 12],
+    // Keep the twelve v1 slots in place, including the original pause binding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    counter_key: Option<u8>,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -188,6 +194,7 @@ impl Default for Prefs {
             bigger: false,
             display: 0,
             keys: DEFAULT_KEYS,
+            counter_key: None,
         }
     }
 }
@@ -197,14 +204,37 @@ impl Prefs {
             && self.display <= 6
             && self.levels.valid()
             && (10..=250).contains(&self.sensitivity)
+            && self.counter_key.is_none_or(|key| {
+                key != 11 && (key as usize) < BINDS.len() && !self.keys.contains(&key)
+            })
             && self.keys.iter().enumerate().all(|(i, &k)| {
                 (k as usize) < BINDS.len()
                     && !self.keys[..i].contains(&k)
                     && (k != 11 || i == Action::Pause as usize)
             })
     }
+    fn key(&self, a: Action) -> u8 {
+        if a != Counter {
+            return self.keys[a as usize];
+        }
+        // A pre-counter profile might already use F, right click or both.
+        self.counter_key.unwrap_or_else(|| {
+            let free = |i: &usize| !self.keys.contains(&(*i as u8));
+            (13..BINDS.len())
+                .chain(0..11)
+                .find(|&i| matches!(BINDS[i].0, K(_)) && free(&i))
+                .expect("more bindable keys than actions") as u8
+        })
+    }
+    fn right_counter(&self) -> bool {
+        self.counter_key.is_none()
+            && !self
+                .keys
+                .iter()
+                .any(|&i| matches!(BINDS[i as usize].0, B(MouseButton::Right)))
+    }
     pub(super) fn label(&self, a: Action) -> &'static str {
-        BINDS[self.keys[a as usize] as usize].1
+        BINDS[self.key(a) as usize].1
     }
     pub(super) fn read(
         &self,
@@ -213,15 +243,30 @@ impl Prefs {
         b: &ButtonInput<MouseButton>,
         edge: bool,
     ) -> bool {
-        BINDS[self.keys[a as usize] as usize].0.state(k, b, edge)
+        BINDS[self.key(a) as usize].0.state(k, b, edge)
+            || (a == Counter && self.right_counter() && B(MouseButton::Right).state(k, b, edge))
     }
-    fn assign(&mut self, row: usize, key: u8) -> Option<usize> {
-        if let Some(other) = self.keys.iter().position(|&n| n == key) {
-            if other != row {
-                return Some(other);
-            }
+    fn set_key(&mut self, row: usize, key: u8) {
+        if ACTIONS[row] == Counter {
+            self.counter_key = Some(key);
         } else {
             self.keys[row] = key;
+        }
+    }
+    fn swap_keys(&mut self, row: usize, other: usize) {
+        let a = self.key(ACTIONS[row]);
+        let b = self.key(ACTIONS[other]);
+        self.set_key(row, b);
+        self.set_key(other, a);
+    }
+    fn owner(&self, key: u8) -> Option<usize> {
+        ACTIONS.iter().position(|&a| self.key(a) == key)
+    }
+    fn assign(&mut self, row: usize, key: u8) -> Option<usize> {
+        match self.owner(key) {
+            Some(other) if other != row => return Some(other),
+            None => self.set_key(row, key),
+            _ => {}
         }
         None
     }
@@ -273,7 +318,7 @@ impl Page {
             Audio => TEST_ROW + 1,
             Motion => 8,
             Mouse => 6,
-            Keys => 12,
+            Keys => ACTIONS.len(),
             Practice => 3,
             Credits => 0,
             Quit => 2,
@@ -281,7 +326,7 @@ impl Page {
     }
     pub(super) fn y(self, r: usize) -> i32 {
         match self {
-            Keys => 87 + 16 * r as i32,
+            Keys => 85 + 15 * r as i32,
             Motion => 90 + 24 * r as i32,
             Audio => 92 + 23 * r as i32,
             Mouse => 92 + 29 * r as i32,
@@ -368,6 +413,9 @@ impl Page {
                 4 => flag(pref.support.longer_tells).into(),
                 _ => flag(pref.support.extra_time).into(),
             },
+            Keys if ACTIONS[row] == Counter && pref.right_counter() => {
+                format!("{} / RMB", pref.label(Counter))
+            }
             Keys => pref.label(ACTIONS[row]).into(),
             _ => String::new(),
         }
@@ -432,7 +480,10 @@ impl Desk {
                 p.bigger = false;
                 p.tutorial = true;
             }
-            Keys => p.keys = DEFAULT_KEYS,
+            Keys => {
+                p.keys = DEFAULT_KEYS;
+                p.counter_key = None;
+            }
             _ => {}
         }
     }
@@ -529,7 +580,7 @@ impl Desk {
             if let Some(key) = BINDS.iter().position(|(b, _)| b.state(keys, buttons, true)) {
                 if self.row == Action::Pause as usize
                     && opt.prefs.keys[self.row] == 11
-                    && opt.prefs.keys.contains(&(key as u8))
+                    && opt.prefs.owner(key as u8).is_some()
                 {
                     self.reserved = true;
                     return Stay;
@@ -548,7 +599,7 @@ impl Desk {
                     self.defaults(opt);
                 }
                 if let Some(j) = self.conflict {
-                    opt.prefs.keys.swap(self.row, j);
+                    opt.prefs.swap_keys(self.row, j);
                 }
                 self.cancel_edit();
             }
@@ -602,7 +653,7 @@ impl Desk {
         let hit = (0..total).find(|r| {
             let y = self.page.y(*r) as f32;
             let h = if self.page == Keys {
-                16.
+                15.
             } else if self.page.title() {
                 30.
             } else {
@@ -666,6 +717,52 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn old_bindings_keep_their_keys_and_never_steal_a_counter() {
+        let mut p = Prefs::default();
+        assert_eq!(p.label(Counter), "F");
+        let mut mouse = ButtonInput::default();
+        mouse.press(MouseButton::Right);
+        assert!(p.read(Counter, &default(), &mouse, true));
+        let index = |name| BINDS.iter().position(|&(_, s)| s == name).unwrap() as u8;
+        p.keys[Swap as usize] = index("F");
+        p.keys[Fire as usize] = index("RMB");
+        let legacy = serde_json::to_string(&p).unwrap();
+        assert!(!legacy.contains("counter_key"));
+        let old: Prefs = serde_json::from_str(&legacy).unwrap();
+        assert!(old.valid());
+        assert_eq!(old.label(Swap), "F");
+        assert_ne!(old.label(Counter), "F");
+        assert!(old.read(Fire, &default(), &mouse, true));
+        assert!(!old.read(Counter, &default(), &mouse, true));
+        assert_eq!(serde_json::to_string(&old).unwrap(), legacy);
+    }
+    #[test]
+    fn remap_swap_save_and_reset_include_the_counter() {
+        let mut p = Prefs::default();
+        let other = p.assign(Counter as usize, p.key(Dash)).unwrap();
+        assert_eq!(other, Dash as usize);
+        p.swap_keys(Counter as usize, other);
+        assert_eq!((p.label(Counter), p.label(Dash)), ("SPACE", "F"));
+        assert!(!p.right_counter());
+        assert!(p.valid());
+        let reload = serde_json::from_str::<Prefs>(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(reload, p);
+        let mut opt = Options {
+            prefs: reload,
+            ..default()
+        };
+        Desk {
+            page: Keys,
+            ..default()
+        }
+        .defaults(&mut opt);
+        assert_eq!(opt.prefs, Prefs::default());
+        for bad in [11, 0, u8::MAX] {
+            p.counter_key = Some(bad);
+            assert!(!p.valid());
+        }
+    }
     #[test]
     fn every_default_action_is_unique_and_escape_is_protected() {
         let mut p = Prefs::default();

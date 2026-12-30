@@ -797,3 +797,38 @@ fn a_spread_can_break_three_targets_and_repair_once_for_each() {
     assert_eq!((f.serial, f.landed, f.hull), (1, 1, 80));
     assert_eq!(f.cues.iter().filter(|cue| **cue == Cue::Repair).count(), 3);
 }
+
+#[test]
+fn held_fire_keeps_the_previous_recovery_across_fast_and_slow_swaps() {
+    let map = step_room();
+    // Try both sides of the Kiln's 78-tick recovery window. At the faster
+    // cadence the next swap can arrive before the rail has a chance to fire.
+    for cadence in [58, 86] {
+        for initial in [false, true] {
+            let (mut f, mut pos, held) = weapon_lane(&map, initial, 39.);
+            f.hp[0] = 100;
+            let mut shots = Vec::new();
+            for tick in 0..cadence * 11 {
+                if tick % cadence == 1 {
+                    f.equip(!f.want);
+                }
+                let requested = f.want;
+                let serial = f.serial;
+                f.advance(1. / 120., &map, &mut pos, held);
+                if f.serial != serial {
+                    assert_eq!(f.burst, requested);
+                    assert!(f.swap_age >= tool::LOCK);
+                    if let Some(&(time, was_kiln)) = shots.last() {
+                        assert!(tick - time >= if was_kiln { 78 } else { 20 });
+                    }
+                    shots.push((tick, f.burst));
+                }
+                f.cues.clear();
+            }
+            assert!(shots.len() >= 6 && shots.iter().any(|shot| shot.1));
+            if cadence > 78 {
+                assert!(shots.iter().any(|shot| !shot.1));
+            }
+        }
+    }
+}

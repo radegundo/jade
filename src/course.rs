@@ -35,7 +35,7 @@ fn marked(map: &Map, from: usize, to: usize) -> Option<&LineDef> {
 
 // Intersect the actual accepted endpoints, not a rounded f32 displacement.
 // Include departure from the seam but not arrival, waiting or sliding along it.
-fn crossing(a: DVec2, b: DVec2, u: DVec2, v: DVec2) -> Option<f64> {
+pub(crate) fn crossing(a: DVec2, b: DVec2, u: DVec2, v: DVec2) -> Option<f64> {
     let start = (v - u).perp_dot(a - u);
     let end = (v - u).perp_dot(b - u);
     if end == 0. || start * end > 0. || (b - a).perp_dot(u - a) * (b - a).perp_dot(v - a) > 0. {

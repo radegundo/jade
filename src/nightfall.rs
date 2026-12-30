@@ -168,7 +168,8 @@ pub(super) struct Fight {
     cue_tick: [u8; 32],
     emitter: [u8; 32],
     serial: u32,
-    shell_age: [f32; 3],
+    shell_ticks: [u8; 3],
+    shell_origin: [Vec3; 3],
     locked: bool,
     trigger: bool,
     jump: bool,
@@ -230,7 +231,8 @@ impl Default for Fight {
             cue_tick: [0; 32],
             emitter: [0; 32],
             serial: 0,
-            shell_age: [10.; 3],
+            shell_ticks: [u8::MAX; 3],
+            shell_origin: [Vec3::ZERO; 3],
             locked: false,
             trigger: false,
             jump: false,
@@ -293,8 +295,8 @@ impl Fight {
         self.age += DT;
         self.fire_age += DT;
         self.chamber();
-        for x in &mut self.shell_age {
-            *x += DT;
+        for ticks in &mut self.shell_ticks {
+            *ticks = ticks.saturating_add(1);
         }
         self.dash_age += DT;
         self.repair_age += DT;
@@ -483,7 +485,11 @@ impl Fight {
         // Display only threats that survived the contact and cover tests.
         self.sight_signal(map, eye, c.front.extend(c.pitch).normalize_or_zero());
     }
+    #[cfg(test)]
     fn advance(&mut self, dt: f64, map: &Map, p: &mut Vec2, c: Control) {
+        self.advance_frame(dt, map, p, c, &Options::default());
+    }
+    fn advance_frame(&mut self, dt: f64, map: &Map, p: &mut Vec2, c: Control, opt: &Options) {
         if self.paused {
             return;
         }
@@ -495,6 +501,14 @@ impl Fight {
             self.steam.frame_tick = at as u8;
             let from = self.cues.len();
             self.tick(map, p, c);
+            // Capture the displayed port on the ejection tick, even when a
+            // render frame spans both this release and the next weapon pose.
+            let slot = self.serial as usize % self.shell_ticks.len();
+            if self.shell_ticks[slot] == rig::EJECT_TICK {
+                self.shell_origin[slot] = rig::display_pose(self, opt, c.front)
+                    .transform
+                    .transform_point(rig::EJECT_PORT);
+            }
             for k in from..self.cues.len().min(self.cue_tick.len()) {
                 self.cue_tick[k] = at as u8;
             }
@@ -891,7 +905,7 @@ pub(super) fn play(
         hold: !f.locked && held(Fire),
     };
     let mut p = player.translation.xy();
-    f.advance(clock.delta_secs_f64(), &map, &mut p, c);
+    f.advance_frame(clock.delta_secs_f64(), &map, &mut p, c, &options);
     player.translation = p.extend(0.);
 }
 

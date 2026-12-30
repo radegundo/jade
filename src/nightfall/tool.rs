@@ -58,7 +58,7 @@ impl Fight {
         self.fired_kiln = self.burst;
         self.fire = if self.burst { CYCLE } else { FIRE_PERIOD };
         self.serial = self.serial.wrapping_add(1);
-        self.shell_age[self.serial as usize % 3] = 0.;
+        self.shell_ticks[self.serial as usize % self.shell_ticks.len()] = 0;
         self.cues
             .push(if self.burst { Cue::Burst } else { Cue::Shot });
         let side = Vec3::Z.cross(aim).normalize_or_zero();

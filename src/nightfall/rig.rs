@@ -558,6 +558,28 @@ fn emit_segment(a: Vec3, b: Vec3, width: f32) -> Transform {
         .with_scale(Vec3::new(width, width, d.length().max(0.001)))
 }
 
+pub(super) const EJECT_TICK: u8 = 3;
+pub(super) const EJECT_PORT: Vec3 = Vec3::new(52., 19., 23.);
+
+fn shell_pose(f: &Fight, slot: usize, calm: bool) -> Option<Transform> {
+    let ticks = f.shell_ticks[slot];
+    let a = ticks.saturating_sub(EJECT_TICK) as f32 * DT;
+    if calm || ticks < EJECT_TICK || a >= 0.46 {
+        return None;
+    }
+    let p = f.shell_origin[slot]
+        + Vec3::new(
+            a * (0.62 + slot as f32 * 0.055),
+            0.94 * a - 3.1 * a * a,
+            0.17 * a,
+        );
+    Some(pose(
+        p * 0.18,
+        Quat::from_euler(EulerRot::XYZ, 11. * a, 27. * a, 14. * a),
+        0.00018,
+    ))
+}
+
 #[allow(clippy::type_complexity)]
 pub(super) fn animate(
     f: Res<Fight>,
@@ -761,22 +783,13 @@ pub(super) fn animate(
                     s.max(0.002),
                 )
             }
-            Part::Shell(i) => {
-                let a = (f.shell_age[i] - 0.025).clamp(0., 0.46);
-                visible = !calm && a > 0. && a < 0.46;
-                let origin = wp.transform.transform_point(Vec3::new(52., 19., 23.));
-                let p = origin
-                    + Vec3::new(
-                        a * (0.62 + i as f32 * 0.055),
-                        0.94 * a - 3.1 * a * a,
-                        0.17 * a,
-                    );
-                pose(
-                    p * 0.18,
-                    Quat::from_euler(EulerRot::XYZ, 11. * a, 27. * a, 14. * a),
-                    0.00018,
-                )
-            }
+            Part::Shell(i) => match shell_pose(&f, i, calm) {
+                Some(shell) => shell,
+                None => {
+                    visible = false;
+                    Transform::IDENTITY
+                }
+            },
             Part::Beam => {
                 let a = f.muzzle;
                 let b = f.aim_end;
@@ -1058,6 +1071,78 @@ mod tests {
             assert_eq!(f.burst, kiln);
         }
     }
+    #[test]
+    fn casings_leave_the_displayed_port_and_keep_their_arc_through_a_swap() {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>();
+        let map =
+            crate::map::save::load_map("nightfall", app.world().resource::<AssetServer>()).unwrap();
+        let held = Control {
+            front: Vec2::NEG_X,
+            motion: Vec2::Y,
+            eye: 1.6,
+            hold: true,
+            ..default()
+        };
+        for bob in [true, false] {
+            for kick in [true, false] {
+                let mut opt = Options::default();
+                opt.prefs.bob = bob;
+                opt.prefs.kick = kick;
+                let mut f = Fight {
+                    age: 2.,
+                    ..default()
+                };
+                let mut pos = SPAWN;
+                let mut step = |f: &mut Fight, ticks, c| {
+                    f.advance_frame(f64::from(ticks) / 120., &map, &mut pos, c, &opt);
+                };
+                step(&mut f, 3, held);
+                assert_eq!(f.serial, 1);
+                assert!(shell_pose(&f, 1, false).is_none());
+                step(&mut f, 1, held);
+                let port = display_pose(&f, &opt, held.front)
+                    .transform
+                    .transform_point(EJECT_PORT);
+                assert!(
+                    shell_pose(&f, 1, false)
+                        .unwrap()
+                        .translation
+                        .abs_diff_eq(port * 0.18, 1e-6)
+                );
+                // A long display frame includes the next shot, which uses a
+                // different slot. Then dash and lower the gun while both fly.
+                step(&mut f, 13, held);
+                assert_eq!(f.serial, 2);
+                f.jump = true;
+                f.equip(true);
+                let moving = Control {
+                    hold: false,
+                    motion: Vec2::NEG_Y,
+                    ..held
+                };
+                for frame in 17..60 {
+                    let a = (frame - 4) as f32 * DT;
+                    let want = port + Vec3::new(0.675 * a, 0.94 * a - 3.1 * a * a, 0.17 * a);
+                    let shell = shell_pose(&f, 1, false).unwrap();
+                    assert!(shell.translation.abs_diff_eq(want * 0.18, 1e-6));
+                    assert!(shell_pose(&f, 1, true).is_none());
+                    if frame == 20 {
+                        let other_port = display_pose(&f, &opt, moving.front)
+                            .transform
+                            .transform_point(EJECT_PORT);
+                        let other = shell_pose(&f, 2, false).unwrap();
+                        assert!(other.translation.abs_diff_eq(other_port * 0.18, 1e-6));
+                    }
+                    step(&mut f, 1, moving);
+                }
+                assert!(f.burst && f.dash < DASH && f.dash > 0.);
+                assert!(shell_pose(&f, 1, false).is_none());
+            }
+        }
+    }
+
     #[test]
     fn coach_locks_before_departure_and_counts_down_with_the_bells() {
         let mut f = Fight::default();

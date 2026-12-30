@@ -80,6 +80,7 @@ fn swatches() -> [Vec4; 256] {
 #[derive(Component, Clone, ExtractComponent, ShaderType)]
 pub(super) struct Plate {
     settings: Vec4,
+    contact: Vec4,
     ink: [Vec4; 256],
 }
 
@@ -87,6 +88,7 @@ pub(super) fn camera() -> impl Bundle {
     (
         Plate {
             settings: Vec4::ZERO,
+            contact: Vec4::ZERO,
             ink: swatches(),
         },
         Bloom {
@@ -106,11 +108,23 @@ pub(super) fn camera() -> impl Bundle {
 
 pub(super) fn expose(
     opt: Res<Options>,
-    mut lens: Single<(&mut Plate, &mut Bloom), With<Camera3d>>,
+    f: Res<Fight>,
+    book: Res<profile::Book>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    mut state: Local<impact::Exposure>,
+    lens: Single<(&mut Plate, &mut Bloom, &Transform, &Projection), With<Camera3d>>,
 ) {
+    let (mut plate, mut bloom, cam, projection) = lens.into_inner();
     let light = opt.prefs.ink_shading;
-    lens.0.settings.x = if light { 1. } else { 0. };
-    lens.1.intensity = if light { 0.095 } else { 0. };
+    let active = window.focused && !book.screen.stop_input && !book.title && !book.desk.open;
+    let scale = match projection {
+        Projection::Perspective(lens) => 0.5 / (0.5 * lens.fov).tan(),
+        _ => 1.,
+    };
+    plate.contact = state.frame(&f, &opt, active, cam, scale);
+    plate.settings.x = if light { 1. } else { 0. };
+    plate.settings.y = state.kind();
+    bloom.intensity = if light { 0.095 } else { 0. };
 }
 
 #[derive(Resource)]
@@ -148,15 +162,51 @@ fn prepare(mut commands: Commands, triangle: Res<FullscreenShader>, pipelines: R
     commands.insert_resource(Press { layout, pipeline });
 }
 
+// One held HDR picture for a clean catch. Reuse its allocation across
+// contacts, but never replay another contact's image after a cut or resize.
+struct Held {
+    image: Texture,
+    view: TextureView,
+    stamp: f32,
+}
+impl Held {
+    fn new(ctx: &RenderContext, size: Extent3d) -> Self {
+        let image = ctx.render_device().create_texture(&TextureDescriptor {
+            label: Some("nightfall_catch"),
+            size,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba16Float,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let view = image.create_view(&TextureViewDescriptor::default());
+        Self {
+            image,
+            view,
+            stamp: 0.,
+        }
+    }
+}
 fn apply(
     view: ViewQuery<(&ViewTarget, &Plate, &DynamicUniformIndex<Plate>)>,
     press: Option<Res<Press>>,
     pipelines: Res<PipelineCache>,
     plates: Res<ComponentUniforms<Plate>>,
+    mut held: Local<Option<Held>>,
     mut ctx: RenderContext,
 ) {
     let (screen, plate, index) = view.into_inner();
-    if plate.settings.x == 0. || screen.main_texture_format() != TextureFormat::Rgba16Float {
+    let stamp = plate.contact.w;
+    if stamp == 0.
+        && let Some(cache) = held.as_mut()
+    {
+        cache.stamp = 0.;
+    }
+    if (plate.settings.x == 0. && plate.settings.y == 0.)
+        || screen.main_texture_format() != TextureFormat::Rgba16Float
+    {
         return;
     }
     let Some(press) = press else { return };
@@ -168,10 +218,28 @@ fn apply(
     };
     // Commit the ping-pong swap only after the pipeline and uniform exist.
     let pair = screen.post_process_write();
+    let source = if stamp > 0. {
+        let size = pair.source_texture.size();
+        if held.as_ref().is_some_and(|h| h.image.size() != size) {
+            *held = None;
+        }
+        let h = held.get_or_insert_with(|| Held::new(&ctx, size));
+        if h.stamp != stamp {
+            ctx.command_encoder().copy_texture_to_texture(
+                pair.source_texture.as_image_copy(),
+                h.image.as_image_copy(),
+                size,
+            );
+            h.stamp = stamp;
+        }
+        &h.view
+    } else {
+        pair.source
+    };
     let bind = ctx.render_device().create_bind_group(
         "nightfall_ink",
         &pipelines.get_bind_group_layout(&press.layout),
-        &BindGroupEntries::sequential((pair.source, uniform)),
+        &BindGroupEntries::sequential((source, uniform)),
     );
     let mut pass = ctx
         .command_encoder()

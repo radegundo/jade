@@ -2,6 +2,7 @@
 
 struct Plate {
     settings: vec4<f32>,
+    contact: vec4<f32>,
     ink: array<vec4<f32>,256>,
 }
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -46,9 +47,144 @@ fn develop(linear: vec3<f32>, pixel: vec2<u32>) -> vec3<f32> {
     return pick(236u,20u,v,r);
 }
 
+// A broken line follows the incoming edge. The points are all in
+// screen heights so the speed marks do not stretch on an ultrawide view.
+fn align(q:vec2<f32>,axis:vec2<f32>)->vec2<f32> {
+    return vec2<f32>(dot(q,axis),dot(q,vec2<f32>(-axis.y,axis.x)));
+}
+fn tooth(cell: f32)->f32 {
+    return fract((0.145+cell*0.1771)*fract(cell*0.631+0.846)*11.831);
+}
+
+// One of seven swept primary feathers. The rectangular cuts leave the
+// vane in two halves, with a thin light shaft and a chipped red tip.
+fn vane(q:vec2<f32>,amount:f32)->f32 {
+    let sector=clamp(floor(atan2(q.y,q.x)*3.1+0.5),-3.0,3.0);
+    let angle=sector*0.32258;
+    let v=align(q,vec2<f32>(cos(angle),sin(angle)));
+    let reach=(0.385-0.017*sector*sector)*amount;
+    let x=(v.x-0.036)/max(0.001,reach);
+    let y=v.y+reach*x*x*0.077;
+    let width=reach*0.098*min(x*3.1,1.0-x);
+    let nick=abs(fract(x*6.5-y*10.0)-0.5);
+    if x<=0.0 || x>=1.0 || abs(y)>width {return 0.0;}
+    if abs(y)<0.0016 {return 1.0;}
+    if x>0.36 && y<0.0 && nick<0.079 {return 0.0;}
+    if x>0.82 || (y<0.0 && x>0.42) {return 2.0;}
+    return select(1.0,3.0,y<0.0);
+}
+fn strike(shot:vec3<f32>,q:vec2<f32>,pixel:vec2<u32>)->vec3<f32>{
+    let mark=u32(plate.settings.y);
+    let elapsed=plate.contact.z;
+    let p=q-plate.contact.xy;
+    let d=length(p);
+    let grey=dot(shot,vec3<f32>(0.24,0.68,0.08));
+    let black=plate.ink[2u].rgb;
+    let white=plate.ink[255u].rgb;
+    let red=plate.ink[163u].rgb;
+    let brass=plate.ink[218u].rgb;
+    let r=rank(pixel>>vec2<u32>(1u));
+    let axis=vec2<f32>(0.862,0.507);
+    let blade=align(p,axis);
+    // Bolt against the open fan. Snap to black and bone, then drive
+    // both wings apart. The outgoing tracer is visible in the gap.
+    if mark==5u {
+        let age=elapsed/0.212;
+        let release=smoothstep(0.13,0.63,age);
+        let hole=0.024+release*0.117;
+        let ring=0.058+0.54*age;
+        let dry=age+r*0.19;
+        var col=shot;
+        if dry<0.307 {
+            col=select(black,white,grey>0.116+0.092*r);
+            if shot.r>shot.b*2.15 && shot.r>0.113 {col=red;}
+            if abs(blade.y)<0.11-0.07*abs(blade.x) && grey<0.13 {col=red*0.33;}
+        }
+        let rake=atan2(p.y,p.x)*10.18592;
+        let seed=tooth(floor(rake));
+        let spur=(fract(rake)-0.31-0.42*tooth(floor(rake)+7.3));
+        let rip=0.19+0.41*seed+age*0.50;
+        if d>rip && abs(spur)<(d-rip)*(0.043+0.25*tooth(floor(rake)*1.13)) && dry<0.52 {
+            col=select(red,white,seed>0.48);
+        }
+        if abs(d-ring)<0.0057*(1.0-age) && (seed>0.28 || dry<0.22) {
+            col=select(white,red,spur>0.18);
+        }
+        if d>hole && dry<0.69 {
+            let side=select(-1.0,1.0,blade.x>=0.0);
+            let arm=vec2<f32>(abs(blade.x)-release*0.091,blade.y*side);
+            let leaf=vane(arm,0.83+0.29*release);
+            if leaf==1.0 {col=white;}
+            if leaf==2.0 {col=red;}
+            if leaf==3.0 {col=black;}
+        }
+        if d>hole && abs(blade.y)<0.012*(1.0-age)*max(0.0,1.0-d*1.05) && dry<0.58 {col=white;}
+        if d<hole && dry<0.292 {
+            col=select(black,brass,d<hole*0.49 || abs(d-hole*0.88)<0.0025);
+        }
+        return col;
+    }
+    // Return fire bites into the machine in the opposite direction.
+    // The compressed cross on a gun kill stays local to the hit.
+    if mark==6u || mark==1u || mark==2u {
+        let reply=mark==6u;
+        let t=elapsed/select(0.1,0.181,reply);
+        let span=select(select(0.179,0.278,mark==1u),0.385,reply);
+        let v=align(p,select(vec2<f32>(0.943,-0.333),vec2<f32>(-0.485,0.874),reply));
+        let dist=d/span;
+        let wing=abs(v.x+v.y*0.39);
+        let thickness=select(0.014,0.026,reply)*(1.0-t);
+        var col=shot;
+        let feather=abs(v.x+v.y*0.31)*0.58+abs(v.y);
+        let edge=feather/span + 0.077*r;
+        let exposure=select(0.316,0.217,reply);
+        if edge<0.475 && t<exposure {
+            // Strike through the enamel. Let the original faces cut the
+            // silhouette instead of stamping a solid disc on the target.
+            if grey>0.14 { col=black; }
+            if grey<0.018 { col=red; }
+            if shot.r>shot.b*1.77 && shot.r>0.10 { col=white; }
+        }
+        if t<0.86 && dist>t*0.88+0.036 && dist<1.01+t*0.47 &&
+              (abs(v.y)<thickness*(1.0-dist*0.64) || wing<thickness*(0.68-dist*0.50)) {
+            col=select(white,red,dist>0.8);
+        }
+        let a=atan2(v.y,v.x)*2.54648;
+        let seg=tooth(floor(a));
+        if dist>0.11+t*1.28 && dist<t+0.217+0.74*seg && abs(fract(a)-0.27-0.47*seg)<(1.0-t)*0.062 {
+            col=select(white,brass,seg>0.73);
+        }
+        if reply && dist<1.1 && abs(dist-(0.24+0.91*t))<0.017 && r>t && seg>0.32 {col=red;}
+        return col;
+    }
+    if mark==4u {
+        let t=elapsed/0.117;
+        let normal=plate.contact.xy/max(0.001,length(plate.contact.xy));
+        let g=align(q,normal);
+        let bark=tooth(floor(g.y*59.0));
+        let edge=g.x-0.315-0.072*bark+0.091*abs(g.y)-0.20*t;
+        if edge>0.0 && r+t<1.24 {
+            return select(black,red,(edge<0.014 || grey>0.066));
+        }
+    }
+    if mark==3u {
+        let t=elapsed/0.133;
+        let line=abs(q.x)-abs(q.y)*0.37-0.14-t*0.62;
+        if abs(line)<0.014*(1.0-t) && abs(q.y)<0.29 && r>t {return brass;}
+        if abs(line-0.027)<0.004 && abs(q.y)<0.24 && r>t {return white;}
+    }
+    return shot;
+}
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let p=vec2<u32>(in.position.xy);
     let frame=textureLoad(source,vec2<i32>(p),0);
-    return vec4<f32>(develop(frame.rgb,p),frame.a);
+    var c=frame.rgb;
+    if plate.settings.x>0.0 { c=develop(c,p); }
+    if plate.settings.y>0.0 {
+        let size=vec2<f32>(textureDimensions(source));
+        let screen=(floor(in.position.xy/2.0)*2.0+1.0-0.5*size)*vec2<f32>(1.0,-1.0)/size.y;
+        c=strike(c,screen,p);
+    }
+    return vec4<f32>(c,frame.a);
 }

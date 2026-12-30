@@ -15,6 +15,7 @@ mod geo;
 mod grate;
 mod ground_light;
 mod hud;
+mod impact;
 mod light;
 mod metal;
 mod press;
@@ -603,7 +604,7 @@ pub fn install(app: &mut App) {
             Update,
             (
                 press::update.after(play),
-                print::expose.after(play),
+                print::expose.after(shutter::expose).after(vfx::animate),
                 shutter::expose.after(crate::sync_camera_to_player),
                 light::update.after(station::build).after(shutter::expose),
                 station::build.after(play).run_if(resource_changed::<Map>),

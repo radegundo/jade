@@ -142,6 +142,7 @@ pub(super) struct Fight {
     age: f32,
     ending: f32,
     busted: [f32; 3],
+    debris_gap: [f32; 3],
     hurt: [f32; 3],
     sent: [f32; 3],
     facing: [f32; 3],
@@ -207,6 +208,7 @@ impl Default for Fight {
             age: 0.,
             ending: 0.,
             busted: [0.; 3],
+            debris_gap: [0.; 3],
             hurt: [10.; 3],
             sent: [10.; 3],
             facing: NESTS.map(|p| (SPAWN - p).to_angle()),
@@ -280,6 +282,7 @@ impl Fight {
             }
             self.cues.push(Cue::Break);
             self.busted[i] = 0.;
+            self.debris_gap[i] = 0.;
             self.fx.burst(
                 self.centers[i],
                 self.serial.wrapping_add(17),
@@ -292,6 +295,13 @@ impl Fight {
                 self.repair_age = 0.;
                 self.cues.push(Cue::Repair);
                 self.fx.return_energy(self.centers[i]);
+            }
+        }
+    }
+    fn clear_scrap(&mut self, eye: Vec3) {
+        for (i, gap) in self.debris_gap.iter_mut().enumerate() {
+            if self.hp[i] == 0 && self.busted[i] < 1. {
+                *gap = gap.max(4.1 - eye.distance(self.centers[i]));
             }
         }
     }
@@ -513,6 +523,9 @@ impl Fight {
             self.steam.frame_tick = at as u8;
             let from = self.cues.len();
             self.tick(map, p, c);
+            // Once the player crosses a broken shell, keep the cleared space
+            // open even if the player backs out before the wings have fallen.
+            self.clear_scrap(p.extend(c.eye));
             // Capture the displayed port on the ejection tick, even when a
             // render frame spans both this release and the next weapon pose.
             let slot = self.serial as usize % self.shell_ticks.len();

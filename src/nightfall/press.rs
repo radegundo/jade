@@ -106,6 +106,7 @@ impl PrintAtlas {
             3
         } else if !opt.calm
             && opt.prefs.flashes
+            && f.debris_gap[i] < 1.
             && f.hurt[i] < if f.hp[i] == 0 { 0.072 } else { 0.047 }
         {
             2

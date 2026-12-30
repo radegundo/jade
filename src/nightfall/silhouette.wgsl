@@ -16,8 +16,12 @@ fn salt(cell: vec3<f32>) -> f32 {
 // this station, including on wings that tumble through the front of the tear.
 // Colour, velocity and depth must all open exactly the same holes.
 fn chipped(p: vec3<f32>) -> f32 {
-    if mark.tear.w <= 0.0 { return 0.0; }
+    if mark.tear.w == 0.0 { return 0.0; }
     let delta = p - mark.tear.xyz;
+    if mark.tear.w < 0.0 {
+        if length(delta) < -mark.tear.w { discard; }
+        return 0.0;
+    }
     let d = length(delta * vec3<f32>(1.0, 0.94, 1.13)) - mark.tear.w;
     if d < -0.44 { discard; }
     if d > 0.51 { return 0.0; }

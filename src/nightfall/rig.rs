@@ -868,7 +868,11 @@ pub(super) fn animate(
                 visible = !calm
                     && opt.prefs.flashes
                     && !f.sleeping(i)
-                    && if live { f.sent[i] < 0.153 } else { t < 0.24 };
+                    && if live {
+                        f.sent[i] < 0.153
+                    } else {
+                        t < 0.24 && f.debris_gap[i] < 1.
+                    };
                 let radius = if live {
                     0.43 + sat(f.sent[i] / 0.153) * 0.91
                 } else {

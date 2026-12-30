@@ -125,10 +125,18 @@ struct Impression {
 }
 
 fn impression(f: &Fight, opt: &Options, i: usize) -> Impression {
+    let moving = !opt.calm && opt.prefs.flashes;
+    let gap = f.debris_gap[i];
+    if f.hp[i] == 0 && gap > 0. && f.busted[i] < 1. && (!moving || !opt.prefs.ink_shading) {
+        // A plain cut keeps the sight clear without the animated, lit rim.
+        return Impression {
+            tear: f.centers[i].extend(-gap),
+            ..default()
+        };
+    }
     if !opt.prefs.ink_shading || f.sleeping(i) {
         return Impression::default();
     }
-    let moving = !opt.calm && opt.prefs.flashes;
     if f.hp[i] > 0 {
         return Impression {
             edge: Vec4::new(
@@ -140,7 +148,7 @@ fn impression(f: &Fight, opt: &Options, i: usize) -> Impression {
             ..default()
         };
     }
-    if !moving || f.busted[i] <= 0.075 || f.busted[i] >= 1. {
+    if !moving || (f.busted[i] <= 0.075 && gap == 0.) || f.busted[i] >= 1. {
         return Impression::default();
     }
     // Trace contacts are on the generous gameplay envelope. Bring the origin
@@ -149,7 +157,7 @@ fn impression(f: &Fight, opt: &Options, i: usize) -> Impression {
     let origin = center + (f.contact[i] - center).clamp_length_max(1.0) * 0.65;
     let radius = 6.1 * ease((f.busted[i] - 0.075) / 0.61);
     Impression {
-        tear: origin.extend(radius),
+        tear: origin.extend(radius.max(gap)),
         ..default()
     }
 }
@@ -265,6 +273,31 @@ mod tests {
                 assert!(tri.iter().all(|v| v[0].is_finite() && v[1] <= 1.));
             }
         }
+    }
+
+    #[test]
+    fn passing_through_a_broken_machine_does_not_reseal_the_sight() {
+        let mut f = Fight::default();
+        let eye = f.centers[0] - Vec3::X;
+        let mut opt = Options::default();
+        f.clear_scrap(eye);
+        assert_eq!(f.debris_gap, [0.; 3]);
+        f.hp[0] = 0;
+        f.contact[0] = eye;
+        f.clear_scrap(eye - Vec3::X * 8.);
+        assert_eq!(f.debris_gap, [0.; 3]);
+        f.clear_scrap(eye);
+        let full = impression(&f, &opt, 0);
+        assert!(full.tear.w > 3. && full.tear.w <= 4.1);
+        f.clear_scrap(eye - Vec3::X * 8.);
+        assert_eq!(impression(&f, &opt, 0), full);
+        opt.calm = true;
+        let plain = impression(&f, &opt, 0);
+        assert_eq!(plain.tear.w, -full.tear.w);
+        opt.calm = false;
+        opt.prefs.ink_shading = false;
+        assert_eq!(impression(&f, &opt, 0), plain);
+        assert_eq!(&f.debris_gap[1..], &[0.; 2]);
     }
 
     #[test]

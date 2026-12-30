@@ -665,7 +665,7 @@ impl Draw<'_> {
                 },
                 LIGHT,
             );
-        } else if f.swap_age > 0.115 && f.swap_age < 0.92 {
+        } else if f.burst == f.want && f.swap_age < 0.92 {
             self.label(
                 18,
                 if f.burst {

@@ -281,6 +281,15 @@ pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose 
         );
         p.tuck += 0.028 * rebound;
     }
+    let swap = f.lower();
+    if swap > 0. && !opt.calm {
+        // Both guns pass the same point below the frame. Blend after the
+        // wrist motion so changing hands mid-dash cannot pull a shroud back in.
+        let pocket = Vec3::new(0.127, -0.307, -0.356);
+        let cant = Quat::from_euler(EulerRot::XYZ, -0.52, 0.04, 0.43);
+        p.transform.translation = p.transform.translation.lerp(pocket, swap);
+        p.transform.rotation = p.transform.rotation.slerp(cant, swap);
+    }
     p
 }
 fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> WeaponPose {
@@ -345,13 +354,12 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
     let q = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
     WeaponPose {
         transform: {
-            let swap = f.lower() * action;
             let load = if f.burst {
                 action * (ease((age - 0.09) / 0.12) * tail((age - 0.27).max(0.), 0.26))
             } else {
                 0.
             };
-            let shift = Vec3::new(-0.027 * swap, -0.128 * swap - 0.010 * load, 0.011 * load);
+            let shift = Vec3::new(0., -0.010 * load, 0.011 * load);
             let bias = if f.burst {
                 0.095 * kick - 0.062 * load
             } else {
@@ -359,12 +367,7 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
             };
             pose(
                 pos + shift,
-                q * Quat::from_euler(
-                    EulerRot::XYZ,
-                    bias - 0.2 * swap,
-                    0.,
-                    0.65 * swap + 0.22 * load,
-                ),
+                q * Quat::from_euler(EulerRot::XYZ, bias, 0., 0.22 * load),
                 0.001,
             )
         },
@@ -918,6 +921,110 @@ pub(super) fn animate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn both_equipment_changes_pass_below_the_widest_dashing_view() {
+        let mut app = App::new();
+        app.init_resource::<Fight>()
+            .init_resource::<Options>()
+            .init_resource::<ViewInfo>()
+            .insert_resource(Fragments {
+                orange: default(),
+                mint: default(),
+            })
+            .add_systems(Update, animate);
+        let world = app.world_mut();
+        world.spawn((Player, Transform::IDENTITY));
+        let arm = world
+            .spawn((Part::Weapon, Transform::IDENTITY, Visibility::Inherited))
+            .id();
+        let meshes = [
+            (Part::Breech, bolt()),
+            (Part::Rail(-1.), rail(-1.)),
+            (Part::Rail(1.), rail(1.)),
+            (Part::Jacket(-1.), jacket(-1.)),
+            (Part::Jacket(1.), jacket(1.)),
+            (Part::Seal, mask()),
+            (Part::Dial, dial()),
+            (Part::Hand, hand()),
+        ]
+        .map(|(part, mesh)| {
+            (
+                world
+                    .spawn((part, Transform::IDENTITY, Visibility::Inherited))
+                    .id(),
+                mesh,
+            )
+        });
+        let body = housing();
+        let slope = (0.5 * (PerspectiveProjection::default().fov + 0.114)).tan();
+        for kiln in [false, true] {
+            let mut f = Fight {
+                age: 1.,
+                burst: kiln,
+                want: kiln,
+                fired_kiln: kiln,
+                fire_age: 0.,
+                dash_age: 0.,
+                dash_dir: Vec2::Y,
+                lean: 1.,
+                ..default()
+            };
+            f.equip(!kiln);
+            let mut seen = [false; 2];
+            for tick in 1..=15 {
+                f.feedback(SPAWN.extend(1.6));
+                if tick < 14 {
+                    continue;
+                }
+                seen[f.burst as usize] = true;
+                app.insert_resource(f);
+                app.update();
+                let world = app.world();
+                let root = world.get::<Transform>(arm).unwrap();
+                let below = |p: Vec3| {
+                    let v = root.transform_point(p);
+                    assert!(
+                        v.y < slope * v.z && v.z < -0.012,
+                        "visible at tick {tick}: {v}"
+                    );
+                };
+                for p in &body.pos {
+                    below(Vec3::from_array(*p));
+                }
+                for (id, mesh) in &meshes {
+                    if world.get::<Visibility>(*id) == Some(&Visibility::Hidden) {
+                        continue;
+                    }
+                    let joint = world.get::<Transform>(*id).unwrap();
+                    for p in &mesh.pos {
+                        below(joint.transform_point(Vec3::from_array(*p)));
+                    }
+                }
+                f = app.world_mut().remove_resource::<Fight>().unwrap();
+            }
+            assert_eq!(seen, [true, true]);
+        }
+    }
+    #[test]
+    fn low_motion_holds_the_grip_while_the_chamber_changes() {
+        let opt = Options {
+            calm: true,
+            ..default()
+        };
+        let mut f = Fight {
+            age: 1.,
+            ..default()
+        };
+        let rest = display_pose(&f, &opt, Vec2::X).transform;
+        for kiln in [true, false] {
+            f.equip(kiln);
+            for _ in 0..40 {
+                f.feedback(SPAWN.extend(1.6));
+                assert_eq!(display_pose(&f, &opt, Vec2::X).transform, rest);
+            }
+            assert_eq!(f.burst, kiln);
+        }
+    }
     #[test]
     fn coach_locks_before_departure_and_counts_down_with_the_bells() {
         let mut f = Fight::default();

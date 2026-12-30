@@ -45,7 +45,9 @@ Switching windows releases the cursor. The resume prompt appears even with the H
 
 Try walking underneath the suspended deck at `(70, 80)`. Low luggage and solid walls block the way. [Collision](src/collision.rs) sweeps a disc with a 0.65-unit radius along each axis, including around the ends of wall segments. Leave room for it at corners. Use your desktop’s close-window shortcut to exit.
 
-![Platform 07: station plan with the return route, overhead structures and raised landing.](docs/test-map.svg)
+![Platform 07. Go east from the white arrow to the clock, then return west through the same gate.](docs/test-map.svg)
+
+The hatched square marks the overhead deck. The two gold lines show opposite trips through the same doorway.
 
 ## Choose a route
 
@@ -75,7 +77,7 @@ The diamond points toward the next gate. Look for an open path around each obsta
 cargo run --locked -- --map atrium
 ```
 
-Start in the glass court. For Relay, turn right from spawn and take the opening to `(50, 10)`, then turn right again to `(10, 10)`. Follow the outside rooms and return through that first opening. The emblems above the doors distinguish the wings. There are twelve two-way passages; the timed circuit only needs ten directed crossings.
+Start at the white arrow in the glass court, facing east. Turn right and head south through **1** to `(50, 10)`. Turn right again and head west through **2** to `(10, 10)`. Follow the gold arrows clockwise around the garden. **10** takes you back through the door you started from.
 
 ![Atrium plan with the ten crossings of its nine-room circuit](docs/atrium.svg)
 

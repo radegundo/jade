@@ -144,6 +144,31 @@ impl Flight {
         })
     }
 
+    fn step_count(self) -> usize {
+        ((self.top - self.bottom) * 2.).ceil() as usize
+    }
+
+    fn step_point(self, side: Vec2, i: usize, z: usize, count: usize) -> Vec3 {
+        let distance = (count - i) as f32 / count as f32;
+        let h = if z == count {
+            self.top
+        } else {
+            self.bottom + (self.top - self.bottom) * (z as f32 / count as f32)
+        };
+        (side + self.run * distance).extend(h)
+    }
+
+    /// The closed volume below each horizontal tread. The flight is aligned
+    /// with the map axes, so opposite corners define the entire step.
+    pub(crate) fn solid_steps(self) -> impl Iterator<Item = (Vec3, Vec3)> {
+        let count = self.step_count();
+        (0..count).map(move |i| {
+            let foot = self.step_point(self.a, i, 0, count);
+            let top = self.step_point(self.b, i + 1, i + 1, count);
+            (foot.min(top), foot.max(top))
+        })
+    }
+
     /// Horizontal treads, vertical faces and closed side cheeks, all in one
     /// indexed mesh. One fan per side follows the stair silhouette; no hidden
     /// box caps, stacked quads or duplicated side walls at the joints.
@@ -177,16 +202,8 @@ impl Flight {
                 });
             }
         };
-        let count = ((self.top - self.bottom) * 2.).ceil() as usize;
-        let point = |side: Vec2, i: usize, z: usize| {
-            let distance = (count - i) as f32 / count as f32;
-            let h = if z == count {
-                self.top
-            } else {
-                self.bottom + (self.top - self.bottom) * (z as f32 / count as f32)
-            };
-            (side + self.run * distance).extend(h)
-        };
+        let count = self.step_count();
+        let point = |side, i, z| self.step_point(side, i, z, count);
         let (a, b) = (self.a, self.b);
         let strip = |v: f32, w: f32| {
             [

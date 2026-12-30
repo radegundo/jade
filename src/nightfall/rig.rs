@@ -1,0 +1,996 @@
+//! The camera is never a child of a shaking bone. All secondary motion lives on
+//! the tool, the machinery or particles. Construct each mesh once at startup.
+use super::{geo::*, metal::*, *};
+use bevy::math::Mat3;
+use std::f32::consts::PI;
+
+#[derive(Component, Clone, Copy)]
+pub(super) enum Part {
+    Weapon,
+    Jacket(f32),
+    Seal,
+    BurstRay(usize),
+    Runner(usize),
+    Skid(usize, f32),
+    Twin(usize, f32),
+    Portal(usize),
+    Semaphore(usize, bool),
+    Sleeper(usize),
+    Wave(usize),
+    Train,
+    Lamp(usize),
+    Door(f32),
+    Rail(f32),
+    Breech,
+    Hand,
+    Dial,
+    Flash,
+    Shell(usize),
+    Beam,
+    Anchor(usize),
+    Head(usize),
+    Pupil(usize),
+    Crown(usize),
+    Shoulder(usize, f32),
+    Primary(usize, f32, usize),
+    Talon(usize, f32),
+    Shadow(usize),
+    Ring(usize),
+    Cone(usize),
+    Round(usize),
+    Shard(usize),
+    Fan(f32, f32),
+}
+pub(super) fn setup(
+    mut cmds: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    press: Res<PrintAtlas>,
+    f: Res<Fight>,
+) {
+    let mat = press.mat.clone();
+    let opaque = |id: Handle<Mesh>| (Mesh3d(id), MeshMaterial3d(mat.clone()));
+    let root = (Transform::IDENTITY, Visibility::Visible);
+    cmds.spawn((
+        Player,
+        Transform::from_translation(f.route.sheet.spawn.extend(0.)),
+    ));
+    let cam = cmds
+        .spawn((
+            Camera3d::default(),
+            IsDefaultUiCamera,
+            Projection::Perspective(PerspectiveProjection {
+                near: 0.012,
+                far: 760.,
+                ..default()
+            }),
+            bevy::core_pipeline::tonemapping::Tonemapping::None,
+            Msaa::Off,
+        ))
+        .id();
+    let weapon = cmds
+        .spawn((
+            ChildOf(cam),
+            Part::Weapon,
+            root,
+            opaque(meshes.add(housing().mesh())),
+        ))
+        .id();
+    for (part, shape) in [
+        (Part::Jacket(-1.), jacket(-1.)),
+        (Part::Jacket(1.), jacket(1.)),
+        (Part::Seal, mask()),
+        (Part::Breech, bolt()),
+        (Part::Rail(-1.), rail(-1.)),
+        (Part::Rail(1.), rail(1.)),
+        (Part::Dial, dial()),
+        (Part::Hand, hand()),
+        (Part::Flash, flash()),
+    ] {
+        cmds.spawn((ChildOf(weapon), part, opaque(meshes.add(shape.mesh()))));
+    }
+    let shell = meshes.add(casing().mesh());
+    for i in 0..3 {
+        cmds.spawn((ChildOf(cam), Part::Shell(i), opaque(shell.clone())));
+    }
+    let orange = meshes.add(ember(false).mesh());
+    let mint = meshes.add(ember(true).mesh());
+    let doorway = meshes.add(gate().mesh());
+    let pulse = meshes.add(band(MOON).mesh());
+    let faces = [false, true].map(|w| meshes.add(relay_plate(w).mesh()));
+    let dormant = meshes.add(signal_eye().mesh());
+    for i in 0..2 {
+        cmds.spawn((Part::BurstRay(i), opaque(mint.clone())));
+        cmds.spawn((Part::Portal(i), opaque(doorway.clone())));
+        for (index, face) in faces.iter().enumerate() {
+            cmds.spawn((Part::Semaphore(i, index == 1), opaque(face.clone())));
+        }
+        cmds.spawn((Part::Sleeper(i), opaque(dormant.clone())));
+        cmds.spawn((Part::Wave(i), opaque(pulse.clone())));
+    }
+    cmds.spawn((Part::Train, opaque(meshes.add(platform().mesh()))));
+    for i in 0..3 {
+        cmds.spawn((
+            Part::Lamp(i),
+            opaque(meshes.add(platform_lamps(i, true).mesh())),
+        ));
+    }
+    for s in [-1., 1.] {
+        cmds.spawn((Part::Door(s), opaque(meshes.add(portal_leaf(s).mesh()))));
+    }
+    let crawler = meshes.add(runner().mesh());
+    let shoes = [-1., 1.].map(|s| meshes.add(runner_skid(s).mesh()));
+    let wheel = meshes.add(flywheel().mesh());
+    for (x, y) in [(30., 16.36), (52., 16.36), (74., 16.36), (96., 16.36)] {
+        cmds.spawn((Part::Fan(x, y), opaque(wheel.clone())));
+    }
+    let eye_mesh = meshes.add(eye().mesh());
+    let bird = meshes.add(crown().mesh());
+    let head_mesh = meshes.add(sentry().mesh());
+
+    let shock = meshes.add(band(LIGHT).mesh());
+    let warning = meshes.add(warning().mesh());
+    let ground = meshes.add(shade().mesh());
+    let arms = [-1., 1.].map(|s| {
+        (
+            s,
+            meshes.add(shoulder(s).mesh()),
+            meshes.add(talon(s).mesh()),
+            [0, 1, 2].map(|j| meshes.add(quill(s, j).mesh())),
+        )
+    });
+    for i in 0..3 {
+        let anchor = cmds.spawn((Part::Anchor(i), root)).id();
+        for (part, id) in [
+            (Part::Runner(i), crawler.clone()),
+            (Part::Skid(i, -1.), shoes[0].clone()),
+            (Part::Skid(i, 1.), shoes[1].clone()),
+            (Part::Twin(i, -1.), eye_mesh.clone()),
+            (Part::Twin(i, 1.), eye_mesh.clone()),
+            (Part::Head(i), head_mesh.clone()),
+            (Part::Ring(i), shock.clone()),
+            (Part::Cone(i), warning.clone()),
+        ] {
+            cmds.spawn((ChildOf(anchor), part, opaque(id)));
+        }
+        let neck = cmds
+            .spawn((ChildOf(anchor), Part::Crown(i), opaque(bird.clone())))
+            .id();
+        cmds.spawn((ChildOf(neck), Part::Pupil(i), opaque(eye_mesh.clone())));
+        for (s, arm, foot, quills) in &arms {
+            cmds.spawn((ChildOf(anchor), Part::Talon(i, *s), opaque(foot.clone())));
+            let elbow = cmds
+                .spawn((ChildOf(anchor), Part::Shoulder(i, *s), opaque(arm.clone())))
+                .id();
+            for (j, id) in quills.iter().enumerate() {
+                cmds.spawn((ChildOf(elbow), Part::Primary(i, *s, j), opaque(id.clone())));
+            }
+        }
+        cmds.spawn((Part::Shadow(i), opaque(ground.clone())));
+    }
+    let ball = meshes.add(plasma().mesh());
+    for i in 0..12 {
+        cmds.spawn((Part::Round(i), opaque(ball.clone())));
+    }
+    cmds.spawn((Part::Beam, opaque(mint.clone())));
+    // Two shared fragment meshes, selected by handle. No entity is allocated when a machine breaks.
+    for i in 0..fx::COUNT {
+        cmds.spawn((Part::Shard(i), opaque(orange.clone())));
+    }
+    cmds.insert_resource(Fragments { orange, mint });
+}
+#[derive(Resource)]
+pub(super) struct Fragments {
+    orange: Handle<Mesh>,
+    mint: Handle<Mesh>,
+}
+// Lock the leaves before moving the coach. In calm mode the car holds still
+// and the indicator changes state directly, without a chase.
+fn train_state(f: &Fight, calm: bool) -> (f32, f32, usize) {
+    let ended = f.route.timeout || f.route.extracted;
+    let open = if calm {
+        f32::from(!ended && f.route.exit_age > 0.)
+    } else {
+        ease((f.route.exit_age - 0.08) / 0.62) * tail((f.ending - 0.08).max(0.), 0.42)
+    };
+    let travel = if ended && !calm {
+        let t = ((f.ending - 0.5) / 1.52).clamp(0., 1.);
+        t * t * (2. - t)
+    } else {
+        0.
+    };
+    let mut lamps = if f.route.exit_age <= 0. || ended && calm {
+        0
+    } else if ended {
+        3usize.saturating_sub((f.ending / 0.115) as usize + 1)
+    } else if calm {
+        3
+    } else {
+        (1 + (f.route.exit_age / 0.115) as usize).min(3)
+    };
+    if f.deadline() > 0. {
+        lamps = lamps.min((f.deadline() - f.elapsed).max(0.).ceil() as usize);
+    }
+    (open, travel, lamps)
+}
+fn pose(p: Vec3, q: Quat, s: f32) -> Transform {
+    Transform::from_translation(p)
+        .with_rotation(q)
+        .with_scale(Vec3::splat(s))
+}
+fn z_along(axis: Vec3) -> Quat {
+    if axis.length_squared() < 1e-8 {
+        Quat::IDENTITY
+    } else {
+        Quat::from_rotation_arc(Vec3::Z, axis.normalize())
+    }
+}
+pub(super) fn basis(yaw: f32) -> Quat {
+    let local_z = Vec2::from_angle(yaw).extend(0.);
+    Quat::from_mat3(&Mat3::from_cols(Vec3::Z.cross(local_z), Vec3::Z, local_z))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct WeaponPose {
+    pub transform: Transform,
+    pub kick: f32,
+    pub slide: f32,
+    pub tuck: f32,
+    pub action: f32,
+}
+pub(super) fn weapon_pose(f: &Fight, calm: bool, front: Vec2) -> WeaponPose {
+    // Pure simulation uses the unmodified barrel regardless of display preferences.
+    posed(f, calm, front, true, true)
+}
+pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose {
+    let mut p = posed(f, opt.calm, front, opt.prefs.bob, opt.prefs.kick);
+    if !opt.calm && opt.prefs.bob {
+        // The wrist catches the tool after the arm. It responds to a
+        // counter-strafe during the dash, without rotating the camera or ray.
+        let t = f.dash_age;
+        let bank = f.dash_dir.dot(front.perp());
+        let counter =
+            (f.lean - bank).clamp(-1., 1.) * ease(t / 0.115) * tail((t - 0.150).max(0.), 0.195);
+        let rebound = ease((t - 0.310) / 0.123) * tail((t - 0.433).max(0.), 0.167);
+        let travel = counter * 0.71 + bank * rebound * 0.26;
+        p.transform.translation +=
+            Vec3::new(-0.013 * travel, -0.0025 * rebound, 0.011 * counter.abs());
+        p.transform.rotation *= Quat::from_euler(
+            EulerRot::YXZ,
+            0.032 * travel,
+            -0.013 * rebound,
+            -0.124 * travel,
+        );
+        p.tuck += 0.028 * rebound;
+    }
+    p
+}
+fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> WeaponPose {
+    let a = if f.burst {
+        f.fire_age * 0.68
+    } else {
+        f.fire_age
+    };
+    let action = if calm { 0. } else { 1. };
+    let kick = (ease(a / 0.019) * tail((a - 0.017).max(0.), 0.080)
+        - 0.165 * ease((a - 0.070) / 0.031) * tail((a - 0.105).max(0.), 0.072))
+        * action
+        * f32::from(kick_enabled);
+    let slide = if calm || !kick_enabled {
+        0.
+    } else {
+        ease(a / 0.032) * (1. - ease((a - 0.066) / 0.092))
+    };
+    let d = f.dash_age;
+    let bank = (f.dash_dir.dot(front.perp()) * 0.68 + 0.32).clamp(-1., 1.);
+    let tuck = if calm {
+        0.
+    } else {
+        ease(d / 0.050) * tail((d - 0.10).max(0.), 0.20)
+            - 0.095 * ease((d - 0.22) / 0.065) * tail((d - 0.30).max(0.), 0.13)
+    };
+    let lift = if calm {
+        0.
+    } else {
+        tail(f.age, 0.32) - 0.08 * ease((f.age - 0.22) / 0.10) * tail((f.age - 0.32).max(0.), 0.14)
+    };
+    let down = if f.hull == 0 {
+        ease(f.ending / 0.45)
+    } else {
+        0.
+    };
+    let step = if calm || !bob { 0. } else { f.run };
+    let lean = if bob { f.lean } else { 0. };
+    let sway = if bob { f.sway } else { Vec2::ZERO };
+    let (phase, stride) = f.step.sin_cos();
+    let drift = if bob { (f.age * 2.6).sin() } else { 0. };
+    let roll = if calm {
+        0.
+    } else {
+        0.085 * lean + 0.030 * phase * step + 0.35 * sway.x
+            - 0.61 * bank * tuck
+            - 0.79 * lift
+            - 0.67 * down
+    };
+    let pos = Vec3::new(
+        0.145 + action * (0.0105 * phase * step - 0.009 * lean - 0.07 * sway.x)
+            - 0.049 * bank * tuck
+            + 0.028 * lift,
+        -0.077
+            + action * (0.0016 * drift + 0.006 * (0.45 - stride.abs()) * step + 0.036 * sway.y)
+            + 0.008 * kick
+            - 0.018 * tuck
+            - 0.105 * lift
+            - 0.11 * down,
+        -0.448 + 0.018 * kick + 0.020 * tuck + 0.005 * stride * step,
+    );
+    let pitch = -0.028 + 0.148 * kick - 0.074 * tuck - 0.33 * lift + 0.015 * stride * step
+        - 0.11 * action * sway.y;
+    let yaw = 0.011 + 0.065 * tuck + action * (0.018 * lean + 0.21 * sway.x);
+    let q = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
+    WeaponPose {
+        transform: {
+            let swap = f.lower() * action;
+            let load = if f.burst {
+                action
+                    * (ease((f.fire_age - 0.09) / 0.12) * tail((f.fire_age - 0.27).max(0.), 0.26))
+            } else {
+                0.
+            };
+            let shift = Vec3::new(-0.027 * swap, -0.128 * swap - 0.010 * load, 0.011 * load);
+            let bias = if f.burst {
+                0.095 * kick - 0.062 * load
+            } else {
+                0.
+            };
+            pose(
+                pos + shift,
+                q * Quat::from_euler(
+                    EulerRot::XYZ,
+                    bias - 0.2 * swap,
+                    0.,
+                    0.65 * swap + 0.22 * load,
+                ),
+                0.001,
+            )
+        },
+        kick,
+        slide,
+        tuck,
+        action,
+    }
+}
+pub(super) fn windup(f: &Fight, i: usize) -> f32 {
+    if !f.active(i) || !f.started {
+        return 0.;
+    }
+    let t = 0.6 - f.timers[i];
+    // Compress, spread the feathers and hold a split warning for the last 160 ms.
+    ease(t / 0.44)
+}
+fn body(f: &Fight, i: usize, calm: bool) -> Transform {
+    let hp = f.hp[i];
+    let action = if calm || f.sleeping(i) { 0.1 } else { 1. };
+    let recoil = tail(f.sent[i], 0.19);
+    let hit = tail(f.hurt[i], 0.21);
+    let t = f.age * 2.55 + i as f32 * 2.27;
+    let bob = (t.sin() * 0.10 + 0.03 * (t * 2.33).sin()) * action;
+    let aim = basis(f.facing[i]);
+    let lift = if hp == 0 {
+        0.
+    } else {
+        bob + 0.15 * windup(f, i) * action
+    };
+    let push = action * (-0.19 * recoil - 0.245 * hit + 0.125 * windup(f, i));
+    let rock = action * (0.045 * (t * 1.35).sin() + 0.16 * hit * (f.hurt[i] * 45.).cos());
+    pose(
+        f.centers[i]
+            + Vec3::Z * (lift - if f.sleeping(i) { 0.52 } else { 0. })
+            + aim * Vec3::Z * push,
+        aim * Quat::from_rotation_z(
+            rock + if f.flanker(i) {
+                0.22 * f.lane_side[i]
+                    * action
+                    * ease(f.lane_time[i] / 0.36)
+                    * tail((f.lane_time[i] - 0.45).max(0.), 0.42)
+            } else {
+                0.
+            },
+        ),
+        1.,
+    )
+}
+fn fall(t: f32, speed: f32) -> f32 {
+    (t * (speed - 9.85 * t)).max(-1.51)
+}
+// Shoulder, wrist and feathers travel in successive arcs. Break the symmetry
+// with an asymmetric glide and a folded far wing. The wing actually turns
+// through the depth axis, so its thin end can slice across the body.
+fn stroke(f: &Fight, i: usize, lag: f32) -> f32 {
+    let phase = f.age * 4.85 + i as f32 * 2.35 - lag;
+    phase.sin() * 0.43 + (phase * 2. - 0.45).sin() * 0.094
+}
+fn shoulder_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
+    let t = f.busted[i];
+    let k = if calm || f.sleeping(i) { 0.08 } else { 1. };
+    let flick = tail(f.sent[i], 0.25);
+    let charge = windup(f, i);
+    let drift = stroke(f, i, 0.);
+    let close = tail(f.age, 0.44);
+    let nudge = tail(f.hurt[i], 0.156);
+    let sweep = if s > 0. { 0.87 } else { 0.29 };
+    let z = s
+        * (0.05
+            + k * (drift * (1. - charge) + 0.28 * charge
+                - 0.64 * flick
+                - 0.41 * close
+                - 0.21 * nudge));
+    let rest = if f.sleeping(i) {
+        1.
+    } else if let Some(gate) = f.route.sheet.actors.get(i).and_then(|a| a.wake) {
+        tail(f.route.pulse[gate], 0.30)
+    } else {
+        0.
+    };
+    let z = z - 0.64 * rest * s;
+    let mut p = Vec3::new(-0.175, -0.23, -s * 0.52);
+    let mut q = Quat::from_euler(
+        EulerRot::ZYX,
+        z,
+        s * (sweep + k * (0.35 * drift - 0.36 * charge + 0.29 * close)),
+        k * (0.15 + drift * 0.32),
+    );
+    if f.hp[i] == 0 {
+        p.x += s * t * k * 3.2;
+        p.y = (p.y + fall(t, if s < 0. { 4.42 } else { 3.28 })).max(-1.36);
+        p.z += s * t * k * 1.9;
+        q *= Quat::from_euler(EulerRot::XYZ, 6. * t * k, s * 5.2 * t * k, 4.7 * t * k);
+    }
+    pose(p, q, tail((t - 0.44).max(0.), 0.48).max(0.001))
+}
+fn feather_pose(f: &Fight, i: usize, s: f32, j: usize, calm: bool) -> Transform {
+    let t = f.busted[i];
+    let k = if calm || f.sleeping(i) { 0.08 } else { 1. };
+    let charge = windup(f, i);
+    let row = j as f32;
+    let flutter = stroke(f, i, 0.57 + row * 0.16);
+    let fan = 0.07 + 0.15 * charge - 0.09 * tail(f.sent[i], 0.22);
+    let z =
+        s * ((1. - row) * fan + k * (flutter * 0.76 * (1. - charge) - 0.58 * tail(f.age, 0.44)));
+    let off = if f.hp[i] == 0 {
+        t * t * (row + 1.) * k
+    } else {
+        0.
+    };
+    let p = Vec3::new(
+        s * (1.08 + off),
+        0.865 - 0.193 * row + off * 0.65,
+        0.04 * row - 0.22 * off,
+    );
+    let q = Quat::from_euler(EulerRot::ZYX, z + off, s * 0.23 * flutter * k, off * 3.);
+    pose(p, q, 1. - 0.25 * ease(t / 0.8))
+}
+fn neck_pose(f: &Fight, i: usize, calm: bool) -> Transform {
+    let w = windup(f, i);
+    let fire = tail(f.sent[i], 0.24);
+    let hit = tail(f.hurt[i], 0.21);
+    let t = f.busted[i];
+    let power = if calm { 0.10 } else { 1. };
+    let tilt = 0.065 * (f.age * 2.73 + i as f32).sin() + 0.17 * w - 0.31 * fire + 0.21 * hit;
+    let p = Vec3::new(
+        -0.12 * w + 0.17 * fire + 2.4 * t,
+        (0.058 * w - 0.14 * fire + fall(t, 1.43)).max(-1.12),
+        -0.105 * w + 0.38 * fire - 1.6 * t,
+    );
+    let rot = Quat::from_euler(
+        EulerRot::ZYX,
+        tilt * power + 3.4 * t * power,
+        -0.23 * power * w - 5. * power * t,
+        0.1 * power * fire,
+    );
+    pose(p * power, rot, tail((t - 0.19).max(0.), 0.54).max(0.001))
+}
+fn foot_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
+    let k = if calm { 0.08 } else { 1. };
+    let t = f.busted[i];
+    let swing =
+        0.28 * stroke(f, i, 1.16 + s * 0.31) - windup(f, i) * 0.43 + tail(f.sent[i], 0.28) * 0.33;
+    pose(
+        Vec3::new(
+            -0.51 + s * 0.18,
+            -0.28 - 0.065 * s - (5. * t * t).min(1.05),
+            s * 0.253,
+        ),
+        Quat::from_rotation_z(k * (swing - 2. * t)),
+        tail(t, 0.65).max(0.001),
+    )
+}
+fn head(f: &Fight, i: usize, calm: bool) -> Transform {
+    let t = f.busted[i];
+    let k = if calm { 0.2 } else { 1. };
+    if f.hp[i] == 0 {
+        return pose(
+            Vec3::new(
+                -0.74 * t * k,
+                (0.18 * t - 11.5 * t * t).max(-1.19),
+                -1.3 * t * k,
+            ),
+            Quat::from_euler(EulerRot::XYZ, 2.1 * t * k, 3.2 * t * k, -3.3 * t * k),
+            tail(t, 0.70).max(0.001),
+        );
+    }
+    pose(
+        Vec3::ZERO,
+        Quat::from_rotation_z(k * (0.05 * (f.age * 2.1).cos() + 0.26 * windup(f, i))),
+        1.,
+    )
+}
+fn emit_segment(a: Vec3, b: Vec3, width: f32) -> Transform {
+    let d = b - a;
+    Transform::from_translation((a + b) * 0.5)
+        .with_rotation(z_along(d))
+        .with_scale(Vec3::new(width, width, d.length().max(0.001)))
+}
+
+#[allow(clippy::type_complexity)]
+pub(super) fn animate(
+    f: Res<Fight>,
+    opt: Res<Options>,
+    colors: Res<Fragments>,
+    view: Res<ViewInfo>,
+    player: Single<&Transform, With<Player>>,
+    mut pieces: Query<
+        (&Part, &mut Visibility, &mut Transform, Option<&mut Mesh3d>),
+        Without<Player>,
+    >,
+) {
+    let calm = opt.calm;
+    let front = (player.rotation * Vec3::X).xy();
+    let wp = display_pose(&f, &opt, front);
+    for (&part, mut v, mut t, mesh) in &mut pieces {
+        let mut visible = match part {
+            Part::Rail(_) | Part::Dial => !f.burst,
+            Part::Seal | Part::Jacket(_) => f.burst,
+            Part::Fan(_, _) => f.route.sheet.map == "nightfall",
+            Part::Crown(i) | Part::Shoulder(i, _) | Part::Talon(i, _) | Part::Primary(i, _, _) => {
+                !f.flanker(i) && (f.hp[i] > 0 || f.busted[i] < 0.91)
+            }
+            _ => true,
+        };
+        let next = match part {
+            // Use a near-space version of the same perspective projection. The
+            // barrel cannot disappear through a nearby wall. The tracer still
+            // starts at the physical muzzle, well ahead of the eye.
+            Part::Weapon => {
+                let mut a = wp.transform;
+                a.translation *= 0.18;
+                a.scale *= 0.18;
+                a
+            }
+            Part::Jacket(s) => {
+                let a = f.fire_age - if s > 0. { 0.045 } else { 0. };
+                let open = ease(a / 0.145) * tail((a - 0.225).max(0.), 0.29);
+                let twist = 0.135 * s * open * wp.action;
+                pose(
+                    Vec3::new(s * open * 15., -4. * open, 31. * open),
+                    Quat::from_rotation_y(twist),
+                    1.,
+                )
+            }
+            Part::Seal => pose(Vec3::new(0., 0., 129. + wp.slide * 6.), Quat::IDENTITY, 1.),
+            Part::BurstRay(i) => {
+                let b = f.wings[i];
+                let age = f.fire_age;
+                let side = Vec3::Z.cross(f.aim_end - f.muzzle).normalize_or_zero();
+                let a = f.muzzle + side * [-0.057, 0.057][i];
+                visible = f.burst && !calm && f.streak > 0. && a.distance_squared(b) > 0.26;
+                let start = a.lerp(b, ease((age - 0.017) / 0.123));
+                emit_segment(start, b, (0.037 * tail(age, 0.142)).max(0.001))
+            }
+            Part::Semaphore(i, _) | Part::Sleeper(i) => {
+                if let Some(gate) = f.route.sheet.gates.get(i) {
+                    let target = f.route.sheet.actors.iter().position(|a| a.wake == Some(i));
+                    let open = f.route.opened[i];
+                    let age = f.route.pulse[i];
+                    if let Part::Semaphore(_, marked) = part {
+                        visible = marked == target.is_some() && (!open || (!calm && age < 0.17));
+                        let mut plate = pose(gate.center().extend(0.013), basis(PI), 1.);
+                        plate.scale.x = (gate.to_y - gate.from_y) / 10.;
+                        if open {
+                            let fold = ease(age / 0.17);
+                            plate.scale.x *= (1. - fold).max(0.001);
+                        }
+                        plate
+                    } else if let Some(j) = target {
+                        visible = !open && f.hp[j] > 0;
+                        let at = f.centers[j] + Vec3::Z * 1.98;
+                        pose(
+                            at,
+                            basis((player.translation.xy() - at.xy()).to_angle()),
+                            0.96,
+                        )
+                    } else {
+                        visible = false;
+                        Transform::IDENTITY
+                    }
+                } else {
+                    visible = false;
+                    Transform::IDENTITY
+                }
+            }
+            Part::Portal(i) | Part::Wave(i) => {
+                if let Some(gate) = f.route.sheet.gates.get(i) {
+                    let mid = gate.center();
+                    if matches!(part, Part::Portal(_)) {
+                        let mut r = pose(mid.extend(0.013), basis(PI), 1.);
+                        r.scale.x = (gate.to_y - gate.from_y) / 10.;
+                        r
+                    } else {
+                        let t = f.route.pulse[i];
+                        visible = !calm && t < 0.44;
+                        let mut pos = mid.extend(1.75);
+                        let target = f
+                            .route
+                            .sheet
+                            .actors
+                            .iter()
+                            .position(|a| a.wake == Some(i))
+                            .map(|j| f.centers[j])
+                            .unwrap_or(pos + 16. * Vec3::X);
+                        pos = pos.lerp(target, ease((t + 0.065) / 0.50));
+                        pose(pos, basis(PI), 0.25 + 1.5 * tail(t, 0.44))
+                    }
+                } else {
+                    visible = false;
+                    Transform::IDENTITY
+                }
+            }
+            Part::Train | Part::Door(_) | Part::Lamp(_) => {
+                if let Some(at) = f.route.sheet.exit {
+                    let (open, depart, lamps) = train_state(&f, calm);
+                    if let Part::Lamp(i) = part {
+                        visible = i < lamps;
+                    }
+                    let mut p = at.extend(0.00) + Vec3::new(5.43, -depart * 16., 0.);
+                    if let Part::Door(s) = part {
+                        p += Vec3::new(-0.64, -s * (0.035 + 3.41 * open), 0.);
+                    }
+                    pose(p, basis(PI), 1.)
+                } else {
+                    visible = false;
+                    Transform::IDENTITY
+                }
+            }
+            Part::Runner(i) => {
+                visible = f.flanker(i) && (f.hp[i] > 0 || f.busted[i] < 0.70);
+                head(&f, i, calm)
+            }
+            Part::Skid(i, s) => {
+                let t = f.busted[i];
+                visible = f.flanker(i) && t < 0.85;
+                let a = f.lane_time[i];
+                let crouch = ease(a / 0.16) * tail((a - 0.21).max(0.), 0.28);
+                let fold = if calm {
+                    0.
+                } else {
+                    0.18 * crouch + 0.21 * windup(&f, i)
+                };
+                pose(
+                    Vec3::new(
+                        s * (1.16 + fold + 2.7 * t * wp.action),
+                        (-0.18 - fold - 3.1 * t * t).max(-0.94),
+                        -0.21 + 0.45 * t,
+                    ),
+                    Quat::from_euler(
+                        EulerRot::ZYX,
+                        s * fold,
+                        s * 5.2 * t * wp.action,
+                        3.8 * t * wp.action,
+                    ),
+                    tail((t - 0.32).max(0.), 0.53).max(0.001),
+                )
+            }
+            Part::Twin(i, s) => {
+                visible = f.flanker(i) && f.active(i);
+                let rise = windup(&f, i);
+                pose(
+                    Vec3::new(s * 0.49, 0.08, 0.96),
+                    Quat::IDENTITY,
+                    0.42 + rise * 0.32,
+                )
+            }
+            Part::Rail(s) => pose(
+                Vec3::new(s * 3.2 * wp.slide, wp.kick * 2., (21. + s * 4.) * wp.slide),
+                Quat::from_rotation_z(-0.032 * wp.slide * s),
+                1.,
+            ),
+            Part::Breech => pose(
+                Vec3::new(0., 2. * wp.slide, -41. * wp.slide),
+                Quat::IDENTITY,
+                1.,
+            ),
+            Part::Hand => pose(
+                Vec3::new(-2. * wp.tuck, -wp.kick * 3., -wp.kick * 7.),
+                Quat::from_rotation_z(-0.048 * wp.tuck),
+                1.,
+            ),
+            Part::Dial => {
+                let flex = wp.action * (0.22 * wp.slide - 0.14 * wp.kick);
+                pose(
+                    Vec3::new(0., 0., 104. + wp.slide * 2.0),
+                    Quat::from_rotation_z(flex),
+                    1.,
+                )
+            }
+            Part::Flash => {
+                let a = if f.burst {
+                    f.fire_age * 0.69
+                } else {
+                    f.fire_age
+                };
+                visible = !calm && opt.prefs.flashes && a < 0.073;
+                let s = (0.78 + 0.76 * ease(a / 0.014))
+                    * tail((a - 0.018).max(0.), 0.055)
+                    * if f.burst { 1.38 } else { 1. };
+                pose(
+                    Vec3::new(0., 0., -246. - f.fire_age.min(0.06) * 740.),
+                    Quat::from_rotation_z(f.serial as f32 * 2.39),
+                    s.max(0.002),
+                )
+            }
+            Part::Shell(i) => {
+                let a = (f.shell_age[i] - 0.025).clamp(0., 0.46);
+                visible = !calm && a > 0. && a < 0.46;
+                let origin = wp.transform.transform_point(Vec3::new(52., 19., 23.));
+                let p = origin
+                    + Vec3::new(
+                        a * (0.62 + i as f32 * 0.055),
+                        0.94 * a - 3.1 * a * a,
+                        0.17 * a,
+                    );
+                pose(
+                    p * 0.18,
+                    Quat::from_euler(EulerRot::XYZ, 11. * a, 27. * a, 14. * a),
+                    0.00018,
+                )
+            }
+            Part::Beam => {
+                let a = f.muzzle;
+                let b = f.aim_end;
+                let last = if f.burst { 0.142 } else { 0.108 };
+                visible = !calm && f.streak > 0. && a.distance_squared(b) > 0.26;
+                let start = a.lerp(b, ease((f.fire_age - 0.022) / (last - 0.022)));
+                let w = if f.burst { 0.063 } else { 0.032 };
+                emit_segment(start, b, (w * tail(f.fire_age, last)).max(0.001))
+            }
+            Part::Anchor(i) => {
+                visible = f.hp[i] != 0 || f.busted[i] < 1.;
+                body(&f, i, calm)
+            }
+            Part::Head(i) => {
+                visible = !f.flanker(i) && (f.hp[i] != 0 || f.busted[i] < 0.70);
+                head(&f, i, calm)
+            }
+            Part::Shoulder(i, s) => shoulder_pose(&f, i, s, calm),
+            Part::Primary(i, s, j) => feather_pose(&f, i, s, j, calm),
+            Part::Crown(i) => neck_pose(&f, i, calm),
+            Part::Talon(i, s) => foot_pose(&f, i, s, calm),
+            Part::Pupil(i) => {
+                visible = f.active(i) && !f.flanker(i);
+                pose(
+                    Vec3::new(0.325, 0.32, 0.879),
+                    Quat::IDENTITY,
+                    0.88 + windup(&f, i) * 0.49 - 0.26 * tail(f.sent[i], 0.17),
+                )
+            }
+            Part::Shadow(i) => {
+                let center = f.centers[i];
+                let mut shadow = pose(
+                    Vec3::new(
+                        center.x,
+                        center.y,
+                        center.z - if f.flanker(i) { 1.285 } else { 1.785 },
+                    ),
+                    Quat::IDENTITY,
+                    1.,
+                );
+                let dim = if f.hp[i] > 0 {
+                    1.
+                } else {
+                    tail(f.busted[i], 0.84)
+                };
+                visible = dim > 0.;
+                shadow.scale = Vec3::new(1.53 * dim, 1.37 * dim, 1.).max(Vec3::splat(0.001));
+                shadow
+            }
+            Part::Cone(i) => {
+                let charge = windup(&f, i);
+                visible = f.active(i) && f.started && f.timers[i] < 0.6;
+                pose(
+                    Vec3::new(0.82, 1.41 + 0.21 * charge, 1.04),
+                    Quat::IDENTITY,
+                    0.69 + 0.36 * charge,
+                )
+            }
+            Part::Ring(i) => {
+                let t = f.busted[i];
+                let live = f.active(i);
+                visible = !calm
+                    && opt.prefs.flashes
+                    && !f.sleeping(i)
+                    && if live { f.sent[i] < 0.153 } else { t < 0.24 };
+                let radius = if live {
+                    0.43 + sat(f.sent[i] / 0.153) * 0.91
+                } else {
+                    0.3 + 2.2 * ease(t / 0.24)
+                };
+                pose(Vec3::new(0., 0., 1.22), Quat::IDENTITY, radius)
+            }
+            Part::Round(i) => {
+                if let Some(b) = f.shots.get(i) {
+                    pose(
+                        b.pos,
+                        z_along(b.dir) * Quat::from_rotation_z(if calm { 0. } else { 2.1 * f.age }),
+                        0.89 * sat(0.35
+                            + 0.14
+                                * b.pos
+                                    .distance(player.translation.xy().extend(view.eye_height))),
+                    )
+                } else {
+                    visible = false;
+                    Transform::IDENTITY
+                }
+            }
+            Part::Shard(i) => {
+                let spark = &f.fx.row[i];
+                visible = spark.age < spark.life && (!calm || i % 5 == 0);
+                if !visible {
+                    Transform::IDENTITY
+                } else {
+                    let repair = spark.kind == fx::Kind::Repair;
+                    let want = if repair { &colors.mint } else { &colors.orange };
+                    if let Some(mut mesh) = mesh
+                        && mesh.0 != *want
+                    {
+                        mesh.0 = want.clone();
+                    }
+                    let w = match spark.kind {
+                        fx::Kind::Repair => 0.063,
+                        fx::Kind::Shatter if i % 4 == 0 => 0.115,
+                        _ => 0.041,
+                    };
+                    let scale = 1. - ease((spark.age / spark.life - 0.53) / 0.47);
+                    let width = w * scale * wp.action.max(0.54);
+                    let len = (spark.v.length() * 0.031).min(0.69) * scale;
+                    // Keep returns visible as they arc into the suit, avoiding full-screen quads.
+                    if repair
+                        && spark
+                            .p
+                            .distance_squared(player.translation.xy().extend(view.eye_height))
+                            < 0.62
+                    {
+                        visible = false;
+                    }
+                    emit_segment(
+                        spark.p - spark.v.normalize_or_zero() * len,
+                        spark.p,
+                        width.max(0.0001),
+                    )
+                }
+            }
+            Part::Fan(x, y) => pose(
+                Vec3::new(x, y, 7.85),
+                Quat::from_rotation_y(if calm { 0. } else { f.age * 0.54 + x }),
+                1.,
+            ),
+        };
+        v.set_if_neq(if visible {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if visible {
+            t.set_if_neq(next);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn coach_locks_before_departure_and_counts_down_with_the_bells() {
+        let mut f = Fight::default();
+        f.route.sheet.deadline = 38.;
+        assert_eq!(train_state(&f, false), (0., 0., 0));
+        for (t, n) in [(0.01, 1), (0.14, 2), (0.24, 3)] {
+            f.route.exit_age = t;
+            assert_eq!(train_state(&f, false).2, n);
+        }
+        f.route.exit_age = 1.;
+        for calm in [true, false] {
+            for (sec, n) in [(35., 3), (36., 2), (37., 1), (38., 0)] {
+                f.elapsed = sec;
+                assert_eq!(train_state(&f, calm), (1., 0., n));
+            }
+        }
+        for missed in [true, false] {
+            f.route.timeout = missed;
+            f.route.extracted = !missed;
+            f.elapsed = if missed { 38. } else { 14. };
+            for t in 0..300 {
+                f.ending = t as f32 * DT;
+                let (open, travel, _) = train_state(&f, false);
+                assert!(open == 0. || travel == 0.);
+                assert_eq!(train_state(&f, true), (0., 0., 0));
+            }
+            assert_eq!(train_state(&f, false), (0., 1., 0));
+        }
+    }
+    #[test]
+    fn poses_settle_and_accessibility_does_not_change_the_shot() {
+        for hz in [30u32, 60, 120] {
+            let mut f = Fight {
+                age: 1.,
+                fire_age: 0.,
+                dash_age: 0.,
+                ..default()
+            };
+            let mut peak = 0.0_f32;
+            let mut apex = 0.;
+            let mut min_slide = 0.0_f32;
+            for i in 0..=hz {
+                f.fire_age = i as f32 / hz as f32;
+                f.dash_age = f.fire_age;
+                let p = weapon_pose(&f, false, Vec2::X);
+                assert!(
+                    p.transform.translation.is_finite() && p.transform.rotation.is_normalized()
+                );
+                if p.kick > peak {
+                    peak = p.kick;
+                    apex = f.fire_age;
+                }
+                min_slide = min_slide.max(p.slide);
+                assert_eq!(weapon_pose(&f, true, Vec2::X).tuck, 0.);
+            }
+            assert!((apex - 0.019_f32).abs() < 1. / hz as f32);
+            assert!(peak > 0.86 && min_slide > 0.98);
+            let p = weapon_pose(&f, false, Vec2::X);
+            assert_eq!((p.kick, p.tuck, p.slide), (0., 0., 0.));
+        }
+    }
+    #[test]
+    fn telegraph_has_anticipation_hold_and_release() {
+        let mut f = Fight {
+            started: true,
+            ..default()
+        };
+        for (time, want) in [
+            (0.61, 0.),
+            (0.60, 0.),
+            (0.38, 0.5),
+            (0.14, 1.),
+            (0.01, 1.),
+            (2.15, 0.),
+        ] {
+            f.timers[0] = time;
+            assert!((windup(&f, 0) - want).abs() < 1e-5);
+        }
+    }
+    #[test]
+    fn collapse_paths_remain_finite() {
+        for dead in 0..3 {
+            let mut f = Fight::default();
+            f.hp[dead] = 0;
+            for n in 0..120 {
+                f.busted[dead] = n as f32 * DT;
+                for j in 0..3 {
+                    let p = shoulder_pose(&f, dead, -1., false);
+                    let primary = feather_pose(&f, dead, 1., j, false);
+                    assert!(primary.rotation.is_normalized() && primary.translation.is_finite());
+                    assert!(p.translation.y > -1.8);
+                    assert!(p.rotation.is_normalized() && p.scale.min_element() > 0.);
+                }
+            }
+        }
+    }
+}

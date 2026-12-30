@@ -87,7 +87,9 @@ impl Draw<'_> {
             }
             if page.title() {
                 self.print(141, y, page.label(i), 2, col);
-                if page == Page::Practice {
+                if page == Page::Practice && i == drill::ROW {
+                    self.print(395, y + 5, "COUNTERS", 1, SIGNAL);
+                } else if page == Page::Practice {
                     self.print(
                         395,
                         y + 5,
@@ -152,7 +154,11 @@ impl Draw<'_> {
                 "ARROWS ADJUST   /   TEST MIX PLAYS A SAMPLE"
             })
         } else if page == Page::Practice {
-            Some("ROOM PRACTICE   /   CHECKPOINT AND TIMES UNCHANGED")
+            Some(if row == drill::ROW {
+                "RETURN THREE BOLTS   /   NO HULL DAMAGE"
+            } else {
+                "PRACTICE   /   CHECKPOINT AND TIMES UNCHANGED"
+            })
         } else if page == Page::Motion && opt.calm && (1..=5).contains(&row) {
             Some("TURN LOW MOTION OFF TO EDIT EFFECTS")
         } else if page == Page::Motion {

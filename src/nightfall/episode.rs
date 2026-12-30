@@ -283,6 +283,9 @@ impl Fight {
         }
     }
     pub(super) fn sleeping(&self, i: usize) -> bool {
+        if self.drill {
+            return self.hp[..i].iter().any(|&hp| hp != 0);
+        }
         self.route.sheet.actors[i]
             .wake
             .is_some_and(|k| !self.route.opened[k])

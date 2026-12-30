@@ -8,6 +8,7 @@ use bevy::{
 };
 
 mod counter;
+mod drill;
 mod episode;
 mod fx;
 mod geo;
@@ -115,6 +116,7 @@ pub(super) struct Fight {
     timers: [f32; 3],
     shots: Vec<Bolt>,
     guard: counter::Guard,
+    drill: bool,
     fire: f32,
     dash: f32,
     hit: f32,
@@ -174,6 +176,7 @@ impl Default for Fight {
             timers: [2.2, 3.3, 4.4],
             shots: Vec::with_capacity(12),
             guard: default(),
+            drill: false,
             fire: 0.,
             dash: 0.,
             hit: 0.,
@@ -307,8 +310,8 @@ impl Fight {
             self.lean *= 0.9;
             return;
         }
-        let v = c.motion;
-        if self.jump && self.dash <= 1e-5 {
+        let v = if self.drill { Vec2::ZERO } else { c.motion };
+        if !self.drill && self.jump && self.dash <= 1e-5 {
             self.dash_dir = if v == Vec2::ZERO { c.front } else { v };
             self.dash = DASH;
             self.dash_age = 0.;
@@ -339,7 +342,11 @@ impl Fight {
             }
         }
         let eye = p.extend(crate::map::combat_eye(*p, map).unwrap_or(c.eye));
-        if (c.hold || self.trigger) && self.fire <= 1e-5 && self.swap_age >= tool::LOCK {
+        if !self.drill
+            && (c.hold || self.trigger)
+            && self.fire <= 1e-5
+            && self.swap_age >= tool::LOCK
+        {
             self.shoot(map, eye, c.front.extend(c.pitch).normalize_or_zero());
         }
         self.trigger = false;
@@ -378,7 +385,9 @@ impl Fight {
                 self.cues.push(Cue::Tell(i));
             }
             if self.timers[i] <= 1e-5 {
-                self.timers[i] += 2.15;
+                // On the fixed pad a far return can take longer than the
+                // normal firing interval. Leave the lane clear until it lands.
+                self.timers[i] += if self.drill { 3.15 } else { 2.15 };
                 self.arm_lane(i);
                 if trace::surface(map, q, eye).is_none() && self.shots.len() < 12 {
                     let dir = (eye - q).normalize_or_zero();
@@ -436,7 +445,9 @@ impl Fight {
         if hits > 0 {
             self.taken = self.taken.saturating_add(hits as u32);
             self.damage = 0.38;
-            self.hull = (self.hull - hits * 20).max(0);
+            if !self.drill {
+                self.hull = (self.hull - hits * 20).max(0);
+            }
             self.cues.push(Cue::Pain);
             if self.hull == 0 {
                 self.cues.push(Cue::Loss);
@@ -646,7 +657,7 @@ pub(super) fn play(
         }
     }
     if focused && !book.title && book.enabled() && f.ended() && keys.just_pressed(KeyCode::F3) {
-        practice = f.route.sheet.ordinal();
+        practice = f.practice_row();
         if practice.is_some() {
             book.title = true;
         }
@@ -732,10 +743,14 @@ pub(super) fn play(
         } else {
             (0, 0.)
         };
-        match episode::level(episode::CHAPTERS[i], &server, prior) {
+        let lesson = practice == Some(drill::ROW);
+        let chapter = if lesson { 0 } else { i };
+        match episode::level(episode::CHAPTERS[chapter], &server, prior) {
             Ok((world, run)) => {
                 *map = world;
                 *f = run;
+                f.set_drill(lesson);
+                f.guard.interrupt();
                 f.route.support = options.prefs.support;
                 f.route.prior_help = prior > 0. && book.checkpoint_assisted();
                 f.locked = true;
@@ -793,10 +808,7 @@ pub(super) fn play(
         return;
     }
     if reset {
-        let prior_help = f.route.prior_help;
-        *f = Fight::load_sheet(f.route.sheet.clone(), &map, f.route.prior);
-        f.route.prior_help = prior_help;
-        f.route.support = options.prefs.support;
+        f.retry(&map, options.prefs.support);
         **player = Transform::from_translation(f.route.sheet.spawn.extend(0.));
         view.pitch = 0.;
         view.eye_height = trace::ground(&map, f.route.sheet.spawn) + crate::EYE_OFFSET;
@@ -820,14 +832,14 @@ pub(super) fn play(
         f.locked = false;
     }
     if !f.ended() {
-        if pressed(Swap) {
+        if !f.drill && pressed(Swap) {
             let burst = !f.want;
             f.equip(burst);
         }
-        if pressed(Primary) {
+        if !f.drill && pressed(Primary) {
             f.equip(false);
         }
-        if pressed(Secondary) {
+        if !f.drill && pressed(Secondary) {
             f.equip(true);
         }
         let scale = 0.002 * (pref.sensitivity as f32 / 100.);

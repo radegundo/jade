@@ -270,11 +270,11 @@ impl Draw<'_> {
         }
         if caught {
             self.label(210, "RETURN", BONE);
-        } else if opt.prefs.tutorial && g.signal == Now {
+        } else if (f.drill || opt.prefs.tutorial) && g.signal == Now {
             self.label(
                 210,
                 &format!("{}  COUNTER", opt.prefs.label(Counter)),
-                press::SUN,
+                SIGNAL,
             );
         }
     }
@@ -344,6 +344,19 @@ impl Draw<'_> {
         );
     }
     fn vitals(&mut self, f: &Fight) {
+        if f.drill {
+            self.cut(&[(0, 309), (158, 309), (135, 360), (0, 360)], BLACK);
+            self.print(14, 318, "SIGNAL DRILL", 1, MOON);
+            for k in 0..3 {
+                self.feather(
+                    13 + k * 23,
+                    331,
+                    if f.hp[k as usize] == 0 { 1. } else { 0. },
+                );
+            }
+            self.print(95, 337, &format!("{}/3", f.guard.hits), 1, BONE);
+            return;
+        }
         let hp = f.hull.to_string();
         let hue = if f.hull <= 20 {
             SIGNAL
@@ -547,6 +560,40 @@ impl Draw<'_> {
     }
     fn route(&mut self, f: &Fight, player: &Transform, pref: &settings::Prefs) {
         let s = &f.route.sheet;
+        if f.drill {
+            let Some(i) = (0..3).find(|&i| f.active(i)) else {
+                return;
+            };
+            let front = (player.rotation * Vec3::X).xy();
+            let angle = front.angle_to(f.centers[i].xy() - player.translation.xy());
+            let g = &f.guard;
+            let hint = if f.damage > 0. {
+                "MISSED   /   THE NEXT SHOT IS SAFE".into()
+            } else if !g.darts.is_empty() {
+                "RETURN IN FLIGHT".into()
+            } else if angle.abs() > 0.25 {
+                format!("FACE THE {} EYE", if angle > 0. { "LEFT" } else { "RIGHT" })
+            } else if g.open > 0 {
+                "WING OPEN".into()
+            } else if g.cooldown > 0
+                && g.raised_at
+                    .is_some_and(|t| g.contact.is_none_or(|(c, _)| c < t))
+            {
+                "TOO EARLY   /   WAIT FOR THE SIGNAL".into()
+            } else {
+                format!("TAP {} WHEN THE WINGS CLOSE", pref.label(Counter))
+            };
+            self.label(18, &hint, BONE);
+            self.label(
+                314,
+                &format!(
+                    "{}  RETRY    ESC  PAUSE    /    FIXED PAD",
+                    pref.label(Retry)
+                ),
+                MOON,
+            );
+            return;
+        }
         if s.deadline > 0. {
             let time = (f.deadline() - f.elapsed).max(0.);
             let clock = format!("{time:04.1} S");
@@ -701,6 +748,12 @@ impl Draw<'_> {
         let paused = f.paused;
         let tally = if paused {
             "PAUSED"
+        } else if f.drill && win {
+            if f.guard.attempts == 3 && f.taken == 0 {
+                "CLEAN RETURN"
+            } else {
+                "DRILL CLEAR"
+            }
         } else if win {
             if s.next().is_none() && s.ordinal().is_some() {
                 "ON BOARD"
@@ -748,7 +801,9 @@ impl Draw<'_> {
             Some(2) => "LAST PLATFORM",
             _ => &s.title,
         };
-        let mode = if book.practice {
+        let mode = if f.drill {
+            "SIGNAL DRILL"
+        } else if book.practice {
             "PRACTICE"
         } else if book.continued {
             "CONTINUED"
@@ -760,7 +815,23 @@ impl Draw<'_> {
         self.centered(y + 19, &format!("{mode}   /   {at}"), 1, MOON);
         self.centered(y + 41, tally, 2, if win || paused { BONE } else { SIGNAL });
         let k = |a| opt.prefs.label(a);
-        if paused {
+        if paused && f.drill {
+            self.centered(
+                y + 72,
+                &format!("{}  COUNTER   /   FACE THE LIT EYE", k(Counter)),
+                1,
+                BONE,
+            );
+            self.centered(y + 93, "RETURN THREE SHOTS FROM THE FIXED PAD", 1, LIGHT);
+            self.centered(y + 113, "HULL AND CHECKPOINT ARE SAFE", 1, MOON);
+            self.centered(y + 147, "F2  SETTINGS    /    AUDIO AND CONTROLS", 1, LIGHT);
+            self.centered(
+                y + 177,
+                &format!("ESC RESUME    {} RETRY    T TITLE", k(Retry)),
+                1,
+                LIGHT,
+            );
+        } else if paused {
             self.centered(
                 y + 72,
                 &format!(
@@ -823,6 +894,37 @@ impl Draw<'_> {
                 ),
                 1,
                 LIGHT,
+            );
+        } else if f.drill {
+            self.rect(128, y + 68, 384, 1, SHADE);
+            self.centered(
+                y + 82,
+                &format!(
+                    "COUNTERS {}/{}     RETURN HITS {}",
+                    f.guard.caught, f.guard.attempts, f.guard.hits
+                ),
+                1,
+                BONE,
+            );
+            self.centered(
+                y + 104,
+                &format!("HITS TAKEN {}    /    TIME {:.2} S", f.taken, f.elapsed),
+                1,
+                MOON,
+            );
+            self.centered(y + 135, "DRILL   /   CAMPAIGN RECORDS UNCHANGED", 1, MOON);
+            self.rect(128, y + 163, 384, 1, SHADE);
+            self.centered(
+                y + 178,
+                &format!("{}  TRY AGAIN    T  EXIT TO TITLE", k(Use)),
+                1,
+                LIGHT,
+            );
+            self.centered(
+                y + 199,
+                &format!("{}  COUNTER    /    F2  SETTINGS", k(Counter)),
+                1,
+                MOON,
             );
         } else {
             // Punched ticket. The time row, per-shot tally and the retained

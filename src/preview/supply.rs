@@ -2,7 +2,7 @@
 //! is the default in Preview. Scavenge is opt-in and confined to practice.
 use super::geo::*;
 use super::*;
-const CLIP: [u8; 8] = [6, 2, 18, 4, 8, 6, 3, 5];
+pub(super) const CLIP: [u8; 8] = [6, 2, 18, 4, 8, 6, 3, 5];
 pub(super) const LOAD: [u16; 8] = [66, 76, 71, 90, 73, 70, 95, 85];
 pub(super) const CRATES: usize = 5;
 pub(super) const WINDOW: f32 = 0.2;

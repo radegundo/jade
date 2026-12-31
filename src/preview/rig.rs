@@ -16,6 +16,7 @@ pub(super) enum Part {
     Magazine,
     ReloadPalm,
     Charge(usize, bool),
+    TrestleClip(u8),
     ReloadLink(usize),
     #[cfg(test)]
     Jacket(f32),
@@ -122,7 +123,15 @@ pub(super) fn setup(
         Visibility::Hidden,
         gear.tool(works::palm(), &mut meshes),
     ));
-    for slot in (0..8).filter(|&i| i != 1) {
+    for rounds in 0..=supply::CLIP[6] {
+        cmds.spawn((
+            ChildOf(weapon),
+            Part::TrestleClip(rounds),
+            Visibility::Hidden,
+            gear.tool(reload::magazine(rounds), &mut meshes),
+        ));
+    }
+    for slot in (0..8).filter(|&i| !matches!(i, 1 | 6)) {
         for spent in [false, true] {
             cmds.spawn((
                 ChildOf(weapon),
@@ -974,7 +983,9 @@ pub(super) fn animate(
             Part::Housing => Transform::IDENTITY,
             Part::Group(j) => {
                 let group = &works::GROUPS[j];
-                visible = f.weapon_slot() == group.slot && group.name != "hook";
+                visible = f.weapon_slot() == group.slot
+                    && group.name != "hook"
+                    && !stroke.is_some_and(|s| s.detached(group));
                 if !visible {
                     Transform::IDENTITY
                 } else if let Some(stroke) = stroke {
@@ -1002,6 +1013,15 @@ pub(super) fn animate(
             Part::ReloadPalm => {
                 visible = grip.is_some();
                 grip.unwrap_or_default()
+            }
+            Part::TrestleClip(rounds) => {
+                let pose = if slot == 6 {
+                    reload::magazine_pose(&f.supply, stroke, wp.transform, rounds)
+                } else {
+                    None
+                };
+                visible = pose.is_some();
+                pose.unwrap_or_default()
             }
             Part::Charge(index, spent) => {
                 let charge = if index != slot {

@@ -3,6 +3,11 @@
 use super::{geo::*, *};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+const MAG_SEAT: Vec3 = Vec3::new(0., -41., -104.);
+const AXLE: Vec3 = Vec3::new(0., 3., -188.);
+const RELEASE: f32 = 0.24;
+const SEATED: f32 = 0.73;
+
 /// Map the fixed simulation clock to a common mechanical lock point. The
 /// last 16 ticks are always the seat sound, the follow-through and recovery.
 #[derive(Clone, Copy)]
@@ -192,11 +197,9 @@ impl Stroke {
                 )
             }
             (5, "wheel") => {
-                t = pivot(
-                    Vec3::new(0., 3., -188.),
-                    Quat::from_rotation_x(TAU * ease(u / 0.80)),
-                );
-                t.translation.x -= 12. * o;
+                // Brake before the hand arrives. The wheel is stationary
+                // at both handoffs and only spins again on the next shot.
+                t = pivot(AXLE, Quat::from_rotation_x(TAU * ease(u / RELEASE)));
             }
             (5, "carriage") => t.translation.z += 48. * pull,
             (5, "port" | "starboard") => t.translation.x += side * 21. * o,
@@ -241,7 +244,11 @@ impl Stroke {
         (0.26..0.94).contains(&self.u)
     }
     pub fn inserting(self) -> bool {
-        (0.26..0.73).contains(&self.u)
+        (0.26..SEATED).contains(&self.u)
+    }
+
+    pub fn detached(self, group: &works::Group) -> bool {
+        self.slot == 5 && group.name == "wheel" && (RELEASE..SEATED).contains(&self.u)
     }
     fn socket(self) -> (Vec3, Vec3) {
         match self.slot {
@@ -249,17 +256,17 @@ impl Stroke {
             2 => (Vec3::new(-53., -33., -123.), Vec3::NEG_X),
             3 => (Vec3::new(0., 6., 79.), Vec3::Z),
             4 => (Vec3::new(-45., 20., -100.), Vec3::NEG_X),
-            5 => (Vec3::new(-27., 3., -188.), Vec3::NEG_X),
-            6 => (Vec3::new(0., -41., -104.), Vec3::NEG_Y),
+            5 => (AXLE, Vec3::NEG_X),
+            6 => (MAG_SEAT, Vec3::NEG_Y),
             _ => (Vec3::new(0., 41., 78.), Vec3::Z),
         }
     }
 
     pub fn eject(self, gun: Transform) -> Option<Transform> {
-        if !(0.24..0.54).contains(&self.u) || self.slot == 1 {
+        if !(RELEASE..0.54).contains(&self.u) || self.slot == 1 {
             return None;
         }
-        let a = (self.u - 0.24) / 0.30;
+        let a = (self.u - RELEASE) / 0.30;
         let (seat, out) = self.socket();
         let flight = (a - 0.20).max(0.);
         // A rolled receiver changes the initial impulse, never gravity.
@@ -292,7 +299,8 @@ impl Stroke {
             2 => Vec3::new(-18., -1., 18.),
             3 => Vec3::new(-13., -11., 5.),
             4 => Vec3::new(-17., -3., 8.),
-            5 => Vec3::new(-10., -38., 12.),
+            // Push against the near hub, clear of the tooth ring.
+            5 => Vec3::new(-33., -6., 1.),
             6 => Vec3::new(-16., -27., 13.),
             _ => Vec3::new(-20., -12., 10.),
         };
@@ -306,7 +314,7 @@ impl Stroke {
         let u = self.u;
         let retreat = ease((u - 0.74) / 0.20);
         let bank = tail(u - 0.28, 0.28) + retreat;
-        let slide = tail(u - 0.55, 0.17) + ease((u - 0.73) / 0.10);
+        let slide = tail(u - 0.55, 0.17) + ease((u - SEATED) / 0.10);
         let close = seat + out * (slide * 82.);
         let low = Vec3::new(-0.175, -0.314, -0.29);
         let at = gun.transform_point(close).lerp(low, bank)
@@ -324,6 +332,61 @@ impl Stroke {
                     * Quat::from_axis_angle(out, twist),
             )
     }
+}
+
+/// One physical magazine from firing through ejection. The old and incoming
+/// counts differ whenever a reload is possible, so each needs just one mesh.
+pub(super) fn magazine_pose(
+    supply: &supply::Supply,
+    stroke: Option<Stroke>,
+    gun: Transform,
+    rounds: u8,
+) -> Option<Transform> {
+    let count = supply.mag[6].min(supply::CLIP[6]);
+    let seated = Transform::from_translation(MAG_SEAT);
+    let Some(s) = stroke.filter(|s| s.u >= RELEASE && supply.refill(6) > 0) else {
+        return (count == rounds).then_some(seated);
+    };
+    if count == rounds {
+        return s.eject(gun);
+    }
+    if rounds != count + supply.refill(6) {
+        return None;
+    }
+    if s.inserting() {
+        Some(s.feed(gun))
+    } else {
+        (s.u >= SEATED).then_some(seated)
+    }
+}
+
+/// A stamped recess in each side shows the remaining rounds. Offset the
+/// edge strip toward the muzzle so the thumb leaves the marks visible.
+pub(super) fn magazine(rounds: u8) -> Geo {
+    let mut m = Geo::default();
+    let band = if rounds == 0 { DUSK } else { LIVERY };
+    m.slab([0., -9., 0.], [41., 79., 65.], 5., DECK);
+    m.slab([0., -43., 0.], [48., 14., 72.], 3., WINE);
+    m.slab([0., -34., 0.], [45., 6., 67.], 2., band);
+    m.slab([0., 23., 0.], [44., 9., 68.], 2., BRONZE);
+    for side in [-1., 1.] {
+        m.slab([side * 21., -6., 0.], [4., 46., 15.], 1., BLACK);
+        for n in 0..rounds {
+            m.slab(
+                [side * 23., 7. - f32::from(n) * 13., 0.],
+                [3., 7., 9.],
+                1.,
+                HONEY,
+            );
+        }
+        m.slab([side * 21., -6., 19.], [3., 49., 5.], 1., EDGE);
+    }
+    // A single cartridge at the lips, under spring pressure.
+    if rounds > 0 {
+        m.wheel([0., 34., 0.], 9., 0., 59., 8, HONEY);
+        m.wheel([0., 34., 27.], 10., 0., 4., 8, BRONZE);
+    }
+    m
 }
 
 /// Attachments travel in receiver space. Keep the glove separate from the
@@ -374,30 +437,13 @@ pub(super) fn charge(slot: usize, spent: bool) -> Geo {
             m.slab([-19., 0., 0.], [11., 12., 76.], 3., WINE);
         }
         5 => {
-            let mut disc = Geo::default();
-            disc.wheel([0., 0., 0.], 63., 14., 10., 12, DECK);
-            disc.wheel([0., 0., 6.], 40., 24., 6., 12, band);
-            disc.wheel([0., 0., 7.], 25., 8., 9., 8, bright);
-            for j in 0..12 {
-                let q = Quat::from_rotation_z(TAU * j as f32 / 12.);
-                let mut tooth = Geo::default();
-                tooth.slab(
-                    [0., 63., 0.],
-                    [13., 14., 7.],
-                    2.,
-                    if spent { SHADE } else { BONE },
-                );
-                disc.mount(tooth, Vec3::ZERO, q, 1.);
-            }
-            m.mount(disc, Vec3::ZERO, Quat::from_rotation_y(-FRAC_PI_2), 1.);
-        }
-        6 => {
-            m.slab([0., -9., 0.], [41., 79., 65.], 5., DECK);
-            m.slab([0., -43., 0.], [48., 14., 72.], 3., WINE);
-            for i in [-1., 1.] {
-                m.slab([i * 21., -6., 0.], [4., 46., 12.], 1., BLACK);
-                m.wheel([i * 10., 34., 0.], 8., 0., 59., 8, bright);
-            }
+            // Use the mounted blade on both sides of the exchange. Its authored
+            // vertices are in receiver space, while a loose part spins about its hub.
+            let wheel = works::GROUPS
+                .iter()
+                .find(|g| g.slot == 5 && g.name == "wheel")
+                .unwrap();
+            m.mount(wheel.shape(), -AXLE, Quat::IDENTITY, 1.);
         }
         7 => {
             m.wheel([0., 0., -16.], 27., 0., 61., 10, SHADE);
@@ -416,6 +462,79 @@ pub(super) fn charge(slot: usize, spent: bool) -> Geo {
 mod tests {
     use super::*;
     #[test]
+    fn sawbill_hands_off_the_authored_blade_at_both_ends_of_the_exchange() {
+        let w = works::GROUPS
+            .iter()
+            .find(|g| g.slot == 5 && g.name == "wheel")
+            .unwrap();
+        let receiver = w.shape();
+        let gun = Transform::IDENTITY;
+        for (u, spent) in [(RELEASE, true), (0.72, false)] {
+            let stroke = Stroke::new(5, u);
+            assert!(stroke.detached(w));
+            let loose = charge(5, spent);
+            let pose = if spent {
+                stroke.eject(gun).unwrap()
+            } else {
+                stroke.feed(gun)
+            };
+            assert_eq!(loose.pos.len(), receiver.pos.len());
+            for (p, target) in loose.pos.iter().zip(&receiver.pos) {
+                assert!(
+                    pose.transform_point(Vec3::from_array(*p))
+                        .distance(Vec3::from_array(*target))
+                        < 0.001
+                );
+            }
+        }
+        assert!(!Stroke::new(5, 0.).detached(w));
+        assert!(!Stroke::new(5, SEATED).detached(w));
+        assert!(!Stroke::new(5, SEATED).inserting());
+    }
+
+    #[test]
+    fn trestle_drops_an_empty_magazine_and_seats_a_loaded_one() {
+        let full = magazine(3);
+        let empty = magazine(0);
+        assert!(empty.pos.iter().all(|p| p[1] <= 30.5));
+        assert!(full.pos.iter().any(|p| p[1] > 40.));
+        assert!(full.pos.len() > empty.pos.len());
+    }
+
+    #[test]
+    fn magazine_marks_follow_partial_loads_retention_and_overflow() {
+        let mut s = supply::Supply::default();
+        s.limited = true;
+        for held in 0..=6 {
+            for reserve in 0..=3 {
+                s.mag[6] = held;
+                s.reserve[6] = reserve;
+                for u in [0., 0.18, 0.24, 0.37, 0.58, 0.72, 0.73, 0.91, 1.] {
+                    let poses =
+                        |n| magazine_pose(&s, Some(Stroke::new(6, u)), Transform::IDENTITY, n);
+                    let old = held.min(3);
+                    let new = (held + reserve).min(3);
+                    let visible: Vec<_> = (0..=3).filter(|&n| poses(n).is_some()).collect();
+                    if u < 0.26 || old == new {
+                        assert_eq!(visible, [old]);
+                    } else if u < 0.54 {
+                        assert_eq!(visible, [old, new]);
+                    } else {
+                        assert_eq!(visible, [new]);
+                    }
+                    if u >= 0.72 {
+                        assert!(poses(new).unwrap().translation.distance(MAG_SEAT) < 0.001);
+                    }
+                }
+                let cancel = magazine_pose(&s, None, Transform::IDENTITY, held.min(3));
+                assert_eq!(cancel, Some(Transform::from_translation(MAG_SEAT)));
+            }
+        }
+        assert!(magazine(1).pos.len() < magazine(2).pos.len());
+        assert!(magazine(2).pos.len() < magazine(3).pos.len());
+    }
+
+    #[test]
     fn receivers_close_and_the_load_reaches_its_socket_on_the_sound_tick() {
         for i in 0..8 {
             let mut f = Fight {
@@ -432,8 +551,14 @@ mod tests {
             if i == 1 {
                 assert!((stroke.fork() - 0.348).abs() < 0.0001);
             } else {
-                for spent in [true, false] {
-                    charge(i, spent).verify();
+                if i == 6 {
+                    for rounds in 0..=supply::CLIP[6] {
+                        magazine(rounds).verify();
+                    }
+                } else {
+                    for spent in [true, false] {
+                        charge(i, spent).verify();
+                    }
                 }
                 let socket = stroke.socket().0;
                 let feed = stroke.feed(gun);

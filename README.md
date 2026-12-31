@@ -46,6 +46,8 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 
 Parry a bolt to regain health. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Try **7** and right click for Trestle’s 3× scope.
 
+**Watch the reload.** Fire one shot with **7**, then press **R**. The magazine coming out has two brass marks. The full one going in has three. Try **6** to see Sawbill’s wheel brake, come off the axle and turn in the glove.
+
 **Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Shoot once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap **E** to send the shot back. The [field guide](docs/Preview.md) covers each crew and all eight reloads.
 
 ## Other ways to play

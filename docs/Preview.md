@@ -57,8 +57,8 @@ Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the 
 | Riveter | The feed rail rolls up to meet the new strip. |
 | Furnace | The collar turns and the next rocket slides in from the rear. |
 | Dynamo | The coil turns as the cell seats between the arms. |
-| Sawbill | The wheel slides aside while the carriage draws back. |
-| Trestle | The scope drops, the magazine seats and the bolt runs forward. |
+| Sawbill | The blade brakes and drops clear. The glove presses the new wheel onto the axle by its hub. |
+| Trestle | The scope drops and the bolt runs forward after the magazine seats. Count the brass marks in the slot to see how many rounds it holds. |
 | Bellows | The valves open together and the pressure needle swings back. |
 
 ## Read the attack

@@ -21,7 +21,12 @@ pub(super) const SIGNAL: Ink = 8; // danger accent, also identified by a split a
 pub(super) const BONE: Ink = 9;
 pub(super) const MIST: Ink = 10;
 pub(super) const LIVERY: Ink = 12;
-pub(super) const COUNT: usize = 13;
+// Cold forgings and hot brass use separate faces on the same small mesh.
+pub(super) const WINE: Ink = 13;
+pub(super) const PATINA: Ink = 14;
+pub(super) const BRONZE: Ink = 15;
+pub(super) const HONEY: Ink = 16;
+pub(super) const COUNT: usize = 17;
 pub(super) const DEFAULT: usize = 0;
 #[derive(Clone, Copy)]
 pub(super) struct Palette {
@@ -33,35 +38,40 @@ pub(super) const EDITIONS: [Palette; 5] = [
         name: "RED MOON",
         ink: [
             0x0e0e13, 0x1e1e25, 0x2d2c31, 0x444349, 0x797675, 0x939090, 0xc5352e, 0xf2e5ce,
-            0xffcb55, 0xf7eed8, 0x555259, 0xd7d1c1, 0xb72825,
+            0xffcb55, 0xf7eed8, 0x555259, 0xd7d1c1, 0xb72825, 0x5c0c1b, 0x4b2a1e, 0x97683f,
+            0xdfb57b,
         ],
     },
     Palette {
         name: "ASH",
         ink: [
             0x101018, 0x1d1d25, 0x303139, 0x494950, 0x79787d, 0x9a999a, 0xe5e2d7, 0xf5ebd6,
-            0xff402a, 0xf5f2e7, 0x55545d, 0xe3dbc9, 0x605e61,
+            0xff402a, 0xf5f2e7, 0x55545d, 0xe3dbc9, 0x605e61, 0x42343b, 0x3e3938, 0x7d746a,
+            0xded1b6,
         ],
     },
     Palette {
         name: "MIDNIGHT",
         ink: [
             0x090c18, 0x15192c, 0x212a43, 0x283554, 0x394f74, 0x637b9b, 0xacbdd8, 0xffcf8a,
-            0xff6327, 0xf9ebcc, 0x35466b, 0xaabbd5, 0x4d6386,
+            0xff6327, 0xf9ebcc, 0x35466b, 0xaabbd5, 0x4d6386, 0x223145, 0x30262c, 0x95684a,
+            0xffcb87,
         ],
     },
     Palette {
         name: "OXBLOOD",
         ink: [
             0x100b13, 0x21121c, 0x3e1a26, 0x40202c, 0x742735, 0xb3625a, 0xd35838, 0xf8d9af,
-            0xffb819, 0xffebce, 0x592033, 0xefd1ac, 0xa8362b,
+            0xffb819, 0xffebce, 0x592033, 0xefd1ac, 0xa8362b, 0x570b26, 0x4f2422, 0xa26548,
+            0xe29d6b,
         ],
     },
     Palette {
         name: "AMBER",
         ink: [
             0x120e15, 0x261a21, 0x412828, 0x603829, 0x976039, 0xb77b46, 0xf4b355, 0xffdda1,
-            0xff3d26, 0xffe6bc, 0x71442b, 0xffdc98, 0x95602e,
+            0xff3d26, 0xffe6bc, 0x71442b, 0xffdc98, 0x95602e, 0x462228, 0x392020, 0xa26230,
+            0xf2bc73,
         ],
     },
 ];
@@ -81,13 +91,16 @@ impl Palette {
 // Three alternate plates use identical texel coordinates. Material swaps light
 // the weapon, struck metal and idle machines independently of the scenery.
 const LIT: [Ink; COUNT] = [
-    DUSK, SHADE, MOON, LIGHT, LIGHT, BONE, LIGHT, BONE, SIGNAL, BONE, LIGHT, BONE, SUN,
+    DUSK, SHADE, MOON, LIGHT, LIGHT, BONE, LIGHT, BONE, SIGNAL, BONE, LIGHT, BONE, SUN, LIVERY,
+    BRONZE, HONEY, LIGHT,
 ];
 const STRUCK: [Ink; COUNT] = [
-    LIVERY, BONE, LIGHT, LIGHT, MOON, BONE, BLACK, BLACK, SIGNAL, BLACK, LIGHT, BLACK, BONE,
+    LIVERY, BONE, LIGHT, LIGHT, MOON, BONE, BLACK, BLACK, SIGNAL, BLACK, LIGHT, BLACK, BONE, BLACK,
+    LIVERY, MOON, BONE,
 ];
 const PARKED: [Ink; COUNT] = [
-    SHADE, SHADE, DECK, DECK, DECK, MIST, SHADE, EDGE, SHADE, EDGE, DECK, MIST, MIST,
+    SHADE, SHADE, DECK, DECK, DECK, MIST, SHADE, EDGE, SHADE, EDGE, DECK, MIST, MIST, SHADE, SHADE,
+    DECK, MIST,
 ];
 fn plates(p: Palette) -> [Vec<u8>; 4] {
     let print = |inks: [Ink; COUNT]| inks.iter().flat_map(|&k| p.rgba(k)).collect();

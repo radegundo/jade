@@ -788,10 +788,13 @@ pub(super) fn animate(
                 1.,
             ),
             Part::Dial => {
-                let flex = wp.action * (0.22 * wp.slide - 0.14 * wp.kick);
+                // Carry the chamber through one flat as the slide comes back.
+                // An eight-sided drum finishes with the next face in register.
+                let turn = ease((f.mechanism_age() - 0.017) / 0.101);
+                let spin = wp.action * std::f32::consts::FRAC_PI_4 * turn;
                 pose(
-                    Vec3::new(0., 0., 104. + wp.slide * 2.0),
-                    Quat::from_rotation_z(flex),
+                    Vec3::new(0., -3., wp.slide * 6.),
+                    Quat::from_rotation_z(spin),
                     1.,
                 )
             }

@@ -100,6 +100,7 @@ pub(super) struct Plate {
     contact: Vec4,
     ink: [Vec4; 256],
     night: [Vec4; 24],
+    border: Vec4,
 }
 
 pub(super) fn camera() -> impl Bundle {
@@ -109,6 +110,7 @@ pub(super) fn camera() -> impl Bundle {
             contact: Vec4::ZERO,
             ink: swatches(),
             night: night_inks(),
+            border: Vec4::ZERO,
         },
         Bloom {
             intensity: 0.,
@@ -123,6 +125,39 @@ pub(super) fn camera() -> impl Bundle {
             ..Bloom::NATURAL
         },
     )
+}
+
+// Time along the edge, remaining hull pressure, weight, and the active
+// symbol. Don't animate a layer behind a pause or the settings panels.
+fn margin(f: &Fight, opt: &Options, active: bool) -> Vec4 {
+    if !active
+        || f.paused
+        || !f.started
+        || f.ended()
+        || opt.calm
+        || !opt.prefs.flashes
+        || !opt.prefs.ink_shading
+        || opt.edition != press::DEFAULT
+    {
+        return Vec4::ZERO;
+    }
+    let pressure = sat((60. - f.hull as f32) / 60.);
+    let phase = (f.age * 1.125).fract();
+    let pulse = tail(phase, 0.23) + 0.46 * tail((phase - 0.29).abs(), 0.095);
+    let rise = f
+        .guard
+        .contact
+        .map_or(0., |(t, _)| tail((f.age - t).max(0.), 0.45));
+    let (signal, strength) = if f.damage > 0. {
+        (2., ease(f.damage / 0.32))
+    } else if rise > 0.06 {
+        (4., rise)
+    } else if f.ready_to_leave() {
+        (3., 0.74 + 0.23 * pulse)
+    } else {
+        (1., (0.16 + 0.33 * pressure) * pulse)
+    };
+    Vec4::new(f.age, pressure, strength, signal)
 }
 
 pub(super) fn expose(
@@ -141,6 +176,7 @@ pub(super) fn expose(
         _ => 1.,
     };
     plate.contact = state.frame(&f, &opt, active, cam, scale);
+    plate.border = margin(&f, &opt, active);
     plate.settings.x = if light { 1. } else { 0. };
     plate.settings.y = state.kind();
     plate.settings.z = f32::from(opt.edition == press::DEFAULT);
@@ -284,6 +320,43 @@ fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn border_respects_motion_switches_and_station_state() {
+        let mut f = Fight {
+            started: true,
+            age: 1.75,
+            ..default()
+        };
+        let mut opt = Options::default();
+        assert_eq!(margin(&f, &opt, true).w, 1.);
+        assert_eq!(margin(&f, &opt, false), Vec4::ZERO);
+        f.damage = 0.38;
+        assert_eq!(margin(&f, &opt, true).w, 2.);
+        f.hull = 20;
+        assert!(margin(&f, &opt, true).y > 0.65);
+        f.paused = true;
+        assert_eq!(margin(&f, &opt, true), Vec4::ZERO);
+        f.paused = false;
+        opt.calm = true;
+        assert_eq!(margin(&f, &opt, true), Vec4::ZERO);
+        opt.calm = false;
+        opt.prefs.flashes = false;
+        assert_eq!(margin(&f, &opt, true), Vec4::ZERO);
+        opt.prefs.flashes = true;
+        opt.prefs.ink_shading = false;
+        assert_eq!(margin(&f, &opt, true), Vec4::ZERO);
+        opt.prefs.ink_shading = true;
+        opt.edition = 2;
+        assert_eq!(margin(&f, &opt, true), Vec4::ZERO);
+        opt.edition = 0;
+        f.damage = 0.;
+        f.route.sheet.exit = Some(Vec2::ONE);
+        f.hp = [0; 3];
+        assert_eq!(margin(&f, &opt, true).w, 3.);
+        f.route.extracted = true;
+        assert_eq!(margin(&f, &opt, true), Vec4::ZERO);
+    }
+
     #[test]
     fn plate_has_256_distinct_codes_and_ordered_ramps() {
         let w = swatches();

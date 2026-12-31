@@ -5,6 +5,7 @@ struct Plate {
     contact: vec4<f32>,
     ink: array<vec4<f32>,256>,
     night: array<vec4<f32>,24>,
+    border: vec4<f32>,
 }
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> plate: Plate;
@@ -200,6 +201,76 @@ fn strike(shot:vec3<f32>,q:vec2<f32>,pixel:vec2<u32>)->vec3<f32>{
     }
     return shot;
 }
+// Four engraved station marks. Each row is a nine-bit punch, read left
+// to right. The silhouette stays useful in mono and at one logical pixel.
+fn stamp(x:u32, y:u32, kind:u32)->bool {
+    if x>=9u || y>=7u {return false;}
+    let feather=array<u32,7>(7u,31u,62u,120u,112u,224u,256u);
+    let broken=array<u32,7>(16u,56u,108u,198u,108u,56u,16u);
+    let crossing=array<u32,7>(66u,231u,126u,60u,126u,231u,66u);
+    let board=array<u32,7>(204u,102u,51u,409u,51u,102u,204u);
+    var row=feather[y];
+    if kind==2u {row=crossing[y];}
+    if kind==3u {row=board[y];}
+    if kind==4u {row=broken[y];}
+    return (row&(256u>>x))!=0u;
+}
+
+fn fibre(p:vec2<f32>)->f32 {
+    var a=fract(vec3<f32>(p.xyx)*vec3<f32>(0.1031,0.1099,0.1267));
+    a+=dot(a,a.yzx+21.79);
+    return fract((a.x+a.z)*a.y);
+}
+
+// Value noise at two scales. Move through a fixed field instead of rolling
+// new dice every frame. Each rank stays pinned to its own screen square.
+fn fray(uv:vec2<f32>)->f32 {
+    let a=floor(uv);
+    let b=fract(uv);
+    let f=b*b*(3.0-2.0*b);
+    return mix(mix(fibre(a),fibre(a+vec2<f32>(1,0)),f.x),
+        mix(fibre(a+vec2<f32>(0,1)),fibre(a+vec2<f32>(1,1)),f.x),f.y);
+}
+
+// A signal travels round the outside of the frame. Use a perimeter in
+// station pixels so wide displays add repeats rather than stretch the marks.
+fn margin(c:vec3<f32>,cell:vec2<u32>,extent:vec2<u32>)->vec3<f32>{
+    let p=(vec2<f32>(cell)+0.5)*(180.0/f32(extent.y));
+    let dims=vec2<f32>(extent)*(180.0/f32(extent.y));
+    let sides=min(p,dims-p);
+    let near=min(sides.x,sides.y);
+    if near>32.0 {return c;}
+    let time=plate.border.x;
+    let peril=plate.border.y;
+    let strength=plate.border.z;
+    let message=u32(plate.border.w);
+    let half_side=step(0.5*dims,p);
+    var s=select(p.x,2.0*dims.x+dims.y-p.x,half_side.y>0.0);
+    if sides.x<sides.y {s=select(2.0*(dims.x+dims.y)-p.y,dims.x+p.y,half_side.x>0.0);}
+    let turn=s+1024.0-floor(time*12.0);
+    let uv=0.063*p+vec2<f32>(-0.42*time,0.27*time);
+    let grain=0.67*fray(uv)+0.33*fray(uv*2.18+vec2<f32>(19.7,-0.41*time));
+    let tooth=rank(cell);
+    let corner=1.0-smoothstep(0.0,41.0,max(sides.x,sides.y));
+    let breadth=9.0+9.0*strength+6.0*peril+6.0*corner;
+    let coverage=1.0-smoothstep(0.0,breadth,near+(grain-0.5)*7.0);
+    let paint=select(0u,select(8u,16u,message==2u),message==2u||message==3u);
+    var result=select(c,plate.night[paint].rgb,tooth<coverage*(0.39+strength*0.34));
+    let shade=select(4u,select(19u,13u,message==3u),message==2u||message==3u);
+    let signal=select(shade,15u,message==4u);
+    let row=u32(max(0.0,near-1.0)/9.0);
+    let x=u32(turn+f32(row)*13.0)%32u;
+    let y=u32(max(0.0,near-1.0))%9u;
+    let mark=stamp(x,y,message) || (x>=15u && x<25u && y==3u && x!=19u);
+    let opacity=select(0.73,0.24+0.38*strength,row>0u)+strength*0.31+grain*0.17;
+    if near>=1.0 && mark && tooth<opacity &&
+        (row==0u || (row==1u && coverage>0.20 && (strength>0.44||peril>0.35))) {
+        result=plate.night[signal].rgb;
+    }
+    return result;
+}
+
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let size=textureDimensions(source);
@@ -214,6 +285,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if plate.settings.x>0.0 {
         if night {c=night_exposure(c,cell);}
         else {c=develop(c,cell);}
+    }
+    if night && plate.border.w>0.0 {
+        c=margin(c,cell,(size+stride-1u)/stride);
     }
     if plate.settings.y>0.0 {
         let q=select(floor(in.position.xy/2.0)*2.0+1.0,vec2<f32>(centre),night);

@@ -408,7 +408,7 @@ fn jacket_pose(age: f32, side: f32, action: f32) -> Transform {
     let open = action * ease(a / 0.145) * tail((a - 0.225).max(0.), 0.29);
     pose(
         Vec3::new(side * open * 15., -4. * open, 31. * open),
-        Quat::from_rotation_y(0.135 * side * open),
+        Quat::from_rotation_y(0.052 * side * open),
         1.,
     )
 }
@@ -802,11 +802,7 @@ pub(super) fn animate(
                 // An eight-sided drum finishes with the next face in register.
                 let turn = ease((f.mechanism_age() - 0.017) / 0.101);
                 let spin = wp.action * std::f32::consts::FRAC_PI_4 * turn;
-                pose(
-                    Vec3::new(0., -3., wp.slide * 6.),
-                    Quat::from_rotation_z(spin),
-                    1.,
-                )
+                pose(Vec3::new(0., -19., 0.), Quat::from_rotation_z(spin), 1.)
             }
             Part::Flash => {
                 let a = if f.fired_kiln {

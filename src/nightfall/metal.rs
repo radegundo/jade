@@ -23,30 +23,55 @@ pub(super) fn badge(ink: Ink) -> Geo {
 // An octagon cut through two stations along the barrel. In each section
 // specify centre, half width, half height and the size of the chamfer.
 // Winding starts on the top flat and turns toward the player's left.
-fn forging(g: &mut Geo, a: [f32; 6], b: [f32; 6], sides: [Ink; 8], end: Ink) {
-    let section = |[x, y, z, w, h, e]: [f32; 6]| {
-        debug_assert!(e > 0. && w > e && h > e);
-        [
-            [w - e, h],
-            [-w + e, h],
-            [-w, h - e],
-            [-w, -h + e],
-            [-w + e, -h],
-            [w - e, -h],
-            [w, -h + e],
-            [w, h - e],
-        ]
-        .map(|[dx, dy]| Vec3::new(x + dx, y + dy, z))
-    };
-    let mut fore = section(a);
-    let aft = section(b);
+fn section([x, y, z, w, h, e]: [f32; 6]) -> [Vec3; 8] {
+    debug_assert!(e > 0. && w > e && h > e);
+    [
+        [w - e, h],
+        [-w + e, h],
+        [-w, h - e],
+        [-w, -h + e],
+        [-w + e, -h],
+        [w - e, -h],
+        [w, -h + e],
+        [w, h - e],
+    ]
+    .map(|[dx, dy]| Vec3::new(x + dx, y + dy, z))
+}
+fn flats(g: &mut Geo, fore: [Vec3; 8], aft: [Vec3; 8], sides: [Ink; 8], end: Ink) {
     for (i, col) in sides.into_iter().enumerate() {
         let j = (i + 1) % 8;
         g.face(&[fore[i], fore[j], aft[j], aft[i]], col);
     }
     g.face(&aft, end);
+}
+fn forging(g: &mut Geo, a: [f32; 6], b: [f32; 6], sides: [Ink; 8], end: Ink) {
+    let mut fore = section(a);
+    flats(g, fore, section(b), sides, end);
     fore.reverse();
     g.face(&fore, BLACK);
+}
+
+// The end of the barrel is a hollow lip with a deep, blind recess. A black
+// disc on a solid octagon would disappear against the barrel in profile.
+fn barrel(g: &mut Geo, a: [f32; 6], b: [f32; 6], sides: [Ink; 8], r: f32) {
+    let face = section(a);
+    flats(g, face, section(b), sides, DUSK);
+    let [x, y, z, ..] = a;
+    let rim = section([x, y, z, r, r, 0.59 * r]);
+    let mut throat = section([x, y, z + 12., r - 1., r - 1., 0.55 * r]);
+    for i in 0..8 {
+        let j = (i + 1) % 8;
+        g.face(
+            &[face[i], rim[i], rim[j], face[j]],
+            [MIST, DECK, SHADE, DUSK, SHADE, DUSK, SHADE, DECK][i],
+        );
+        g.face(
+            &[rim[j], rim[i], throat[i], throat[j]],
+            if (3..=4).contains(&i) { DUSK } else { BLACK },
+        );
+    }
+    throat.reverse();
+    g.face(&throat, BLACK);
 }
 
 const STEEL: [Ink; 8] = [MIST, EDGE, SHADE, DUSK, BLACK, BLACK, DUSK, DECK];
@@ -55,64 +80,107 @@ const GOLD: [Ink; 8] = [BRONZE, HONEY, BRONZE, PATINA, BLACK, PATINA, PATINA, BR
 
 pub(super) fn housing() -> Geo {
     let mut g = Geo::default();
-    // A long squared muzzle. Its upper face is the only uninterrupted
-    // highlight. The firing origin remains on the bore at z = -241.
-    forging(
+    // The slot at the top of the drum meets the bore. Keep the muzzle on
+    // the same point used for aiming and for the start of the flash.
+    barrel(
         &mut g,
         [0., 0., -241., 20., 20., 5.],
-        [0., 0., -61., 26., 24., 6.],
+        [0., 0., -68., 26., 24., 6.],
         STEEL,
-        DUSK,
+        12.,
     );
     forging(
         &mut g,
-        [0., 0., -239., 22., 22., 5.],
-        [0., 0., -221., 23., 23., 6.],
+        [0., 0., -228., 22., 22., 5.],
+        [0., 0., -217., 23., 23., 6.],
         IRON,
         BLACK,
     );
     g.slab([0., 28., -227.], [9., 17., 12.], 0., BLACK);
     g.slab([0., 29., -220.], [5., 7., 3.], 0., HONEY);
-    // Bridge below the cylinder, recoil shield and the angled grip stock.
+    // Two cheeks, top strap and bottom strap form the rectangular window.
+    // The two bearing faces stop at -61 and +32. Nothing on the extractor
+    // travels through the brass when the hammer moves.
     forging(
         &mut g,
-        [0., -21., -192., 13., 8., 3.],
-        [0., -39., 65., 19., 11., 4.],
-        IRON,
-        BLACK,
-    );
-    forging(
-        &mut g,
-        [0., -5., 32., 29., 32., 9.],
-        [0., -7., 79., 20., 27., 6.],
+        [0., -9., -88., 25., 32., 7.],
+        [0., -18., -61., 34., 40., 11.],
         IRON,
         DUSK,
     );
     forging(
         &mut g,
-        [0., -37., 11., 24., 24., 8.],
-        [1., -78., 95., 25., 26., 10.],
+        [0., -18., 32., 35., 40., 11.],
+        [0., -7., 80., 21., 28., 6.],
+        [DECK, SHADE, PATINA, DUSK, BLACK, BLACK, DUSK, SHADE],
+        DUSK,
+    );
+    forging(
+        &mut g,
+        [0., 19., -71., 12., 6., 2.],
+        [0., 19., 46., 16., 6., 2.],
+        IRON,
+        DUSK,
+    );
+    forging(
+        &mut g,
+        [0., -56., -75., 17., 5., 2.],
+        [0., -56., 50., 19., 5., 2.],
         IRON,
         BLACK,
     );
+    // The axle and both ends of the stock are solid even from below.
+    g.wheel([0., -19., -11.], 7., 0., 109., 8, DUSK);
+    forging(
+        &mut g,
+        [0., -37., 32., 22., 23., 8.],
+        [1., -82., 87., 23., 27., 9.],
+        IRON,
+        BLACK,
+    );
+    let mut stock = Geo::default();
+    stock.plate(
+        &[[35., -46.], [73., -35.], [111., -124.], [65., -128.]],
+        0.,
+        40.,
+        DUSK,
+    );
+    stock.plate(
+        &[[40., -51.], [70., -44.], [102., -115.], [68., -118.]],
+        0.,
+        43.,
+        WINE,
+    );
+    stock.plate(
+        &[[61., -120.], [108., -118.], [112., -132.], [65., -134.]],
+        0.,
+        46.,
+        BLACK,
+    );
+    // Three sides leave a real opening at the trigger guard.
+    stock.bar([-31., -55., 0.], [-17., -86., 0.], 9., 18., SHADE);
+    stock.bar([-19., -84., 0.], [55., -84., 0.], 8., 19., DUSK);
+    stock.bar([24., -57., 0.], [15., -75., 0.], 8., 13., PATINA);
+    stock.wheel([59., -25., 0.], 5.5, 0., 57., 7, BRONZE);
+    g.mount(stock, Vec3::ZERO, Quat::from_rotation_y(-FRAC_PI_2), 1.);
     g
 }
 
 pub(super) fn rail(s: f32) -> Geo {
     let mut g = Geo::default();
-    // Each half of the ejector travels separately. The step at the rear
-    // of the barrel frames the warm cylinder without a floating trim card.
+    // The two slides run into the front cheek. Even the longer throw
+    // finishes 2 mm in front of the window.
     forging(
         &mut g,
-        [s * 17., -13., -201., 5., 8., 2.],
-        [s * 22., -10., -63., 8., 12., 3.],
+        [s * 16., -13., -201., 5., 8., 2.],
+        [s * 19., -13., -93., 7., 13., 3.],
         IRON,
         BLACK,
     );
     forging(
         &mut g,
-        [s * 21., -4., -78., 11., 22., 6.],
-        [s * 23., -2., -57., 14., 30., 8.],
+        [s * 19., -6., -115., 8., 17., 5.],
+        [s * 19., -7., -88., 10., 21., 6.],
         STEEL,
         PATINA,
     );
@@ -128,39 +196,40 @@ pub(super) fn bolt() -> Geo {
         IRON,
         BLACK,
     );
-    // A hooked hammer, with an exposed flat at the striking end.
+    // A short spur with a visible thumb shelf above the recoil shield.
     forging(
         &mut g,
-        [0., 18., 41., 8., 11., 3.],
-        [0., 34., 79., 7., 8., 2.],
+        [0., 17., 41., 9., 10., 3.],
+        [0., 40., 77., 8., 10., 3.],
         STEEL,
         DECK,
     );
     forging(
         &mut g,
-        [0., 34., 69., 10., 5., 2.],
-        [0., 33., 89., 10., 5., 2.],
-        IRON,
-        BLACK,
+        [0., 43., 70., 10., 6., 2.],
+        [0., 39., 96., 11., 6., 2.],
+        STEEL,
+        SHADE,
     );
     g
 }
 
 pub(super) fn dial() -> Geo {
     let mut g = Geo::default();
-    // Recessed brass chamber, eight flats and alternating flutes. The
-    // rear is dark so its facets do not compete with the sight.
+    // Eight flats and eight mouths on a 19 mm pitch circle. The rotation
+    // axis is one pitch radius below the sight line. Leave daylight along
+    // the sides of the frame as the cylinder indexes to the next chamber.
     forging(
         &mut g,
-        [0., 0., -61., 41., 41., 24.],
-        [0., 0., 30., 41., 41., 24.],
-        GOLD,
+        [0., 0., -59., 28., 28., 16.5],
+        [0., 0., 23., 28., 28., 16.5],
+        [BRONZE, HONEY, BRONZE, PATINA, BLACK, PATINA, BRONZE, BRONZE],
         PATINA,
     );
     forging(
         &mut g,
-        [0., 0., 23., 43., 43., 25.],
-        [0., 0., 33., 43., 43., 25.],
+        [0., 0., 19., 29., 29., 17.],
+        [0., 0., 28., 29., 29., 17.],
         IRON,
         BRONZE,
     );
@@ -168,21 +237,20 @@ pub(super) fn dial() -> Geo {
         let q = Quat::from_rotation_z(i as f32 * TAU / 8.);
         let mut cut = Geo::default();
         cut.plate(
-            &[[-5., -49.], [5., -49.], [5., -18.], [0., -11.], [-5., -18.]],
+            &[[-4., -48.], [4., -48.], [4., -18.], [0., -13.], [-4., -18.]],
             0.,
-            2.,
+            1.4,
             PATINA,
         );
-        // X and Z across a facet. The flat ridge catches the next
-        // station light as the chamber indexes one eighth of a turn.
         g.mount(
             cut,
-            q * Vec3::Y * 41.,
+            q * Vec3::Y * 28.,
             q * Quat::from_rotation_x(FRAC_PI_2),
             1.,
         );
-        let pin = q * (Vec3::Y * 34.);
-        g.wheel([pin.x, pin.y, 34.], 4.6, 0., 4., 5, HONEY);
+        let pin = q * (Vec3::Y * 19.);
+        g.wheel([pin.x, pin.y, 29.], 4.6, 0., 3., 5, HONEY);
+        g.wheel([pin.x, pin.y, -59.4], 6.1, 0., 1.4, 6, BLACK);
     }
     g
 }
@@ -190,17 +258,17 @@ pub(super) fn dial() -> Geo {
 /// The Kiln's two mantles hinge away from the receiver to reload.
 pub(super) fn jacket(s: f32) -> Geo {
     let mut g = Geo::default();
-    let x = s * 48.;
-    forging(
+    let x = s * 50.;
+    barrel(
         &mut g,
         [x, 0., -242., 23., 25., 14.],
         [x, 1., 56., 29., 31., 15.],
         IRON,
-        BLACK,
+        14.,
     );
     forging(
         &mut g,
-        [x, 0., -236., 25., 27., 14.],
+        [x, 0., -228., 25., 27., 14.],
         [x, 0., -213., 26., 28., 15.],
         STEEL,
         SHADE,
@@ -233,6 +301,14 @@ pub(super) fn jacket(s: f32) -> Geo {
 
 pub(super) fn mask() -> Geo {
     let mut g = Geo::default();
+    // The Kiln replaces the drum with a travelling saddle for both wings.
+    forging(
+        &mut g,
+        [0., -23., -187., 35., 31., 9.],
+        [0., -20., -100., 37., 33., 10.],
+        IRON,
+        BLACK,
+    );
     forging(
         &mut g,
         [0., -4., -101., 31., 37., 10.],
@@ -1191,6 +1267,30 @@ mod tests {
         );
         for s in [-1., 1.] {
             assert!(jacket(s).pos.iter().all(|v| v[0] * s >= 14.));
+        }
+    }
+
+    #[test]
+    fn loaded_chamber_and_bore_share_an_axis_at_every_detent() {
+        let drum = dial();
+        let muzzle = Vec3::new(0., 0., -241.);
+        for detent in 0..8 {
+            let turn = Quat::from_rotation_z(detent as f32 * TAU / 8.);
+            let mut radius = 0_f32;
+            let mut near = 100_f32;
+            for &v in &drum.pos {
+                let p = turn * Vec3::from(v);
+                radius = radius.max(p.xy().length());
+                if p.z < -59.8 {
+                    near = near.min((p - Vec3::Y * 19.).xy().distance(muzzle.xy()));
+                }
+                assert!(p.z > -61. && p.z < 32.);
+            }
+            assert!(near < 0.0001 && radius < 32.);
+        }
+        let gun = housing();
+        for v in gun.pos.iter().filter(|v| v[2] < -229.) {
+            assert!(Vec2::new(v[0], v[1]).length() >= 11.);
         }
     }
 

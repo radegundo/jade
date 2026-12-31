@@ -247,7 +247,10 @@ fn margin(c:vec3<f32>,cell:vec2<u32>,extent:vec2<u32>)->vec3<f32>{
     let half_side=step(0.5*dims,p);
     var s=select(p.x,2.0*dims.x+dims.y-p.x,half_side.y>0.0);
     if sides.x<sides.y {s=select(2.0*(dims.x+dims.y)-p.y,dims.x+p.y,half_side.x>0.0);}
-    let turn=s+1024.0-floor(time*12.0);
+    // Wrap travel before converting the perimeter to an unsigned cell.
+    // Even the first pixel must keep scrolling after several minutes.
+    let travel=f32(u32(floor(time*12.0))%32u);
+    let turn=s+32.0-travel;
     let uv=0.063*p+vec2<f32>(-0.42*time,0.27*time);
     let grain=0.67*fray(uv)+0.33*fray(uv*2.18+vec2<f32>(19.7,-0.41*time));
     let tooth=rank(cell);

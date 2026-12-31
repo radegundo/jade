@@ -907,34 +907,60 @@ pub(super) fn relay_plate(wakes: bool) -> Geo {
 }
 pub(super) fn portal_leaf(s: f32) -> Geo {
     let mut g = Geo::default();
-    g.slab([s * 1.63, 2.36, 0.], [3.28, 4.72, 0.28], 0., DUSK);
-    g.slab([s * 1.66, 3.16, 0.16], [2.46, 2., 0.08], 0.13, BLACK);
-    g.slab([s * 1.66, 3.16, 0.21], [2.23, 1.79, 0.08], 0.11, MOON);
-    g.slab([s * 0.145, 2.36, 0.19], [0.075, 4.72, 0.07], 0., LIGHT);
-    g.slab([s * 0.56, 1.63, 0.19], [0.15, 0.55, 0.14], 0., EDGE);
-    g.slab([s * 1.64, 0.58, 0.19], [3.24, 0.13, 0.08], 0., MOON);
+    let x = s * 1.63;
+    // Keep a dark break between the sliding pair, even during a fast turn.
+    g.slab([x, 2.36, 0.], [3.24, 4.72, 0.28], 0., DUSK);
+    g.slab([x, 3.18, 0.16], [2.36, 2.18, 0.08], 0., BLACK);
+    g.slab([x, 3.21, 0.22], [1.84, 1.71, 0.08], 0., BRONZE);
+    g.plate(
+        &[
+            [x - 0.92, 4.06],
+            [x + 0.92, 4.06],
+            [x + 0.92, 3.74],
+            [x - 0.92, 3.03],
+        ],
+        0.276,
+        0.02,
+        HONEY,
+    );
+    g.slab([s * 0.24, 2.37, 0.19], [0.20, 4.55, 0.08], 0., BLACK);
+    g.slab([s * 0.55, 1.57, 0.19], [0.18, 0.59, 0.14], 0., HONEY);
+    g.slab([x, 0.63, 0.18], [2.98, 0.36, 0.06], 0., WINE);
     g
 }
-/// One carriage side. The same relief is used on the live departure train.
+/// Heavy door pillars separate the lit pairs at speed. The brightest lamp
+/// sits over the opening itself, independent of the window rhythm.
 pub(super) fn coach() -> Geo {
     let mut g = Geo::default();
-    g.slab([0., 2.55, -1.34], [29., 6.6, 2.68], 0.47, BLACK);
-    g.slab([0., 5.88, -1.33], [28.21, 0.14, 2.3], 0., DECK);
-    for k in -5..=5 {
-        let x = k as f32 * 2.52;
-        g.slab(
-            [x, 3.90, 0.042],
-            [1.84, 1.92, 0.062],
-            0.08,
-            if k == -4 || k == 3 { MOON } else { LIGHT },
+    g.slab([0., 2.55, -1.34], [29., 6.6, 2.68], 0.44, BLACK);
+    g.slab([0., 5.73, -1.26], [28.55, 0.62, 2.88], 0.21, SHADE);
+    g.slab([0., 2.32, 0.044], [28.43, 0.49, 0.08], 0., WINE);
+    g.slab([0., 2.46, 0.10], [28.4, 0.12, 0.05], 0., LIVERY);
+    g.slab([0., 0.46, 0.06], [28.5, 0.32, 0.20], 0., SHADE);
+    for bay in -2..=2 {
+        let centre = bay as f32 * 5.57;
+        for side in [-1., 1.] {
+            let at = centre + side * 1.05;
+            let col = match (bay, side < 0.) {
+                (-2, false) | (1, true) => PATINA,
+                (0, true) | (2, false) => LIGHT,
+                _ => HONEY,
+            };
+            g.slab([at, 3.86, 0.07], [1.76, 1.75, 0.10], 0., col);
+            if bay == -1 || bay == 2 {
+                g.slab([at, 3.06, 0.16], [1.76, 0.34, 0.04], 0., PATINA);
+            }
+        }
+        g.slab([centre - 2.37, 2.95, 0.08], [0.32, 4.45, 0.12], 0., DUSK);
+    }
+    for x in [-12.1, 12.1] {
+        g.mount(
+            badge(BRONZE),
+            Vec3::new(x, 1.45, 0.17),
+            Quat::IDENTITY,
+            1.33,
         );
     }
-    for x in [-12.6, -1.26, 10.1] {
-        g.mount(badge(MOON), Vec3::new(x, 1.65, 0.11), Quat::IDENTITY, 1.82);
-    }
-    g.slab([0., 2.74, 0.07], [28.45, 0.30, 0.08], 0., LIVERY);
-    g.slab([0., 0.47, 0.03], [28.4, 0.143, 0.14], 0., MOON);
-    g.slab([14.35, 2.78, 0.062], [0.089, 4.39, 0.084], 0., MOON);
     g
 }
 /// Lamps share one pair of lenses on either side of the enamel bird.
@@ -950,44 +976,58 @@ pub(super) fn platform_lamps(row: usize, lit: bool) -> Geo {
     }
     g
 }
-/// Shallow relief between the outside wall and the back of the sliding leaves.
-/// The pale glazing frames the aisle, with dark overhead hand straps and a bench.
+/// A short aisle behind the working doors. The dark bars of the window
+/// frames and the deep seat backs stay visible between the ceiling lights.
 fn compartment(g: &mut Geo) {
-    g.slab([0., 2.4, -0.39], [6.82, 4.9, 0.18], 0., SHADE);
+    // All depth is behind the threshold. Neither a chair nor the platform
+    // furniture can intersect the travel of the pair of sliding doors.
+    g.slab([0., 0.07, -5.24], [6.79, 0.23, 11.02], 0., PATINA);
+    g.slab([0., 4.68, -5.24], [6.8, 0.24, 10.96], 0., PATINA);
+    g.slab([0., 2.31, -10.65], [6.8, 4.68, 0.22], 0., BLACK);
+    g.slab([0., 2.04, -10.44], [2.3, 3.77, 0.21], 0., PATINA);
+    g.slab([0., 2.55, -10.28], [1.67, 1.71, 0.09], 0., BLACK);
+    g.slab([0., 3.23, -10.19], [1.34, 0.12, 0.05], 0., BRONZE);
     for s in [-1., 1.] {
-        g.slab([s * 1.64, 3.19, -0.255], [3.05, 2.39, 0.05], 0.11, BLACK);
-        g.slab([s * 1.64, 3.19, -0.19], [2.83, 2.19, 0.04], 0.11, LIGHT);
-        g.slab([s * 1.64, 2.35, -0.14], [2.82, 0.14, 0.03], 0., MOON);
-        g.slab([s * 2.74, 2.31, 0.24], [0.10, 4.44, 0.08], 0., EDGE);
-        g.slab([s * 2.71, 2.37, 0.30], [0.048, 4.39, 0.03], 0., LIGHT);
-        for x in [s * 0.74, s * 2.07] {
-            g.slab([x, 4.04, 0.088], [0.088, 0.58, 0.07], 0., BLACK);
-            for t in [-1., 1.] {
-                g.bar(
-                    [x, 3.81, 0.09],
-                    [x + t * 0.21, 3.46, 0.09],
-                    0.081,
-                    0.055,
-                    BLACK,
-                );
-            }
-            g.slab([x, 3.445, 0.09], [0.47, 0.087, 0.058], 0., DUSK);
+        g.slab([s * 3.31, 2.28, -5.22], [0.21, 4.56, 10.61], 0., PATINA);
+        g.slab([s * 3.135, 3.01, -5.27], [0.16, 1.76, 10.19], 0., BLACK);
+        g.slab([s * 2.82, 4.14, -5.19], [1.19, 0.39, 10.41], 0., BLACK);
+        g.slab([s * 2.41, 3.98, -5.19], [0.31, 0.19, 10.38], 0., BRONZE);
+        g.slab([s * 3.09, 2.34, 0.13], [0.34, 4.56, 0.27], 0., BLACK);
+        g.slab([s * 2.86, 2.36, 0.21], [0.12, 4.32, 0.10], 0., HONEY);
+    }
+    for row in 0..3 {
+        let z = -2.35 - 3.25 * row as f32;
+        // An ivory diffuser overhead, a broken wash along the floor.
+        g.slab([0., 4.52, z], [2.13, 0.13, 1.44], 0., BLACK);
+        g.slab([0., 4.43, z], [1.62, 0.08, 1.16], 0., LIGHT);
+        g.facet(
+            [
+                [-1.28, 0.192, z - 1.42],
+                [1.31, 0.192, z - 0.72],
+                [0.92, 0.192, z + 1.23],
+                [-1.09, 0.192, z + 1.17],
+            ],
+            BRONZE,
+        );
+        for s in [-1., 1.] {
+            let x = s * 2.17;
+            g.slab([s * 3.01, 2.95, z + 1.18], [0.23, 1.92, 0.34], 0., PATINA);
+            g.slab([x, 0.58, z], [1.88, 0.84, 1.96], 0., BLACK);
+            g.slab([x, 1.05, z + 0.09], [1.95, 0.32, 1.81], 0.1, WINE);
+            g.slab([x, 1.176, z + 0.12], [1.88, 0.09, 1.65], 0., LIVERY);
+            // The sloped back has one worn corner facing the lamp.
+            let mut seat = Geo::default();
+            seat.slab([0., 0., 0.], [1.9, 1.61, 0.39], 0.16, WINE);
+            seat.slab([-s * 0.74, 0., 0.21], [0.23, 1.39, 0.06], 0.04, LIVERY);
+            seat.slab([0., 0.76, 0.06], [1.71, 0.12, 0.41], 0., LIVERY);
+            g.mount(
+                seat,
+                Vec3::new(x, 1.86, z - 0.76),
+                Quat::from_rotation_x(-0.2),
+                1.,
+            );
         }
     }
-    g.slab([0., 4.35, 0.12], [6.65, 0.128, 0.113], 0., BLACK);
-    g.slab([0., 1.38, -0.198], [6.02, 1.05, 0.14], 0.14, BLACK);
-    for x in [-1.66, 0., 1.66] {
-        g.slab([x, 1.43, -0.055], [1.59, 0.79, 0.09], 0.088, LIVERY);
-    }
-    g.mount(
-        badge(LIGHT),
-        Vec3::new(0., 1.43, 0.018),
-        Quat::IDENTITY,
-        0.71,
-    );
-    g.slab([0., 0.951, 0.01], [5.36, 0.19, 0.36], 0.041, SIGNAL);
-    g.slab([0., 0.76, 0.03], [5.43, 0.19, 0.38], 0., BLACK);
-    g.slab([0., 0.606, 0.03], [5.26, 0.062, 0.27], 0., EDGE);
 }
 pub(super) fn platform() -> Geo {
     let mut g = Geo::default();
@@ -1035,6 +1075,25 @@ mod tests {
         );
         for s in [-1., 1.] {
             assert!(jacket(s).pos.iter().all(|v| v[0] * s >= 14.));
+        }
+    }
+
+    #[test]
+    fn carriage_has_a_clear_threshold_and_recessed_seats() {
+        let mut cabin = Geo::default();
+        compartment(&mut cabin);
+        cabin.verify();
+        assert!(cabin.pos.iter().any(|v| v[2] < -10.));
+        assert!(cabin.pos.iter().all(|v| v[2] < 0.46));
+        assert!(
+            cabin
+                .pos
+                .iter()
+                .all(|v| v[0].abs() >= 1.13 || v[1] <= 0.22 || v[1] > 3.8 || v[2] < -10.)
+        );
+        // Door leaves ride 0.64 units forward of the coach fascia.
+        for side in [-1., 1.] {
+            assert!(portal_leaf(side).pos.iter().all(|v| v[2] + 0.64 >= 0.5));
         }
     }
 

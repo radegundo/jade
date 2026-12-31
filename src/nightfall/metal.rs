@@ -51,7 +51,7 @@ fn forging(g: &mut Geo, a: [f32; 6], b: [f32; 6], sides: [Ink; 8], end: Ink) {
 
 const STEEL: [Ink; 8] = [MIST, EDGE, SHADE, DUSK, BLACK, BLACK, DUSK, DECK];
 const IRON: [Ink; 8] = [DECK, SHADE, DUSK, BLACK, BLACK, BLACK, DUSK, SHADE];
-const GOLD: [Ink; 8] = [HONEY, LIGHT, BRONZE, PATINA, BLACK, PATINA, BRONZE, HONEY];
+const GOLD: [Ink; 8] = [BRONZE, HONEY, BRONZE, PATINA, BLACK, PATINA, PATINA, BRONZE];
 
 pub(super) fn housing() -> Geo {
     let mut g = Geo::default();
@@ -84,7 +84,7 @@ pub(super) fn housing() -> Geo {
     forging(
         &mut g,
         [0., -5., 32., 29., 32., 9.],
-        [0., -6., 82., 24., 31., 6.],
+        [0., -7., 79., 20., 27., 6.],
         IRON,
         DUSK,
     );

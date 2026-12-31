@@ -297,6 +297,9 @@ pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose 
         );
         p.tuck += 0.028 * rebound;
     }
+    // Turn the grip out about the muzzle. This gives the barrel a longer
+    // side plane at low resolution, but the flash stays over the live ray.
+    present_bore(&mut p.transform);
     let swap = f.lower();
     if swap > 0. && !opt.calm {
         // Both guns pass the same point below the frame. Blend after the
@@ -308,6 +311,13 @@ pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose 
     }
     p
 }
+fn present_bore(tool: &mut Transform) {
+    let tip = Vec3::new(0., 0., -241.);
+    let fixed = tool.transform_point(tip);
+    tool.rotation *= Quat::from_euler(EulerRot::YXZ, 0.135, 0.067, -0.032);
+    tool.translation += fixed - tool.transform_point(tip);
+}
+
 fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> WeaponPose {
     let age = f.mechanism_age();
     let a = if f.burst { age * 0.68 } else { age };
@@ -1010,6 +1020,29 @@ mod tests {
                     assert_eq!(travel, Transform::IDENTITY);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn framing_the_receiver_preserves_the_muzzle_through_the_recoil_arc() {
+        let muzzle = Vec3::new(0., 0., -241.);
+        for tick in 0..65 {
+            let f = Fight {
+                age: 3.,
+                fire_age: tick as f32 * DT,
+                dash_age: tick as f32 * DT,
+                dash_dir: Vec2::Y,
+                ..default()
+            };
+            let old = weapon_pose(&f, false, Vec2::X).transform;
+            let mut shown = old;
+            present_bore(&mut shown);
+            assert!(
+                shown
+                    .transform_point(muzzle)
+                    .abs_diff_eq(old.transform_point(muzzle), 1e-6)
+            );
+            assert!(shown.translation.distance(old.translation) > 0.025);
         }
     }
 

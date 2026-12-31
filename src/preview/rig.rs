@@ -49,6 +49,7 @@ pub(super) enum Part {
     Wake(usize),
     AshRing(usize, usize),
     Sight(usize),
+    Aperture(usize),
     Stolen(usize),
     Stanchion(usize),
     Brace(usize),
@@ -257,6 +258,7 @@ pub(super) fn setup(
     let mut hot = Geo::default();
     hot.slab([0., 0., 0.], [1., 1., 1.], 0., SIGNAL);
     let stripe = meshes.add(hot.mesh());
+    let aperture = meshes.add(aperture().mesh());
     for (i, coat) in coats.0.iter().enumerate() {
         let enamel = |id| (Mesh3d(id), MeshMaterial3d(coat.clone()));
         let anchor = cmds.spawn((Part::Anchor(i), root)).id();
@@ -269,6 +271,11 @@ pub(super) fn setup(
         }
         cmds.spawn((Part::Wake(i), opaque(pressure.clone()), Visibility::Hidden));
         cmds.spawn((Part::Sight(i), opaque(stripe.clone()), Visibility::Hidden));
+        cmds.spawn((
+            Part::Aperture(i),
+            opaque(aperture.clone()),
+            Visibility::Hidden,
+        ));
         cmds.spawn((Part::Stolen(i), opaque(orange.clone()), Visibility::Hidden));
         cmds.spawn((Part::Stanchion(i), opaque(mint.clone()), Visibility::Hidden));
         cmds.spawn((Part::Brace(i), opaque(pressure.clone()), Visibility::Hidden));
@@ -401,6 +408,41 @@ fn train_state(f: &Fight, calm: bool) -> (f32, f32, usize) {
         lamps = lamps.min((f.deadline() - f.elapsed).max(0.).ceil() as usize);
     }
     (open, travel, lamps)
+}
+// Four split jaws make the lock visible even when looking straight down
+// the laser. They are world geometry, so a wall still hides the entire tell.
+fn aperture() -> Geo {
+    let mut g = Geo::default();
+    for i in 0..4 {
+        let q = Vec2::from_angle(i as f32 * PI * 0.5);
+        let point = |x: f32, y: f32| (q * x + q.perp() * y).to_array();
+        g.poly(
+            &[
+                point(0.7, -0.28),
+                point(1.02, 0.),
+                point(0.7, 0.28),
+                point(0.56, 0.),
+            ],
+            0.,
+            SIGNAL,
+        );
+        g.poly(
+            &[point(0.96, -0.12), point(1.22, 0.), point(0.96, 0.12)],
+            0.015,
+            HONEY,
+        );
+        g.poly(
+            &[
+                point(0.64, 0.40),
+                point(0.77, 0.40),
+                point(0.40, 0.77),
+                point(0.40, 0.64),
+            ],
+            0.,
+            SUN,
+        );
+    }
+    g
 }
 fn cinder() -> Geo {
     let mut g = Geo::default();
@@ -1335,6 +1377,28 @@ pub(super) fn animate(
                 visible = f.hunt.id[i] == 13 && f.active(i) && !f.ended() && a.ray.is_some();
                 sight_line(eye, q, r, 0.108, &mut visible)
             }
+            Part::Aperture(i) => {
+                let a = f.hunt.actors[i];
+                let p = f.centers[i] + a.aim * 1.86;
+                visible = f.hunt.id[i] == 9
+                    && f.active(i)
+                    && !f.ended()
+                    && f.timers[i] <= 0.60
+                    && a.ray.is_some()
+                    && !near(i);
+                let close = if calm {
+                    if a.locked { 1. } else { 0. }
+                } else {
+                    ease((0.60 - f.timers[i]) / (0.60 - hunt::BEAM_LOCK))
+                };
+                let roll = if calm { 0. } else { (1. - close) * PI * 0.25 };
+                let radius = (2.65 - close * 1.2) * sat(eye.distance(p) / 9.);
+                pose(
+                    p,
+                    z_along(a.aim) * Quat::from_rotation_z(roll),
+                    radius.max(0.01),
+                )
+            }
             Part::Sight(i) | Part::Lance(i, _) => {
                 let a = f.hunt.actors[i];
                 let id = f.hunt.id[i];
@@ -1363,7 +1427,7 @@ pub(super) fn animate(
                     let t = (j as f32 + shift) / 8.;
                     let blade = if j % 2 == 0 { 1. } else { -1. };
                     let spread = axis.xy().perp().extend(blade * 0.68);
-                    // A straight, collapsing white core cuts across the painted
+                    // A straight line of embers cuts across the painted
                     // lane on release. The Welder plume keeps its wider fan.
                     let (p, scale) = if beam {
                         (q.lerp(end, t), 0.32 + heat * 0.75)

@@ -538,6 +538,22 @@ fn place(effect: Effect, f: &Fight, eye: Vec3, calm: bool) -> Option<Transform> 
         }
     }
 }
+// A change of magnification moves every pixel without moving the player.
+// Suppress that one velocity sample, then allow ordinary movement blur again.
+pub(super) fn focus(
+    f: Res<Fight>,
+    opt: Res<Options>,
+    mut shutter: Single<&mut bevy::post_process::motion_blur::MotionBlur, With<Camera3d>>,
+    mut last: Local<Option<f32>>,
+) {
+    let power = f.optic_power(&opt);
+    if last
+        .replace(power)
+        .is_some_and(|p| (p - power).abs() > 1e-5)
+    {
+        shutter.shutter_angle = 0.;
+    }
+}
 pub(super) fn animate(
     f: Res<Fight>,
     opt: Res<Options>,

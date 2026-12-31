@@ -693,6 +693,7 @@ pub fn install(app: &mut App) {
                 press::update.after(play),
                 print::expose.after(shutter::expose).after(vfx::animate),
                 shutter::expose.after(crate::sync_camera_to_player),
+                vfx::focus.after(shutter::expose).before(print::expose),
                 light::update.after(station::build).after(shutter::expose),
                 station::build.after(play).run_if(resource_changed::<Map>),
             ),

@@ -187,67 +187,33 @@ pub(super) fn rail(s: f32) -> Geo {
     g
 }
 
-pub(super) fn bolt() -> Geo {
+// A single source scene gives the moving solid on the slide and the
+// indexed drum. The press assigns inks by face after import.
+include!("models/lock.rs");
+
+fn casting(points: &[[i32; 3]], faces: &[([u8; 3], Ink)]) -> Geo {
     let mut g = Geo::default();
-    forging(
-        &mut g,
-        [0., 29., -75., 10., 5., 2.],
-        [0., 26., 55., 14., 6., 2.],
-        IRON,
-        BLACK,
-    );
-    // A short spur with a visible thumb shelf above the recoil shield.
-    forging(
-        &mut g,
-        [0., 17., 41., 9., 10., 3.],
-        [0., 40., 77., 8., 10., 3.],
-        STEEL,
-        DECK,
-    );
-    forging(
-        &mut g,
-        [0., 43., 70., 10., 6., 2.],
-        [0., 39., 96., 11., 6., 2.],
-        STEEL,
-        SHADE,
-    );
+    for &(triangle, tone) in faces {
+        g.facet(
+            triangle.map(|i| points[usize::from(i)].map(|v| v as f32 * 0.001)),
+            tone,
+        );
+    }
+    g
+}
+
+pub(super) fn bolt() -> Geo {
+    let mut g = cast_slide();
+    g.mount(cast_spur(), Vec3::ZERO, Quat::IDENTITY, 1.);
+    g.mount(cast_crest(), Vec3::ZERO, Quat::IDENTITY, 1.);
     g
 }
 
 pub(super) fn dial() -> Geo {
-    let mut g = Geo::default();
-    // Eight flats and eight mouths on a 19 mm pitch circle. The rotation
-    // axis is one pitch radius below the sight line. Leave daylight along
-    // the sides of the frame as the cylinder indexes to the next chamber.
-    forging(
-        &mut g,
-        [0., 0., -59., 28., 28., 16.5],
-        [0., 0., 23., 28., 28., 16.5],
-        [BRONZE, HONEY, BRONZE, PATINA, BLACK, PATINA, BRONZE, BRONZE],
-        PATINA,
-    );
-    forging(
-        &mut g,
-        [0., 0., 19., 29., 29., 17.],
-        [0., 0., 28., 29., 29., 17.],
-        IRON,
-        BRONZE,
-    );
+    let mut g = cast_drum();
     for i in 0..8 {
         let q = Quat::from_rotation_z(i as f32 * TAU / 8.);
-        let mut cut = Geo::default();
-        cut.plate(
-            &[[-4., -48.], [4., -48.], [4., -18.], [0., -13.], [-4., -18.]],
-            0.,
-            1.4,
-            PATINA,
-        );
-        g.mount(
-            cut,
-            q * Vec3::Y * 28.,
-            q * Quat::from_rotation_x(FRAC_PI_2),
-            1.,
-        );
+        g.mount(cast_inlay(), Vec3::ZERO, q, 1.);
         let pin = q * (Vec3::Y * 19.);
         g.wheel([pin.x, pin.y, 29.], 4.6, 0., 3., 5, HONEY);
         g.wheel([pin.x, pin.y, -59.4], 6.1, 0., 1.4, 6, BLACK);

@@ -1,0 +1,23 @@
+# Kestrel. Eight flat cuts catch the platform lights one at a time.
+# X across the rails, Y down the line of sight, Z up.
+units("mm")
+flat()
+
+# The spindle sits below the barrel. Leave the hot rim proud of the flats.
+drum = revolve([(26.8,-59),(30.25,-55),(30.25,18),(31.27,20.5),(31.27,25.5),(27.5,28)],segs=8)
+    | rot(0,0,22.5) | rot(90,0,0) | move(0,0,-19)
+    | color(0.592,0.408,0.247)
+
+# One fluted inlay, repeated in the game as the wheel turns. Its clipped
+# tail points at the red catch, matching the feather tips on the shield.
+inlay = extrude2d([(-4,49),(-4,18),(3,10),(4,14),(4,44)],8.25,9.95)
+    | color(0.294,0.165,0.118)
+
+# This rail travels with the head. Cut a flat spot for the thumb.
+slide = loft([(-75,[(-7,24),(7,24),(9,26),(9,29),(6,32),(-6,32),(-9,29),(-9,26)]),
+              (54,[(-10,22),(10,22),(13,24),(13,29),(9,33),(-9,33),(-13,29),(-13,24)])])
+    | rot(90,0,0) | color(0.176,0.172,0.192)
+spur = extrude2d([(13,42),(20,38),(33,49),(55,71),(55,82),(47,99),(38,94),(40,81),(27,70),(21,68)],-8,8)
+    | rot(0,90,0) | rot(180,0,0) | color(0.269,0.260,0.284)
+crest = extrude2d([(47,72),(56,74),(56,81),(48,99),(44,97)],-9.5,9.5)
+    | rot(0,90,0) | rot(180,0,0) | color(0.574,0.592,0.625)

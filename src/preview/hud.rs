@@ -7,6 +7,8 @@ mod desk;
 mod dial;
 #[path = "optic.rs"]
 mod optic;
+#[path = "reward.rs"]
+mod reward;
 #[path = "title.rs"]
 mod title;
 use crate::menu::lettering::glyph;
@@ -1584,6 +1586,7 @@ pub(super) fn paint(
     if f.paused || f.ended() {
         d.banner(&f, &opt, &book, audio.silent());
     } else if book.wheel.active() && !f.drill {
+        d.gain_rim(&f, &opt);
         d.armory(&book.wheel, f.weapon_slot(), &opt.prefs);
         d.dial_help(&book.wheel, f.weapon_slot(), &opt.prefs);
         d.vitals(&f);
@@ -1599,6 +1602,7 @@ pub(super) fn paint(
         if scoped {
             d.optic(&f, &opt);
         }
+        d.gain_rim(&f, &opt);
         d.bruise(&f, front, &opt);
         if !opt.calm && opt.prefs.streaks {
             d.speed(&f, front, opt.prefs.flashes);

@@ -32,6 +32,7 @@ pub(super) struct Supply {
     pub dry: [f32; CRATES],
     pub dodges: u32,
     pub recovered: u32,
+    pub ammo_age: f32,
     pub collected: u32,
     risk: Option<Bolt>,
     rush: Option<(usize, Vec2, Vec2)>,
@@ -119,6 +120,7 @@ impl Default for Supply {
             dry: [0.; CRATES],
             dodges: 0,
             recovered: 0,
+            ammo_age: 10.,
             collected: 0,
             risk: None,
             rush: None,
@@ -170,6 +172,11 @@ impl Supply {
         self.burst = 0;
     }
     pub(super) fn flash(&mut self, kind: Flash, n: u8) {
+        // Keep the gain separate from messages. A later hook or empty click
+        // must not erase the colour of the rounds we actually picked up.
+        if n > 0 && matches!(kind, Flash::Pickup | Flash::Dodge) {
+            self.ammo_age = 0.;
+        }
         self.flash = kind;
         self.age = 0.;
         self.gain = n;
@@ -302,6 +309,7 @@ impl Fight {
         let i = self.weapon_slot();
         let s = &mut self.supply;
         s.age += DT;
+        s.ammo_age += DT;
         s.seated = (s.seated - DT).max(0.);
         s.focus = (s.focus - DT).max(0.);
         s.braced = (s.braced - DT).max(0.);
@@ -526,6 +534,7 @@ mod tests {
                 f.supply.mag[0] = 0;
                 f.supplies(&m, p);
                 assert_eq!(f.supply.mag[0], 6);
+                assert_eq!(f.supply.ammo_age, 0.);
                 f.supply.mag[0] = 1;
                 f.supplies(&m, p);
                 assert_eq!(f.supply.mag[0], 1);

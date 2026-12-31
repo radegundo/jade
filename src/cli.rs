@@ -1,13 +1,24 @@
 use crate::map::save::{self, SaveMap};
 
-const HELP: &str = "Jade | first-person map viewer
-Usage: jade [--map NAME | --check NAME | --list | --help]
-  --nightfall-menu     Play the episode with local progress\n  --nightfall [NAME]    Start Nightfall or select an encounter\n  --check-encounter NAME    Validate map and encounter together
-  No arguments   Open the level picker with Atrium selected
-  --map NAME     Play a map from assets/maps (omit .json)
-  --check NAME   Validate JSON and geometry without a window
-  --list         List available map names
-  --help, -h     Print this help";
+const HELP: &str = "Jade | Nightfall and free walk
+Usage: jade [option]
+  No arguments              Open Nightfall Preview (regular build: level picker)
+  --nightfall-menu          Play the episode with local progress
+  --nightfall [NAME]        Start Nightfall or select an encounter
+  --free-walk               Open the level picker for free walk and Relay
+  --map NAME                Play a map from assets/maps (omit .json)
+  --check NAME              Validate JSON and geometry without a window
+  --check-encounter NAME    Validate map and encounter together
+  --list                    List available map names
+  --help, -h                Print this help";
+
+pub fn launch_args(args: Vec<String>) -> Vec<String> {
+    match args.as_slice() {
+        [] if cfg!(feature = "preview") => vec!["--nightfall-menu".into()],
+        [flag] if flag == "--free-walk" => Vec::new(),
+        _ => args,
+    }
+}
 
 pub fn select(args: &[String]) -> Result<Option<(String, SaveMap)>, String> {
     match args {
@@ -61,6 +72,32 @@ pub fn select(args: &[String]) -> Result<Option<(String, SaveMap)>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_launch_depends_on_the_build() {
+        #[cfg(feature = "preview")]
+        assert_eq!(launch_args(vec![]), ["--nightfall-menu"]);
+        #[cfg(not(feature = "preview"))]
+        assert!(launch_args(vec![]).is_empty());
+    }
+
+    #[test]
+    fn explicit_launches_override_the_default() {
+        assert!(launch_args(vec!["--free-walk".into()]).is_empty());
+        for args in [
+            vec!["--nightfall-menu"],
+            vec!["--nightfall", "nf_gallery"],
+            vec!["--map", "sample"],
+            vec!["--check-encounter", "nightfall"],
+            vec!["--free-walk", "invalid"],
+        ] {
+            assert_eq!(
+                launch_args(args.iter().map(|s| s.to_string()).collect()),
+                args
+            );
+        }
+    }
+
     #[test]
     fn explicit_selection_never_falls_back() {
         for name in [

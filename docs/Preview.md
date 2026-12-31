@@ -1,12 +1,12 @@
 # Nightfall Preview
 
-Build from the repository root with the same dependencies as the [regular game](../README.md#play).
+Preview is the default build. Follow the [setup instructions](../README.md#play) and run this from the repository root.
 
 ```sh
-cargo run --release --locked --features preview -- --nightfall-menu
+cargo run
 ```
 
-By default, progress and settings go to the `preview087` slot. Omit `--features preview` to play the regular game. Both builds respect explicit save path overrides.
+For an optimized build, use `cargo run --release --locked`. Preview uses the `preview087` save slot. To play the [regular campaign](Nightfall.md) with its `main` slot, use `cargo run --no-default-features -- --nightfall-menu`. Both builds respect explicit save path overrides.
 
 **V** at the title reduces motion. Combat has rapid flashes. **F2** opens controls, captions, and the audio mixer. **F3** opens Practice.
 
@@ -54,15 +54,15 @@ When a machine sees you, nearby allies may turn toward your last position. Break
 
 ## Make a mixed crew
 
-In [Jade-ed](https://github.com/radegundo/jade-ed), open the encounter workshop and enable **Preview machines**. Choose one machine for each of the three guards, save a new pair, and point Playtest at the Preview executable. For a first run, put Stilt in front, Chime on the flank, and Surveyor behind a wake gate.
+This needs a [Jade-ed](https://github.com/radegundo/jade-ed) build with **Preview machines** in the encounter workshop. Enable it, choose one machine for each of the three guards, save a new pair, and point Playtest at the Preview executable. For a first run, put Stilt in front, Chime on the flank, and Surveyor behind a wake gate.
 
 Version 4 adds a top-level three-number field, for example `"lineup": [1, 8, 9]`. Numbers match the crew table above. Each machine uses its own movement and the slot's authored position, health, gate and delay. Remove the lineup in the editor to save a regular encounter again.
 
 ## Test the build
 
 ```sh
-cargo test --locked --features preview
-cargo clippy --locked --features preview --all-targets -- -D warnings
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 ```
 
 [Recordings and score](../audio/CREDITS.md) · [Enemy cues](../audio/hunt/CREDITS.md)

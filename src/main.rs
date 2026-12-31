@@ -34,10 +34,12 @@ const RAY_COUNT: usize = WINDOW_WIDTH;
 struct LevelName(String);
 
 fn main() {
-    let args = std::env::args_os()
-        .skip(1)
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect::<Vec<_>>();
+    let args = cli::launch_args(
+        std::env::args_os()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect(),
+    );
     if let [flag, name] = &args[..]
         && flag == "--check-nightfall-slot"
     {

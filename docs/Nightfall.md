@@ -2,7 +2,9 @@
 
 [Build Jade](../README.md#play) · [Controls](#controls) · [Stations](#stations) · [Saves and maps](#saves-and-maps) · [Edit the Kestrel](#edit-the-kestrel)
 
-From the repository root, run `cargo run --release --locked -- --nightfall-menu`. Choose **New run** to start at Boiler Floor. Take a walk before firing. Your first shot wakes the station.
+This guide covers the regular two-weapon campaign. For the eight-weapon build that opens with `cargo run`, see [Nightfall Preview](Preview.md).
+
+From the repository root, run `cargo run --release --locked --no-default-features -- --nightfall-menu`. Choose **New run** to start at Boiler Floor. Take a walk before firing. Your first shot wakes the station.
 
 Combat includes rapid flashes, recoil and camera movement. Press **V** at the title for **Low Motion**. **F2** opens settings, **F3** opens practice and **F4** shows credits.
 
@@ -76,7 +78,7 @@ With Python 3 and Sculta 0.6.0 on your path, run the [bake script](../src/nightf
 ```sh
 python3 src/nightfall/models/bake.py
 python3 src/nightfall/models/bake.py --check
-cargo test --release --locked
+cargo test --release --locked --no-default-features
 ```
 
 Use `--sculta /path/to/sculta` on either Python command to select another executable. Rebuild and fire the Kestrel to check the moving parts.

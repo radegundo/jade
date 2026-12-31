@@ -1,0 +1,643 @@
+//! Physical magazines, crate pickups and skill rewards. Unlimited reserve
+//! is the default in Preview. Scavenge is opt-in and confined to practice.
+use super::geo::*;
+use super::*;
+const CLIP: [u8; 8] = [6, 2, 18, 4, 8, 6, 3, 5];
+const LOAD: [u16; 8] = [66, 76, 71, 90, 73, 70, 95, 85];
+pub(super) const CRATES: usize = 5;
+pub(super) const WINDOW: f32 = 0.2;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Flash {
+    Dodge,
+    Latch,
+    Pickup,
+    Empty,
+    Parry,
+}
+pub(super) struct Supply {
+    pub mag: [u8; 8],
+    pub reserve: [u8; 8],
+    pub limited: bool,
+    pub loading: u16,
+    pub seated: f32,
+    pub reload: bool,
+    pub alt: bool,
+    pub alt_cool: [f32; 8],
+    pub flash: Flash,
+    pub age: f32,
+    pub focus: f32,
+    pub gain: u8,
+    pub crates: [Option<Vec3>; CRATES],
+    pub dry: [f32; CRATES],
+    pub dodges: u32,
+    pub recovered: u32,
+    pub collected: u32,
+    risk: Option<Bolt>,
+    rush: Option<(usize, Vec2, Vec2)>,
+    ground: Option<GroundStrike>,
+    paid: bool,
+    pub burst: u8,
+    pub braced: f32,
+    pub tight: bool,
+    pub rivet: bool,
+    pub pin: [f32; 3],
+}
+// A fast dash leaves the blast before the contact test. Save the
+// specific incoming strike and pay on clearing its radius. Existing
+// invulnerability still resolves a dodge made at the instant of impact.
+#[derive(Clone, Copy)]
+struct GroundStrike {
+    slot: usize,
+    round: u16,
+    at: Vec3,
+    radius: f32,
+}
+impl Fight {
+    fn ground_strike(&self, map: &Map, eye: Vec3) -> Option<GroundStrike> {
+        use hunt::{ASH_DELAY, ASH_RADIUS, ASH_STAGGER, MORTAR_DELAY, MORTAR_RADIUS};
+        let mut soonest = WINDOW + 1e-5;
+        let mut result = None;
+        for (i, &id) in self.hunt.id.iter().enumerate() {
+            if !matches!(id, 7 | 12) || !self.active(i) || self.supply.pin[i] > 0. {
+                continue;
+            }
+            let a = &self.hunt.actors[i];
+            if a.hit || a.rounds == 0 || a.locked {
+                continue;
+            }
+            let mut sample = |at: Vec3, radius: f32, onset: f32| {
+                let eta = onset - self.sent[i];
+                if (-1e-5..=soonest).contains(&eta)
+                    && eye.xy().distance(at.xy()) < radius
+                    && trace::surface(map, at, eye).is_none()
+                {
+                    soonest = eta;
+                    result = Some(GroundStrike {
+                        slot: i,
+                        round: a.rounds,
+                        at,
+                        radius,
+                    });
+                }
+            };
+            if id == 12 {
+                if let Some([_, _, ground]) = a.drop {
+                    sample(ground, MORTAR_RADIUS, MORTAR_DELAY);
+                }
+            } else {
+                for (j, at) in a.ash.iter().enumerate() {
+                    if let Some(at) = at {
+                        sample(
+                            *at + Vec3::Z * 0.25,
+                            ASH_RADIUS,
+                            ASH_DELAY + j as f32 * ASH_STAGGER,
+                        );
+                    }
+                }
+            }
+        }
+        result
+    }
+}
+impl Default for Supply {
+    fn default() -> Self {
+        Self {
+            mag: CLIP,
+            reserve: CLIP,
+            limited: false,
+            loading: 0,
+            seated: 0.,
+            reload: false,
+            alt: false,
+            alt_cool: [0.; 8],
+            flash: Flash::Pickup,
+            age: 10.,
+            focus: 0.,
+            gain: 0,
+            crates: [None; CRATES],
+            dry: [0.; CRATES],
+            dodges: 0,
+            recovered: 0,
+            collected: 0,
+            risk: None,
+            rush: None,
+            ground: None,
+            paid: false,
+            burst: 0,
+            braced: 0.,
+            tight: false,
+            rivet: false,
+            pin: [0.; 3],
+        }
+    }
+}
+impl Supply {
+    pub(super) fn set_crates(&mut self, map: &Map, name: &str) {
+        let sites = match name {
+            "nightfall" => [(52, 38), (53, 63), (68, 27), (74, 72), (92, 52)],
+            "nf_gallery" => [(53, 38), (63, 52), (77, 30), (103, 61), (116, 46)],
+            "nf_platform" => [(53, 62), (68, 39), (83, 52), (110, 55), (129, 42)],
+            "nf_siding" => [(53, 58), (64, 40), (61, 75), (78, 88), (96, 53)],
+            _ => return,
+        };
+        self.crates = sites.map(|(x, y)| {
+            let at = Vec2::new(x as f32, y as f32);
+            let floor = trace::ground(map, at);
+            let p = at.extend(floor + 0.5);
+            // Reject invalid placements when a map is revised in the editor.
+            (0..8)
+                .all(|n| {
+                    let q = at + Vec2::from_angle(n as f32 * std::f32::consts::FRAC_PI_4) * 1.22;
+                    trace::surface(map, p, q.extend(p.z)).is_none()
+                        && crate::map::find_player_sector(q, map).is_some()
+                })
+                .then_some(at.extend(floor))
+        });
+    }
+    pub(super) fn phase(&self, slot: usize) -> f32 {
+        if self.loading == 0 {
+            0.
+        } else {
+            1. - self.loading as f32 / LOAD[slot] as f32
+        }
+    }
+    pub(super) fn cancel(&mut self) {
+        self.loading = 0;
+        self.seated = 0.;
+        self.reload = false;
+        self.alt = false;
+        self.burst = 0;
+    }
+    pub(super) fn flash(&mut self, kind: Flash, n: u8) {
+        self.flash = kind;
+        self.age = 0.;
+        self.gain = n;
+        if matches!(kind, Flash::Dodge | Flash::Latch) {
+            self.focus = if kind == Flash::Dodge { 0.072 } else { 0.064 };
+        }
+    }
+    pub(super) fn slow(&self) -> f64 {
+        if self.focus > 0. {
+            0.35 + 0.65 * f64::from(tail(self.focus, 0.038))
+        } else {
+            1.
+        }
+    }
+    pub(super) fn ammo(&self, i: usize) -> String {
+        if self.limited {
+            format!("{:02} / {:02}", self.mag[i], self.reserve[i])
+        } else {
+            format!("{:02} / INF", self.mag[i])
+        }
+    }
+}
+impl Fight {
+    pub(super) fn repair(&mut self, amount: i32, from: Vec3) {
+        if self.hull <= 0 || self.hull >= 100 {
+            return;
+        }
+        self.repairs = (100 - self.hull).min(amount);
+        self.hull += self.repairs;
+        self.repair_total = self.repair_total.saturating_add(self.repairs);
+        self.repair_age = 0.;
+        self.cues.push(Cue::Repair);
+        self.fx.return_energy(from);
+    }
+    pub(super) fn mark_risk(&mut self, map: &Map, eye: Vec3) {
+        // Only a projectile which would actually hit the pre-dash position
+        // qualifies. Project the first contact, not the closest approach.
+        self.supply.paid = false;
+        self.supply.ground = self.ground_strike(map, eye);
+        self.supply.rush = self.rush_risk(map, eye);
+        self.supply.risk = self
+            .shots
+            .iter()
+            .copied()
+            .filter_map(|b| {
+                if (eye - b.pos).dot(b.dir) <= 0. {
+                    return None;
+                }
+                let d = trace::sphere(b.pos, b.dir, eye, 1.2)?;
+                (d <= counter::SPEED * WINDOW + 0.0001
+                    && trace::surface(map, b.pos, b.pos + b.dir * d).is_none()
+                    && trace::surface(map, b.pos, eye).is_none())
+                .then_some((d, b))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, b)| b);
+    }
+    pub(super) fn pay_dodge(&mut self, at: Vec3) {
+        if self.drill || self.supply.paid {
+            return;
+        }
+        let i = self.weapon_slot();
+        let s = &mut self.supply;
+        let reward = CLIP[i].div_ceil(2);
+        // A dodge can overfill the chamber by half a magazine. Never throw
+        // rounds away just because the player timed it at full capacity.
+        let added = reward.min((CLIP[i] + reward).saturating_sub(s.mag[i]));
+        s.mag[i] += added;
+        let extra = if s.limited {
+            (reward - added).min((3 * CLIP[i]).saturating_sub(s.reserve[i]))
+        } else {
+            0
+        };
+        s.reserve[i] += extra;
+        s.dodges = s.dodges.saturating_add(1);
+        s.recovered = s.recovered.saturating_add(u32::from(added + extra));
+        s.risk = None;
+        s.paid = true;
+        s.ground = None;
+        s.rush = None;
+        if s.mag[i] >= CLIP[i] {
+            s.loading = 0;
+        }
+        s.flash(Flash::Dodge, added + extra);
+        self.fx.return_energy(at);
+        self.cues.push(Cue::Dodge);
+    }
+    pub(super) fn settle_risk(&mut self, eye: Vec3) {
+        if let Some(strike) = self.supply.ground {
+            let i = strike.slot;
+            let a = &self.hunt.actors[i];
+            if self.dash_age > BURST
+                || !self.active(i)
+                || self.supply.pin[i] > 0.
+                || a.hit
+                || a.rounds != strike.round
+            {
+                self.supply.ground = None;
+            } else if eye.xy().distance(strike.at.xy()) >= strike.radius {
+                self.pay_dodge(strike.at);
+            }
+        }
+        if let Some((i, origin, direction)) = self.supply.rush {
+            if self.dash_age > BURST || !self.active(i) || self.supply.pin[i] > 0. {
+                self.supply.rush = None;
+            } else if (eye.xy() - origin).perp_dot(direction).abs() > 3.5 {
+                self.pay_dodge(self.centers[i]);
+            }
+        }
+        let Some(b) = self.supply.risk else { return };
+        if self.dash_age > BURST
+            || !self.shots.iter().any(|shot| {
+                shot.start == b.start
+                    && shot.dir == b.dir
+                    && (shot.pos - b.pos).length() <= counter::SPEED * BURST + 0.01
+            })
+        {
+            self.supply.risk = None;
+            return;
+        }
+        let across = (eye - b.pos).cross(b.dir).length();
+        if across > 1.55 && self.dash_age <= BURST {
+            self.pay_dodge(b.pos);
+        }
+    }
+    pub(super) fn supplies(&mut self, map: &Map, eye: Vec3) {
+        if self.drill {
+            return;
+        }
+        let i = self.weapon_slot();
+        let s = &mut self.supply;
+        s.age += DT;
+        s.seated = (s.seated - DT).max(0.);
+        s.focus = (s.focus - DT).max(0.);
+        s.braced = (s.braced - DT).max(0.);
+        for x in s
+            .alt_cool
+            .iter_mut()
+            .chain(s.pin.iter_mut())
+            .chain(s.dry.iter_mut())
+        {
+            *x = (*x - DT).max(0.);
+        }
+        for k in 0..CRATES {
+            let Some(pos) = s.crates[k] else { continue };
+            if s.dry[k] > 0.
+                || pos.xy().distance_squared(eye.xy()) > 2.65 * 2.65
+                || trace::surface(map, eye, pos + Vec3::Z * 0.68).is_some()
+            {
+                continue;
+            }
+            let mut add = 0;
+            // Each crate feeds the held gun and the driest other magazine.
+            let needy = (0..8)
+                .filter(|&j| j != i)
+                .min_by_key(|&j| {
+                    u16::from(s.mag[j] + if s.limited { s.reserve[j] } else { 0 }) * 100
+                        / u16::from(CLIP[j])
+                })
+                .unwrap();
+            for j in [i, needy] {
+                let left = CLIP[j].saturating_sub(s.mag[j]);
+                s.mag[j] += left;
+                add += left;
+                if s.limited {
+                    let refill = CLIP[j].min((CLIP[j] * 3).saturating_sub(s.reserve[j]));
+                    s.reserve[j] += refill;
+                    add += refill;
+                }
+            }
+            if add > 0 {
+                s.dry[k] = 18.;
+                s.collected = s.collected.saturating_add(1);
+                s.loading = 0;
+                s.flash(Flash::Pickup, add);
+                self.cues.push(Cue::Pickup);
+                self.fx.return_energy(pos + Vec3::Z * 0.75);
+            }
+        }
+        if s.loading > 0 {
+            s.loading -= 1;
+            if s.loading == 16 {
+                self.cues.push(Cue::Seat);
+            }
+            if s.loading == 0 {
+                let left = CLIP[i].saturating_sub(s.mag[i]);
+                let n = if s.limited {
+                    left.min(s.reserve[i])
+                } else {
+                    left
+                };
+                s.mag[i] += n;
+                if s.limited {
+                    s.reserve[i] -= n;
+                }
+                s.seated = 0.26;
+                self.cues.push(Cue::Loaded);
+            }
+        }
+        let manual = std::mem::take(&mut s.reload);
+        if (manual || s.mag[i] == 0 && self.trigger)
+            && s.mag[i] < CLIP[i]
+            && self.swap_age >= tool::LOCK
+            && s.loading == 0
+        {
+            if s.limited && s.reserve[i] == 0 {
+                if s.flash != Flash::Empty || s.age >= 0.34 {
+                    self.cues.push(Cue::Dry);
+                    s.flash(Flash::Empty, 0);
+                }
+            } else {
+                s.loading = LOAD[i];
+                s.seated = 0.;
+                s.burst = 0;
+                self.cues.push(Cue::Eject);
+            }
+        }
+    }
+}
+pub(super) fn box_mesh() -> Geo {
+    let mut m = Geo::default();
+    m.slab([0., 0.46, 0.], [1.84, 0.92, 1.20], 0.085, SHADE);
+    m.slab([0., 0.95, 0.], [1.92, 0.17, 1.25], 0.046, BRONZE);
+    for side in [-1., 1.] {
+        m.slab([side * 0.64, 0.49, 0.], [0.14, 1.02, 1.27], 0.03, LIGHT);
+        m.slab([0., 0.51, side * 0.611], [0.94, 0.56, 0.05], 0.01, BLACK);
+        for x in [-0.24, 0., 0.24] {
+            m.slab([x, 0.50, side * 0.652], [0.126, 0.34, 0.056], 0.02, HONEY);
+        }
+    }
+    m.slab([0., 1.054, 0.], [0.37, 0.052, 0.89], 0.01, HONEY);
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn player() -> Control {
+        Control {
+            front: Vec2::X,
+            eye: crate::EYE_OFFSET,
+            ..default()
+        }
+    }
+    fn bolt(p: Vec3) -> Bolt {
+        Bolt {
+            pos: p,
+            start: p,
+            dir: -Vec3::X,
+            passed: false,
+        }
+    }
+    fn run() -> (Map, Fight, Vec2) {
+        let (m, mut f) = episode::level("nightfall", 0.).unwrap();
+        f.started = true;
+        f.timers = [100.; 3];
+        (m, f, SPAWN)
+    }
+    #[test]
+    fn reload_has_a_seat_and_a_stop_and_a_dry_trigger_is_rate_limited() {
+        let (m, mut f, mut p) = run();
+        f.supply.limited = true;
+        f.supply.mag[0] = 0;
+        f.supply.reserve[0] = 0;
+        for _ in 0..120 {
+            f.trigger = true;
+            f.tick(&m, &mut p, player());
+        }
+        assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Dry).count(), 3);
+        assert!(f.supply.flash == Flash::Empty);
+        assert_eq!(f.supply.loading, 0);
+        f.cues.clear();
+        f.supply.reserve[0] = 3;
+        f.supply.reload = true;
+        for _ in 0..=LOAD[0] {
+            f.tick(&m, &mut p, player());
+        }
+        assert_eq!(f.cues, [Cue::Eject, Cue::Seat, Cue::Loaded]);
+        assert_eq!((f.supply.mag[0], f.supply.reserve[0]), (3, 0));
+        assert!(f.supply.seated > 0.);
+        f.choose_slot(1);
+        assert_eq!(f.supply.seated, 0.);
+    }
+    #[test]
+    fn rewards_require_a_real_approach_and_a_successful_escape() {
+        let (m, _, _) = run();
+        for (distance, offset, dash, want) in [
+            (1.8, 0., Vec2::Y, 1),
+            (3., 0., Vec2::Y, 1),
+            (7.78, 0., Vec2::Y, 1),
+            (7.9, 0., Vec2::Y, 0),
+            (3., 1.4, Vec2::Y, 0),
+            (3., 0., Vec2::X, 0),
+        ] {
+            let mut f = Fight {
+                started: true,
+                jump: true,
+                ..default()
+            };
+            let mut p = SPAWN;
+            f.supply.mag[0] = 1;
+            f.shots.push(bolt(
+                (p + Vec2::new(distance, offset)).extend(crate::EYE_OFFSET),
+            ));
+            for _ in 0..28 {
+                f.tick(
+                    &m,
+                    &mut p,
+                    Control {
+                        motion: dash,
+                        ..player()
+                    },
+                );
+            }
+            assert_eq!(f.supply.dodges, want, "{distance} {offset} {dash}");
+            assert_eq!(f.supply.mag[0], 1 + 3 * want as u8);
+            if want == 1 {
+                assert_eq!(f.taken, 0)
+            }
+        }
+        let mut f = Fight::default();
+        let eye = Vec3::new(54.5, 29., 1.5);
+        f.shots.push(bolt(eye + Vec3::X * 4.8));
+        f.mark_risk(&m, eye);
+        assert!(f.supply.risk.is_none());
+    }
+    #[test]
+    fn a_missed_press_does_not_restore_life_and_a_catch_heals_once() {
+        for (start, want) in [(60, 80), (96, 100), (100, 100)] {
+            let (m, mut f, mut p) = run();
+            f.hull = start;
+            f.guard.input(true, true);
+            f.tick(&m, &mut p, player());
+            assert_eq!(f.hull, start);
+            f.shots
+                .push(bolt((p + Vec2::X * 3.).extend(crate::EYE_OFFSET)));
+            for _ in 0..9 {
+                f.tick(&m, &mut p, player())
+            }
+            assert_eq!(
+                (f.guard.caught, f.hull, f.repair_total),
+                (1, want, want - start)
+            );
+        }
+    }
+    #[test]
+    fn all_twenty_crates_feed_the_held_gun_and_wait_before_returning() {
+        for name in ["nightfall", "nf_gallery", "nf_platform", "nf_siding"] {
+            let (m, mut f) = episode::level(name, 0.).unwrap();
+            f.supply.limited = true;
+            for k in 0..CRATES {
+                let site = f.supply.crates[k].unwrap_or_else(|| panic!("{name} crate {k}"));
+                let p = site + Vec3::Z * crate::EYE_OFFSET;
+                f.supply.mag[0] = 0;
+                f.supplies(&m, p);
+                assert_eq!(f.supply.mag[0], 6);
+                f.supply.mag[0] = 1;
+                f.supplies(&m, p);
+                assert_eq!(f.supply.mag[0], 1);
+            }
+            assert_eq!(f.supply.collected, 5);
+            f.retry(&m, default());
+            assert!(f.supply.limited);
+            assert_eq!(f.supply.dry, [0.; 5]);
+        }
+    }
+    #[test]
+    fn every_magazine_obeys_reserve_reload_and_swap_cancel() {
+        let (m, _, p) = run();
+        let eye = p.extend(crate::EYE_OFFSET);
+        for i in 0..8 {
+            let mut f = Fight::default();
+            f.rack.mounted = i;
+            f.rack.draw = i;
+            f.burst = i == 1;
+            f.want = f.burst;
+            f.supply.mag[i] = 0;
+            f.supply.reload = true;
+            f.supplies(&m, eye);
+            assert!(f.supply.loading > 0);
+            for _ in 0..LOAD[i] {
+                f.supplies(&m, eye)
+            }
+            assert_eq!((f.supply.mag[i], f.supply.reserve[i]), (CLIP[i], CLIP[i]));
+            f.supply.mag[i] = 0;
+            f.supply.reserve[i] = 1;
+            f.supply.limited = true;
+            f.supply.reload = true;
+            for _ in 0..=LOAD[i] {
+                f.supplies(&m, eye)
+            }
+            assert_eq!((f.supply.mag[i], f.supply.reserve[i]), (1, 0));
+            f.supply.reserve[i] = 2;
+            f.supply.reload = true;
+            f.supplies(&m, eye);
+            f.choose_slot((i + 1) % 8);
+            assert_eq!(
+                (f.supply.mag[i], f.supply.reserve[i], f.supply.loading),
+                (1, 2, 0)
+            );
+        }
+    }
+    #[test]
+    fn universal_grapple_latches_from_every_weapon_and_rearms() {
+        for i in 0..8 {
+            let (m, mut f, mut p) = run();
+            f.rack.mounted = i;
+            f.rack.draw = i;
+            f.burst = i == 1;
+            f.want = f.burst;
+            f.rack.hook_requested = true;
+            let mut slow = false;
+            for _ in 0..146 {
+                f.tick(&m, &mut p, player());
+                slow |= f.supply.slow() < 0.5;
+            }
+            assert!(slow && p.x > 67. && p.x < 70., "slot {i} {p}");
+            assert_eq!(f.rack.hook_cool, 0.);
+            assert_eq!(f.supply.mag, CLIP);
+        }
+    }
+    #[test]
+    fn eight_alternate_actions_are_independent_of_the_grapple() {
+        for i in 0..8 {
+            let (m, mut f, mut p) = run();
+            f.rack.mounted = i;
+            f.rack.draw = i;
+            f.burst = i == 1;
+            f.want = f.burst;
+            if i == 4 {
+                f.shots
+                    .push(bolt((p + Vec2::X * 10.).extend(crate::EYE_OFFSET)));
+            }
+            f.supply.alt = true;
+            f.tick(&m, &mut p, player());
+            assert!(f.rack.line.is_none());
+            match i {
+                0 => {
+                    for _ in 0..16 {
+                        f.tick(&m, &mut p, player());
+                    }
+                    assert_eq!(f.serial, 3);
+                }
+                1 => assert_eq!((f.hp[0], f.supply.mag[1]), (0, 0)),
+                2 => assert!(f.supply.pin[0] > 0.75 && f.hp[0] == 1),
+                3 | 5 => {
+                    assert_eq!(f.rack.projectiles.len(), 1);
+                    // The recall target must still be beyond the faster disc.
+                    f.centers[0].x = 83.;
+                    for _ in 0..16 {
+                        f.tick(&m, &mut p, player());
+                    }
+                    f.supply.alt = true;
+                    f.tick(&m, &mut p, player());
+                    if i == 3 {
+                        assert!(f.rack.projectiles.is_empty())
+                    } else {
+                        assert_eq!(f.rack.projectiles[0].banks, 1)
+                    }
+                }
+                4 => assert!(f.shots.is_empty() && f.supply.alt_cool[4] > 1.),
+                6 => assert!(f.supply.braced > 2.9),
+                7 => {
+                    f.tick(&m, &mut p, player());
+                    assert!(p.x < SPAWN.x);
+                }
+                _ => unreachable!(),
+            }
+        }
+    }
+}

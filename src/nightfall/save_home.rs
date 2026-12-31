@@ -30,6 +30,11 @@ pub(super) fn matches(root: &Path) -> bool {
             && std::fs::read(file).is_ok_and(|data| data == *bytes)
     })
 }
+#[cfg(feature = "preview")]
+const DEFAULT_SLOT: &str = "preview087";
+#[cfg(not(feature = "preview"))]
+const DEFAULT_SLOT: &str = "main";
+
 pub(super) fn profile() -> Option<PathBuf> {
     let dir = |name| std::env::var_os(name).map(PathBuf::from);
     let slot = std::env::var("JADE_NIGHTFALL_SLOT").ok();
@@ -37,7 +42,7 @@ pub(super) fn profile() -> Option<PathBuf> {
         dir("JADE_NIGHTFALL_HOME"),
         dir("XDG_DATA_HOME"),
         dir("HOME"),
-        slot.as_deref().unwrap_or("main"),
+        slot.as_deref().unwrap_or(DEFAULT_SLOT),
     )
 }
 fn location(
@@ -71,6 +76,18 @@ fn location(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn feature_selects_its_own_default_save() {
+        let path = location(None, Some("/saves".into()), None, DEFAULT_SLOT).unwrap();
+        #[cfg(feature = "preview")]
+        assert_eq!(
+            path,
+            Path::new("/saves/jade-nightfall/preview087/nightfall.json")
+        );
+        #[cfg(not(feature = "preview"))]
+        assert_eq!(path, Path::new("/saves/jade-nightfall/main/nightfall.json"));
+    }
+
     #[test]
     fn named_profiles_use_real_absolute_data_roots_never_an_install_or_map_directory() {
         let one = location(None, Some("/data".into()), Some("/home/test".into()), "one").unwrap();

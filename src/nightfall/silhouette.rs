@@ -15,6 +15,9 @@ use std::collections::BTreeMap;
 const SHADER: Handle<Shader> = uuid_handle!("4a20d427-6c66-4a2d-b1ef-fb00227335df");
 
 pub(super) fn register(app: &mut App) {
+    #[cfg(feature = "preview")]
+    load_internal_asset!(app, SHADER, "../preview/silhouette.wgsl", Shader::from_wgsl);
+    #[cfg(not(feature = "preview"))]
     load_internal_asset!(app, SHADER, "silhouette.wgsl", Shader::from_wgsl);
     app.add_plugins(MaterialPlugin::<Enamel>::default())
         .add_systems(Update, develop.after(super::play));

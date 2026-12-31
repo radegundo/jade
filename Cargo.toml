@@ -3,6 +3,9 @@ name = "jade"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+preview = []
+
 [dependencies]
 bevy = { version = "0.19", features = ["debug", "bevy_dev_tools", "jpeg"] }
 serde = { version = "1.0.229", features = ["derive"] }

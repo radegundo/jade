@@ -1,0 +1,121 @@
+//! Directions to the train. Planning must never open a gate or push the player.
+use super::*;
+
+impl Paths {
+    // The enemy graph leaves 1.36 units around walls. A player can stand
+    // much closer than that. Step *a copy* through real collision to check
+    // the short connection from the edge of a room to a safe waypoint.
+    fn footpath(map: &Map, p: Vec2, q: Vec2) -> bool {
+        let n = (q.distance(p) / 0.25).ceil().max(1.) as usize;
+        if n > 720 {
+            return false;
+        }
+        let mut at = p;
+        for i in 1..=n {
+            let aim = p.lerp(q, i as f32 / n as f32);
+            at = collision::walk(map, at, aim - at);
+            if at.distance_squared(aim) > 1e-6 {
+                return false;
+            }
+        }
+        true
+    }
+
+    pub(in crate::nightfall) fn boarding_turn(
+        &self,
+        map: &Map,
+        p: Vec2,
+        exit: Vec2,
+    ) -> Option<Vec2> {
+        if !p.is_finite() || !exit.is_finite() {
+            return None;
+        }
+        find_player_sector(p, map)?;
+        find_player_sector(exit, map)?;
+        if self.clear(p, exit) {
+            return Some(exit);
+        }
+        // Centre of a clear lane. Prefer the normal route, with the same
+        // obstacle checks used by moving bodies in this station.
+        if self.clear(p, p) {
+            let next = self.turn(p, exit);
+            if p.distance_squared(next) > 0.25 && self.clear(p, next) {
+                return Some(next);
+            }
+        }
+        // Do not get stuck pointing into a post when the camera brushes it.
+        // Leave the margin along the longest clear part of the next lane.
+        let mut candidates = self
+            .nodes
+            .iter()
+            .filter(|node| node.free && p.distance_squared(node.p) < (self.step * 3.1).powi(2))
+            .map(|n| n.p)
+            .collect::<Vec<_>>();
+        candidates.sort_by(|a, b| p.distance_squared(*a).total_cmp(&p.distance_squared(*b)));
+        for near in candidates {
+            if !Self::footpath(map, p, near) {
+                continue;
+            }
+            let step = self.turn(near, exit);
+            if p.distance_squared(step) > 0.25 && Self::footpath(map, p, step) {
+                return Some(step);
+            }
+            if p.distance_squared(near) > 0.25 && step != near {
+                return Some(near);
+            }
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_shoulder_against_the_gallery_post_still_has_a_way_out() {
+        let (m, mut f) = episode::level("nf_gallery", 0.).unwrap();
+        f.set_hunt(&m, 2);
+        f.hp.fill(0);
+        f.started = true;
+        let mut p = Vec2::new(77.35, 55.221226);
+        let exit = f.route.sheet.exit.unwrap();
+        let paths = Paths::new(&m);
+        assert!(p.distance(exit) > 45.);
+        assert_eq!(paths.turn(p, exit), p);
+        let gates = f.route.opened;
+        let target = paths.boarding_turn(&m, p, exit).expect("reachable bend");
+        assert_ne!(target, exit);
+        assert!(Paths::footpath(&m, p, target));
+        f.hunt_move(&m, p.extend(crate::EYE_OFFSET), Vec2::X);
+        assert_eq!(f.boarding_hint(), Some(target));
+        assert_eq!(f.route.opened, gates);
+        for tick in 1..=840 {
+            f.combat_ticks = tick;
+            f.hunt_move(&m, p.extend(crate::EYE_OFFSET), Vec2::X);
+            let bend = f.boarding_hint().expect("route to train");
+            let step = (bend - p).clamp_length_max(0.25);
+            p = f.walk(&m, p, step);
+            f.update_route(p);
+            if f.route.extracted {
+                return;
+            }
+        }
+        panic!("no train at {p}");
+    }
+
+    #[test]
+    fn waking_a_guard_clears_the_boarding_hint() {
+        let (m, mut f) = episode::level("nf_platform", 0.).unwrap();
+        f.set_hunt(&m, 3);
+        f.hp.fill(0);
+        f.started = true;
+        let pos = f.route.sheet.spawn.extend(crate::EYE_OFFSET);
+        f.hunt_move(&m, pos, Vec2::X);
+        assert!(f.boarding_hint().is_some());
+        f.hp[0] = 1;
+        assert!(f.boarding_hint().is_none());
+        f.hunt_move(&m, pos, Vec2::X);
+        f.hp[0] = 0;
+        assert!(f.boarding_hint().is_none());
+    }
+}

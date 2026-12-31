@@ -13,6 +13,7 @@ mod input;
 mod lighting;
 mod map;
 mod menu;
+#[cfg_attr(feature = "preview", path = "preview/mod.rs")]
 mod nightfall;
 mod ray;
 mod relay;

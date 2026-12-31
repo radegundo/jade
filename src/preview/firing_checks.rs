@@ -1,0 +1,539 @@
+//! Armory combat tests. Use the real Boiler Floor collision map, without a renderer.
+//! Weapon slots are zero-based. The first press spans x=56..61, y=26..32.
+use super::*;
+
+const KESTREL: usize = 0;
+const GRAPNEL: usize = 1;
+const RIVETER: usize = 2;
+const FURNACE: usize = 3;
+const DYNAMO: usize = 4;
+const SAWBILL: usize = 5;
+const TRESTLE: usize = 6;
+const BELLOWS: usize = 7;
+
+fn boiler() -> Map {
+    episode::level("nightfall", 0.).unwrap().0
+}
+
+fn armed(slot: usize) -> Fight {
+    Fight {
+        age: 1.,
+        burst: slot == GRAPNEL,
+        want: slot == GRAPNEL,
+        rack: rack::Rack {
+            mounted: slot,
+            draw: slot,
+            ..default()
+        },
+        timers: [100.; 3],
+        ..default()
+    }
+}
+
+fn eye(x: f32, y: f32) -> Vec3 {
+    Vec3::new(x, y, crate::EYE_OFFSET)
+}
+
+fn forward() -> Control {
+    Control {
+        front: Vec2::X,
+        eye: crate::EYE_OFFSET,
+        ..default()
+    }
+}
+
+fn resolve(f: &mut Fight, map: &Map, from: Vec3) {
+    for _ in 0..240 {
+        if f.rack.projectiles.is_empty() {
+            return;
+        }
+        f.ordnance(map, from);
+    }
+    panic!("projectile outlived its range");
+}
+
+#[test]
+fn one_trigger_has_one_credit_and_only_the_flying_rounds_delay_damage() {
+    let map = boiler();
+    let from = eye(50., 50.);
+    for (slot, damage) in [1_u8, 3, 1, 3, 2, 2, 3, 2].into_iter().enumerate() {
+        let mut f = armed(slot);
+        f.centers[0] = from + 10. * Vec3::X;
+        f.shoot(&map, from, Vec3::X);
+        if matches!(slot, FURNACE | SAWBILL) {
+            assert_eq!(f.hp, [3; 3]);
+            assert_eq!(f.landed, 0);
+            assert_eq!(f.rack.projectiles.len(), 1);
+            resolve(&mut f, &map, from);
+        }
+        assert_eq!(f.hp, [3 - damage, 3, 3], "slot {slot}");
+        assert_eq!((f.serial, f.landed), (1, 1), "slot {slot}");
+    }
+}
+
+#[test]
+fn held_fire_obeys_each_cycle_and_releasing_does_not_queue_another_shot() {
+    let map = boiler();
+    let held = Control {
+        front: Vec2::NEG_X,
+        hold: true,
+        ..forward()
+    };
+    for (slot, cycle) in [16, 78, 16, 90, 53, 47, 102, 67].into_iter().enumerate() {
+        let mut f = armed(slot);
+        let mut p = SPAWN;
+        f.tick(&map, &mut p, held);
+        for _ in 1..cycle {
+            f.tick(&map, &mut p, held);
+        }
+        assert_eq!(f.serial, 1, "early repeat in slot {slot}");
+        f.tick(&map, &mut p, held);
+        assert_eq!(f.serial, 2, "late repeat in slot {slot}");
+        for _ in 0..=cycle {
+            f.tick(&map, &mut p, forward());
+        }
+        assert_eq!(f.serial, 2, "shot after release in slot {slot}");
+    }
+}
+
+#[test]
+fn riveter_drops_a_tap_during_recovery_and_accepts_a_fresh_one_afterward() {
+    let map = boiler();
+    let mut f = armed(RIVETER);
+    let mut p = SPAWN;
+    f.centers = [eye(68., 50.), eye(59., 50.), eye(80., 50.)];
+    f.trigger = true;
+    f.tick(&map, &mut p, forward());
+    assert_eq!(f.hp, [3, 2, 3]);
+    f.trigger = true;
+    for _ in 0..17 {
+        f.tick(&map, &mut p, forward());
+    }
+    assert_eq!(f.serial, 1);
+    f.trigger = true;
+    f.tick(&map, &mut p, forward());
+    assert_eq!((f.hp, f.serial, f.landed), ([3, 1, 3], 2, 2));
+}
+
+#[test]
+fn every_ordered_swap_changes_at_the_bottom_and_stays_locked_until_raised() {
+    let map = boiler();
+    let held = Control {
+        hold: true,
+        ..forward()
+    };
+    for old in 0..rack::SLOTS {
+        for new in 0..rack::SLOTS {
+            if old == new {
+                continue;
+            }
+            let mut f = armed(old);
+            let mut p = SPAWN;
+            f.choose_slot(new);
+            for tick in 1..=39 {
+                f.tick(&map, &mut p, held);
+                assert_eq!(
+                    f.weapon_slot(),
+                    if tick < 15 { old } else { new },
+                    "swap {old} -> {new}, tick {tick}"
+                );
+                assert_eq!(
+                    f.serial,
+                    u32::from(tick == 39),
+                    "swap {old} -> {new}, tick {tick}"
+                );
+            }
+            assert_eq!(f.rack.fired, new);
+            assert_eq!(f.slot_before(), old);
+        }
+    }
+}
+
+#[test]
+fn retargeting_during_descent_skips_the_intermediate_tool_and_preserves_reload() {
+    let map = boiler();
+    let mut f = armed(TRESTLE);
+    let mut p = SPAWN;
+    let held = Control {
+        hold: true,
+        ..forward()
+    };
+    f.tick(&map, &mut p, held);
+    f.choose_slot(GRAPNEL);
+    for _ in 0..10 {
+        f.tick(&map, &mut p, held);
+    }
+    f.choose_slot(RIVETER);
+    for _ in 10..101 {
+        f.tick(&map, &mut p, held);
+        assert_ne!(f.weapon_slot(), GRAPNEL);
+        assert_eq!(f.serial, 1);
+    }
+    f.tick(&map, &mut p, held);
+    assert_eq!(
+        (f.serial, f.rack.fired, f.slot_before()),
+        (2, RIVETER, TRESTLE)
+    );
+}
+
+#[test]
+fn the_offset_barrel_and_its_path_to_the_sight_can_each_hit_a_jamb() {
+    let map = boiler();
+    // In both cases the reticle passes just above the press in plan.
+    // In the first the muzzle itself clips it, in the second the outgoing ray does.
+    for (from, barrel) in [(eye(55.34, 32.05), true), (eye(50., 32.04), false)] {
+        for slot in [KESTREL, RIVETER, DYNAMO, TRESTLE] {
+            let mut f = armed(slot);
+            f.centers[0] = eye(66., from.y);
+            let (at, hit, _) = f.trace_round(&map, from, Vec3::X, 30.);
+            assert_eq!(hit.map(|h| h.0), Some(0));
+            f.shoot(&map, from, Vec3::X);
+            assert_eq!(f.hp, [3; 3], "slot {slot}, from {from}");
+            assert_eq!(f.landed, 0);
+            assert!((f.aim_end.x - 56.).abs() < 0.001);
+            assert_eq!(f.muzzle == f.aim_end, barrel);
+            assert!(f.aim_end.x < at.x);
+        }
+    }
+}
+
+#[test]
+fn trestle_pierces_two_bodies_but_stops_before_a_third_behind_the_press() {
+    let map = boiler();
+    let mut f = armed(TRESTLE);
+    f.centers = [eye(44., 29.), eye(51., 29.), eye(63., 29.)];
+    f.shoot(&map, eye(39., 29.), Vec3::X);
+    assert_eq!(f.hp, [0, 0, 3]);
+    assert_eq!(f.landed, 1);
+    assert!((f.aim_end.x - 56.).abs() < 0.001);
+}
+
+#[test]
+fn furnace_hits_what_moves_into_the_lane_and_resolves_one_blast_with_falloff() {
+    let map = boiler();
+    let from = eye(50., 50.);
+    let mut f = armed(FURNACE);
+    f.centers = [eye(67., 50.), eye(65., 40.), eye(63., 59.)];
+    f.shoot(&map, from, Vec3::X);
+    f.ordnance(&map, from);
+    assert_eq!(f.hp, [3; 3]);
+    f.centers[0] = eye(63., 56.);
+    f.centers[1] = eye(65., 50.);
+    resolve(&mut f, &map, from);
+    assert_eq!(f.hp, [1, 0, 2]);
+    assert_eq!(f.landed, 1);
+    assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Blast).count(), 1);
+}
+
+#[test]
+fn furnace_wall_blast_reaches_the_near_side_only_and_respects_its_radius() {
+    let map = boiler();
+    let from = eye(50., 29.);
+    let mut f = armed(FURNACE);
+    f.centers = [eye(54., 32.), eye(63., 29.), eye(54., 40.)];
+    f.shoot(&map, from, Vec3::X);
+    resolve(&mut f, &map, from);
+    assert_eq!(f.hp, [0, 3, 3]);
+    assert_eq!(f.landed, 1);
+    assert_eq!(f.rack.rings.len(), 1);
+}
+
+#[test]
+fn dynamo_prefers_the_nearest_visible_neighbor_and_never_revisits() {
+    let map = boiler();
+    let from = eye(50., 50.);
+    let mut f = armed(DYNAMO);
+    // Both branches are in reach of the first target, but not of each other.
+    f.centers = [eye(60., 50.), eye(70., 37.), eye(66., 60.)];
+    f.shoot(&map, from, Vec3::X);
+    assert_eq!(f.hp, [1, 3, 2]);
+    let mut f = armed(DYNAMO);
+    // The third is out of direct reach but reachable through the second.
+    f.centers = [eye(60., 50.), eye(72., 50.), eye(85., 50.)];
+    f.shoot(&map, from, Vec3::X);
+    assert_eq!(f.hp, [1, 2, 2]);
+    assert_eq!(f.landed, 1);
+    let mut f = armed(DYNAMO);
+    f.centers = [eye(53., 29.), eye(64., 29.), eye(77., 29.)];
+    f.shoot(&map, eye(45., 29.), Vec3::X);
+    assert_eq!(f.hp, [1, 3, 3]);
+}
+
+// Launch normally, then put the saw one tick before an exact contact.
+// This isolates reflection geometry from small changes to the wrist pose.
+fn approaching(map: &Map, pos: Vec3, dir: Vec3) -> Fight {
+    let mut f = armed(SAWBILL);
+    f.shoot(map, eye(50., 50.), Vec3::X);
+    let saw = &mut f.rack.projectiles[0];
+    saw.pos = pos;
+    saw.dir = dir.normalize();
+    f
+}
+
+#[test]
+fn sawbill_keeps_the_tangent_and_spends_one_bank_at_a_square_or_shallow_hit() {
+    let map = boiler();
+    for dir in [Vec3::X, Vec3::new(1., 3., 0.)] {
+        let from = eye(55.8, 29.);
+        let mut f = approaching(&map, from, dir);
+        f.ordnance(&map, from);
+        let saw = f.rack.projectiles[0];
+        let expected = Vec3::new(-dir.x, dir.y, 0.).normalize();
+        assert_eq!(saw.banks, 1);
+        assert!(saw.dir.distance(expected) < 0.0001);
+        assert!(saw.pos.x < 56.);
+        f.ordnance(&map, from);
+        assert_eq!(f.rack.projectiles[0].banks, 1);
+        assert!(f.rack.projectiles[0].pos.x < saw.pos.x);
+    }
+}
+
+#[test]
+fn sawbill_never_spends_multiple_banks_at_the_same_corner() {
+    let map = boiler();
+    let from = eye(101.5, 83.5);
+    let mut f = approaching(&map, from, Vec3::new(1., 1., 0.));
+    // Two perpendicular walls meet at (102,84). A saw must either leave
+    // the corner inside the room or be consumed at that contact.
+    for _ in 0..4 {
+        f.ordnance(&map, from);
+        if let Some(saw) = f.rack.projectiles.first() {
+            assert_eq!(saw.banks, 1);
+            assert!(saw.pos.x < 102. && saw.pos.y < 84.);
+        }
+    }
+    assert!(f.cues.iter().filter(|&&c| c == Cue::CatchLine).count() <= 1);
+}
+
+#[test]
+fn sawbill_expires_at_the_fourth_wall_and_a_return_can_hit_only_once() {
+    let map = boiler();
+    let from = eye(55.5, 29.);
+    // The west wall and the press are 36 apart. Four contacts fit in range.
+    let mut f = approaching(&map, from, Vec3::X);
+    resolve(&mut f, &map, from);
+    assert_eq!(f.cues.iter().filter(|&&c| c == Cue::CatchLine).count(), 3);
+    assert_eq!(f.landed, 0);
+
+    let mut f = armed(SAWBILL);
+    f.centers = [eye(43., 29.), eye(39., 29.), eye(63., 29.)];
+    let from = eye(50., 29.);
+    f.shoot(&map, from, Vec3::X);
+    resolve(&mut f, &map, from);
+    assert_eq!(f.hp, [0, 3, 3]);
+    assert_eq!(f.landed, 1);
+    assert_eq!(f.cues.iter().filter(|&&c| c == Cue::CatchLine).count(), 1);
+}
+
+fn bolt(pos: Vec3, dir: Vec3) -> Bolt {
+    Bolt {
+        start: pos,
+        pos,
+        dir,
+        passed: false,
+    }
+}
+
+#[test]
+fn bellows_rejects_receding_side_distant_and_occluded_bolts() {
+    let map = boiler();
+    let mut f = armed(BELLOWS);
+    let from = eye(50., 29.);
+    f.shots = vec![
+        bolt(eye(52., 29.), Vec3::X),
+        bolt(eye(50., 31.), Vec3::NEG_Y),
+        bolt(eye(63., 29.), Vec3::NEG_X),
+    ];
+    f.shoot(&map, from, Vec3::X);
+    assert_eq!(f.shots.len(), 3);
+    assert!(f.rack.projectiles.is_empty());
+    let mut f = armed(BELLOWS);
+    f.shots = vec![
+        bolt(eye(67.5, 50.), Vec3::NEG_X),
+        bolt(eye(67., 50.), Vec3::NEG_X),
+    ];
+    f.shoot(&map, eye(50., 50.), Vec3::X);
+    assert_eq!(f.shots.len(), 1);
+    assert_eq!(f.shots[0].pos, eye(67.5, 50.));
+    assert_eq!(f.rack.projectiles.len(), 1);
+}
+
+#[test]
+fn a_cone_hit_and_a_return_share_one_trigger_and_cannot_also_earn_a_guard_catch() {
+    let map = boiler();
+    let mut f = armed(BELLOWS);
+    f.centers = [eye(60., 54.), eye(73., 50.), eye(84., 34.)];
+    f.shots.push(bolt(eye(53., 50.), Vec3::NEG_X));
+    f.guard.input(true, true);
+    f.trigger = true;
+    let mut p = SPAWN;
+    f.tick(&map, &mut p, forward());
+    assert_eq!(f.hp, [1, 3, 3]);
+    assert!(f.shots.is_empty());
+    assert_eq!(f.rack.projectiles.len(), 1);
+    let shot = f.rack.projectiles[0];
+    assert_eq!((shot.pos, shot.dir), (eye(53., 50.), Vec3::X));
+    resolve(&mut f, &map, eye(50., 50.));
+    assert_eq!(f.hp, [1, 0, 3]);
+    assert_eq!((f.guard.caught, f.guard.hits), (0, 0));
+    assert_eq!((f.serial, f.landed), (1, 1));
+}
+
+#[test]
+fn bellows_interceptions_alone_do_not_inflate_accuracy() {
+    let map = boiler();
+    let mut f = armed(BELLOWS);
+    let from = eye(50., 50.);
+    f.centers = [eye(73., 54.), eye(73., 46.), eye(84., 34.)];
+    f.shots = vec![
+        bolt(eye(60., 54.), Vec3::NEG_X),
+        bolt(eye(60., 46.), Vec3::NEG_X),
+    ];
+    f.shoot(&map, from, Vec3::X);
+    assert!(f.shots.is_empty());
+    assert_eq!(f.rack.projectiles.len(), 2);
+    resolve(&mut f, &map, from);
+    assert_eq!(f.hp, [0, 0, 3]);
+    assert_eq!((f.serial, f.landed), (1, 0));
+}
+
+fn launch(map: &Map, p: &mut Vec2, target: Vec3) -> Fight {
+    let mut f = armed(GRAPNEL);
+    f.centers[0] = target;
+    f.rack.hook_requested = true;
+    f.tick(map, p, forward());
+    assert!(!f.rack.hook_requested);
+    f
+}
+
+fn retract(f: &mut Fight, map: &Map, p: &mut Vec2) {
+    for _ in 0..120 {
+        if f.rack.line.is_none() {
+            return;
+        }
+        f.tick(map, p, forward());
+    }
+    panic!("hook did not retract");
+}
+
+#[test]
+fn grapnel_misses_out_of_range_and_retracts_without_dragging_point_blank() {
+    let map = boiler();
+    for x in [52., 92.] {
+        let mut p = SPAWN;
+        let mut f = launch(&map, &mut p, eye(x, 50.));
+        assert!(f.rack.line.is_some());
+        retract(&mut f, &map, &mut p);
+        assert_eq!(p, SPAWN);
+        assert!(!f.cues.contains(&Cue::CatchLine));
+        assert_eq!(f.hp, [3; 3]);
+    }
+    let mut p = SPAWN;
+    let mut f = launch(&map, &mut p, eye(88., 50.));
+    assert_eq!(f.rack.line.unwrap().catch, Some(0));
+    retract(&mut f, &map, &mut p);
+    assert!(p.x > 83. && p.x < 84.);
+    assert!(f.rack.hook_cool > 0.);
+    f.rack.hook_requested = true;
+    f.tick(&map, &mut p, forward());
+    assert!(f.rack.line.is_none());
+    assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Winch).count(), 1);
+}
+
+#[test]
+fn grapnel_stops_short_of_terrain_and_cannot_launch_through_a_blocked_barrel() {
+    let map = boiler();
+    let mut p = Vec2::new(50., 29.);
+    let mut f = launch(&map, &mut p, eye(65., 29.));
+    let line = f.rack.line.unwrap();
+    assert!(line.catch.is_none());
+    assert!((line.end.x - 56.).abs() < 0.001);
+    retract(&mut f, &map, &mut p);
+    assert!(p.x > 53. && p.x < 54.);
+    assert_eq!(f.hp, [3; 3]);
+    // The wrist is now left of the sight. Aim just under the opposite jamb.
+    let mut p = Vec2::new(55.34, 25.95);
+    let f = launch(&map, &mut p, eye(65., 25.95));
+    assert!(f.rack.line.is_none());
+    assert!(!f.cues.contains(&Cue::Winch));
+}
+
+#[test]
+fn mid_pull_swap_target_loss_and_new_cover_all_cut_tension() {
+    for reason in ["switch", "target", "cover"] {
+        let mut map = boiler();
+        // Lower the press to open a clear lane and raise it during the pull.
+        map.sectors[0].obstacles[0].top = 0.3;
+        let mut p = Vec2::new(50., 29.);
+        let mut f = launch(&map, &mut p, eye(73., 29.));
+        for _ in 0..30 {
+            f.tick(&map, &mut p, forward());
+            if p.x > 50. {
+                break;
+            }
+        }
+        assert!(p.x > 50. && p.x < 56.);
+        let before = p;
+        match reason {
+            "switch" => f.choose_slot(KESTREL),
+            "target" => f.hp[0] = 0,
+            "cover" => map.sectors[0].obstacles[0].top = 6.,
+            _ => unreachable!(),
+        }
+        retract(&mut f, &map, &mut p);
+        assert_eq!(p, before, "{reason}");
+    }
+}
+
+#[test]
+fn death_clears_the_line_and_live_rounds_and_retry_resets_the_rack() {
+    let map = boiler();
+    let mut p = SPAWN;
+    let mut f = launch(&map, &mut p, eye(73., 50.));
+    assert!(f.rack.line.is_some());
+    let from = p.extend(crate::EYE_OFFSET);
+    let mut saw = armed(SAWBILL);
+    saw.shoot(&map, from, Vec3::X);
+    f.rack.projectiles = saw.rack.projectiles;
+    // Incoming bolts only advance after combat has started. The hook here
+    // is still in flight and has not initiated the fight on its own.
+    f.started = true;
+    f.hull = 20;
+    f.shots.push(bolt(from + Vec3::X, Vec3::NEG_X));
+    f.tick(&map, &mut p, forward());
+    assert_eq!(f.stage(), Stage::Lost);
+    assert!(f.rack.line.is_none() && f.rack.projectiles.is_empty());
+    assert!(f.rack.hook_cool > 0.);
+    f.retry(&map, default());
+    assert_eq!((f.weapon_slot(), f.target_slot()), (KESTREL, KESTREL));
+    assert!(f.rack.previous.is_none() && !f.rack.hook_requested);
+    assert_eq!((f.fire, f.rack.hook_cool), (0., 0.));
+    assert_eq!((f.serial, f.landed, f.stage()), (0, 0, Stage::Scout));
+}
+
+#[test]
+fn retry_mid_swap_discards_a_live_rocket_and_forgets_the_queued_slot() {
+    let map = boiler();
+    let mut f = armed(FURNACE);
+    let mut p = SPAWN;
+    f.trigger = true;
+    f.tick(&map, &mut p, forward());
+    f.choose_slot(BELLOWS);
+    assert_eq!(f.rack.projectiles.len(), 1);
+    assert_eq!(
+        (f.weapon_slot(), f.target_slot(), f.serial),
+        (FURNACE, BELLOWS, 1)
+    );
+    f.retry(&map, default());
+    for _ in 0..60 {
+        f.tick(&map, &mut p, forward());
+    }
+    assert!(f.rack.projectiles.is_empty());
+    assert_eq!(
+        (f.weapon_slot(), f.target_slot(), f.serial),
+        (KESTREL, KESTREL, 0)
+    );
+    assert_eq!(f.hp, [3; 3]);
+    assert_eq!(f.fire, 0.);
+    assert!(!f.cues.contains(&Cue::Blast));
+}

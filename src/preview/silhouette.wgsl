@@ -3,6 +3,7 @@
 struct Impression {
     edge: vec4<f32>,
     tear: vec4<f32>,
+    owner: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(0) var<uniform> mark: Impression;
 @group(#{MATERIAL_BIND_GROUP}) @binding(1) var ink: texture_2d<f32>;
@@ -91,8 +92,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let fibre = mix(pigment(5), pigment(11), 0.32);
         return vec4<f32>(mix(base, fibre, 0.78 * lip), 1.0);
     }
+    // This opaque pass runs after depth testing. Scraps, sleeping actors,
+    // scenery and discarded pixels never carry the live marker.
+    let owner = max(mark.owner.x, 1.0);
     if mark.edge.x <= 0.0 || in.uv_b.y <= 0.0 || index > 5 {
-        return vec4<f32>(base, 1.0);
+        return vec4<f32>(base, owner);
     }
 
     // Work in the existing face, inside the actual contour. The adjacent face
@@ -111,6 +115,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let iron = mix(pigment(5), pigment(11), 0.20 + 0.25 * mark.edge.w);
     let hot = mix(pigment(6), pigment(11), 0.34);
     let edge_ink = mix(mix(iron, hot, tell), pigment(9), hurt * 0.72);
-    return vec4<f32>(mix(base, edge_ink, line), 1.0);
+    return vec4<f32>(mix(base, edge_ink, line), owner);
 }
 #endif

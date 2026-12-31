@@ -209,6 +209,11 @@ fn prepare(mut commands: Commands, triangle: Res<FullscreenShader>, pipelines: R
         vertex: triangle.to_vertex_state(),
         fragment: Some(FragmentState {
             shader: INK,
+            shader_defs: if cfg!(feature = "preview") {
+                vec!["JADE_CONTOUR".into()]
+            } else {
+                vec![]
+            },
             targets: vec![Some(ColorTargetState {
                 format: TextureFormat::Rgba16Float,
                 blend: None,
@@ -263,7 +268,11 @@ fn apply(
     {
         cache.stamp = 0.;
     }
-    if (plate.settings.x == 0. && plate.settings.y == 0. && plate.settings.z == 0.)
+    // The Preview pass also resolves enemy IDs when grading is disabled.
+    if (!cfg!(feature = "preview")
+        && plate.settings.x == 0.
+        && plate.settings.y == 0.
+        && plate.settings.z == 0.)
         || screen.main_texture_format() != TextureFormat::Rgba16Float
     {
         return;

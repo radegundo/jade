@@ -274,6 +274,32 @@ fn margin(c:vec3<f32>,cell:vec2<u32>,extent:vec2<u32>)->vec3<f32>{
 }
 
 
+#ifdef JADE_CONTOUR
+// Read one logical pixel to either side. Trace inside the depth-tested mask,
+// so a hidden plate can never tint the cover in front of it. Ignore mixed
+// motion-blur samples near the boundary instead of outlining their trails.
+fn contour(c:vec3<f32>, frame:vec4<f32>, p:vec2<i32>, step:i32, size:vec2<i32>) -> vec3<f32> {
+    let owner = round(frame.a * 0.25) * 4.0;
+    if owner < 4.0 || abs(frame.a - owner) > 0.65 {return c;}
+    // Retain the yellow eye, hot muzzle and the white windup marks.
+    if c.r > 0.48 && c.g > 0.26 {return c;}
+    let across = vec2<i32>(step,0);
+    let offsets = array<vec2<i32>,4>(across,-across,across.yx,-across.yx);
+    var edge = false;
+    var bright_red = false;
+    for (var i=0u;i<4u;i++) {
+        let q = clamp(p+offsets[i],vec2<i32>(0),size-1);
+        let adjacent = textureLoad(source,q,0);
+        if abs(adjacent.a-owner)>1.5 {
+            edge = true;
+            bright_red = bright_red || (adjacent.r > 0.22 && adjacent.r > adjacent.g * 2.0);
+        }
+    }
+    if !edge {return c;}
+    return select(plate.night[20u].rgb,plate.night[17u].rgb,bright_red);
+}
+#endif
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let size=textureDimensions(source);
@@ -289,6 +315,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         if night {c=night_exposure(c,cell);}
         else {c=develop(c,cell);}
     }
+#ifdef JADE_CONTOUR
+    c=contour(c,frame,vec2<i32>(centre),i32(stride),vec2<i32>(size));
+#endif
     if night && plate.border.w>0.0 {
         c=margin(c,cell,(size+stride-1u)/stride);
     }
@@ -297,5 +326,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         let screen=(q-0.5*vec2<f32>(size))*vec2<f32>(1.0,-1.0)/f32(size.y);
         c=strike(c,screen,cell<<vec2<u32>(u32(night)));
     }
+#ifdef JADE_CONTOUR
+    return vec4<f32>(c,min(1.0,frame.a));
+#else
     return vec4<f32>(c,frame.a);
+#endif
 }

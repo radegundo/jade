@@ -125,6 +125,9 @@ struct Impression {
     edge: Vec4,
     // xyz stays at the final contact, w is the advancing tear radius.
     tear: Vec4,
+    // Preview uses the spare HDR alpha channel as a visible actor mask.
+    #[cfg(feature = "preview")]
+    owner: Vec4,
 }
 
 fn impression(f: &Fight, opt: &Options, i: usize) -> Impression {
@@ -163,6 +166,20 @@ fn impression(f: &Fight, opt: &Options, i: usize) -> Impression {
         tear: origin.extend(radius.max(gap)),
         ..default()
     }
+}
+
+fn coating(f: &Fight, opt: &Options, i: usize) -> Impression {
+    let coat = impression(f, opt, i);
+    #[cfg(feature = "preview")]
+    if f.active(i) {
+        // Leave headroom for bloom and antialiased coverage. A unique value per
+        // machine keeps the front silhouette when two rigs cross.
+        return Impression {
+            owner: Vec4::X * (4. * (i + 1) as f32),
+            ..coat
+        };
+    }
+    coat
 }
 
 #[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
@@ -209,7 +226,7 @@ pub(super) fn prepare(
         materials.add(Enamel {
             ink: atlas.surface_ink(),
             plate: atlas.machine_plate(&f, &opt, i),
-            frame: impression(&f, &opt, i),
+            frame: coating(&f, &opt, i),
         })
     })));
 }
@@ -222,7 +239,7 @@ fn develop(
     opt: Res<Options>,
 ) {
     for (i, id) in coats.0.iter().enumerate() {
-        let frame = impression(&f, &opt, i);
+        let frame = coating(&f, &opt, i);
         let plate = atlas.machine_plate(&f, &opt, i);
         if materials
             .get(id)
@@ -240,6 +257,31 @@ mod tests {
     use super::*;
     use crate::nightfall::metal::{crown, quill, runner, runner_skid, sentry, shoulder, talon};
     use bevy::mesh::VertexAttributeValues;
+
+    #[cfg(feature = "preview")]
+    #[test]
+    fn only_a_live_awake_rig_marks_its_visible_plates() {
+        let mut f = Fight {
+            started: true,
+            drill: true,
+            ..default()
+        };
+        f.hp = [1, 1, 1];
+        let mut opt = Options::default();
+        for i in 0..3 {
+            let code = 4. * (i + 1) as f32;
+            assert_eq!(coating(&f, &opt, i).owner.x, code);
+            if i < 2 {
+                assert_eq!(coating(&f, &opt, i + 1).owner.x, 0.);
+            }
+            opt.calm = true;
+            opt.prefs.ink_shading = false;
+            assert_eq!(coating(&f, &opt, i).owner.x, code);
+            f.hp[i] = 0;
+            f.busted[i] = 0.15;
+            assert_eq!(coating(&f, &opt, i).owner.x, 0.);
+        }
+    }
 
     #[test]
     fn both_rigs_have_partial_edges_on_real_folds() {

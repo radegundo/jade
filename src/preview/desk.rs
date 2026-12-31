@@ -104,9 +104,15 @@ impl Draw<'_> {
                 let x = settings::key_left(i);
                 let width = settings::KEY_WIDTH;
                 let top = y - 5;
-                self.rect(x, top, width, 17, if selected { press::WINE } else { DUSK });
+                self.rect(
+                    x,
+                    top,
+                    width,
+                    settings::KEY_ROW_HEIGHT,
+                    if selected { press::WINE } else { DUSK },
+                );
                 if selected {
-                    self.rect(x, top, 4, 17, press::HONEY);
+                    self.rect(x, top, 4, settings::KEY_ROW_HEIGHT, press::HONEY);
                 }
                 self.print(x + 11, y, page.label(i), 1, col);
                 let value = page.value(i, opt);
@@ -116,7 +122,7 @@ impl Draw<'_> {
                     at - 5,
                     top + 1,
                     w + 10,
-                    15,
+                    settings::KEY_ROW_HEIGHT - 2,
                     if selected { BONE } else { SHADE },
                 );
                 self.print(at, y, &value, 1, if selected { BLACK } else { BONE });
@@ -206,7 +212,9 @@ impl Draw<'_> {
                 wheel::ROLES[slot]
             } else {
                 match action {
-                    Dash => "TAP TO DASH    /    HOLD TO SLIDE",
+                    Dash => "FLOOR OR WALL   /   HOLD A GROUND DASH TO SLIDE",
+                    Jump => "LEAP   /   JUMP OUT OF A SLIDE TO KEEP SPEED",
+                    Slide => "SLIDE LOW   /   HOLD BEFORE LANDING TO SKIM",
                     Hook => "PULL TO AN ENEMY OR WALL   /   ALL WEAPONS",
                     Reload => "FILL THE MAGAZINE   /   SWITCH TO CANCEL",
                     Ability => "USE THE SPECIAL MOVE FOR THE CURRENT WEAPON",

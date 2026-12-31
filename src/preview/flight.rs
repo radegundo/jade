@@ -1,0 +1,531 @@
+//! Footwork in the fixed combat step. XY displacement always uses Fight::walk
+//! so even the fastest hop still hits walls and trips the right pressure plates.
+use super::*;
+
+const GRAVITY: f32 = 56.;
+const TAKEOFF: f32 = 17.5;
+const BUFFER: u8 = 14;
+const LANDING: u8 = 12;
+const SKID: u8 = 55;
+const MAX_EXTRA: f32 = 22.;
+
+#[derive(Default)]
+pub(super) struct Flight {
+    pub(super) height: f32,
+    pub(super) up: f32,
+    pub(super) wall: Vec2,
+    crouch: f32,
+    lift: u8,
+    down: bool,
+    skid_requested: bool,
+    remaining: u8,
+    wait: u8,
+    grace: u8,
+    drift: Vec2,
+    extra: f32,
+    facing: Vec2,
+    pub(super) spring: f32,
+}
+impl Flight {
+    pub(super) fn input(&mut self, leap: bool, skid: bool, held: bool) {
+        if leap {
+            self.lift = BUFFER;
+        }
+        self.skid_requested |= skid;
+        self.down = held;
+    }
+    pub(super) fn interrupt(&mut self) {
+        self.lift = 0;
+        self.down = false;
+        self.remaining = 0;
+        self.skid_requested = false;
+        self.wall = Vec2::ZERO;
+    }
+    pub(super) fn airborne(&self) -> bool {
+        self.height > 0. || self.up > 0.
+    }
+    pub(super) fn sliding(&self) -> bool {
+        self.remaining > 0 || self.wall != Vec2::ZERO
+    }
+    pub(super) fn offset(&self) -> f32 {
+        self.height - 0.72 * self.crouch
+    }
+    // Reserve room for the head and the near plane under station awnings.
+    // Count the footprint as well as the centre to avoid seeing through trim.
+    fn clearance(map: &Map, p: Vec2) -> f32 {
+        let Some(k) = crate::map::find_player_sector(p, map) else {
+            return 0.;
+        };
+        let sector = &map.sectors[k];
+        let eye = crate::map::combat_eye(p, map).unwrap_or(sector.floor_height + crate::EYE_OFFSET);
+        let mut roof = sector.ceiling_height;
+        for o in &sector.obstacles {
+            if o.bottom < eye || o.bottom >= roof {
+                continue;
+            }
+            if crate::map::inside_loop(p, &o.edges, &map.vertices)
+                || o.edges.iter().any(|e| {
+                    let a = *e.start(&map.vertices);
+                    let d = *e.end(&map.vertices) - a;
+                    let b = a + d * sat(d.dot(p - a) / d.length_squared().max(1e-8));
+                    p.distance_squared(b) < 0.48 * 0.48
+                })
+            {
+                roof = o.bottom;
+            }
+        }
+        (roof - eye - 0.24).max(0.)
+    }
+    fn cap(&mut self, map: &Map, p: Vec2) {
+        if self.height <= 0. {
+            return;
+        }
+        let ceiling = Self::clearance(map, p);
+        if self.height > ceiling {
+            self.height = ceiling;
+            self.up = self.up.min(0.);
+        }
+    }
+    // Use the nearest point of each solid segment, including the rounded
+    // corners of pillars. An open portal or an awning is not a foothold.
+    fn wall_normal(map: &Map, p: Vec2, feet: f32, wish: Vec2) -> Vec2 {
+        // Same player radius as collision::walk. The small skin absorbs
+        // contact rounding without granting coyote time for a wall dash.
+        const SKIN: f32 = 0.65 + 0.002;
+        let mut normal = Vec2::ZERO;
+        let mut best = f32::NEG_INFINITY;
+        let mut consider = |a: Vec2, b: Vec2| {
+            let d = b - a;
+            let near = a + d * sat(d.dot(p - a) / d.length_squared().max(1e-8));
+            let out = p - near;
+            if out.length_squared() <= SKIN * SKIN {
+                let n = out.normalize_or_zero();
+                let score = -wish.dot(n);
+                if n != Vec2::ZERO && score > best {
+                    best = score;
+                    normal = n;
+                }
+            }
+        };
+        for s in &map.sectors {
+            if feet >= s.ceiling_height || feet + crate::EYE_OFFSET < s.floor_height {
+                continue;
+            }
+            for w in &s.walls {
+                if crate::collision::passage(map, s, w).is_none() {
+                    consider(*w.start(&map.vertices), *w.end(&map.vertices));
+                }
+                if let Some(stairs) = crate::stairs::Flight::from_below(map, s, w) {
+                    for (a, b) in stairs.sides() {
+                        consider(a, b);
+                    }
+                }
+            }
+            for o in &s.obstacles {
+                if o.top > feet
+                    && o.bottom < feet + crate::EYE_OFFSET
+                    && o.bottom < s.floor_height + crate::EYE_OFFSET
+                {
+                    for w in &o.edges {
+                        consider(*w.start(&map.vertices), *w.end(&map.vertices));
+                    }
+                }
+            }
+        }
+        normal
+    }
+    fn slide_power(&self) -> f32 {
+        ease(f32::from(self.remaining) / f32::from(SKID))
+    }
+    fn takeoff(&mut self, wish: Vec2, carry: f32) {
+        let skid = self.remaining > 0;
+        let chained = self.grace > 0 && wish != Vec2::ZERO && self.drift.dot(wish) > 0.3;
+        let last = if chained { self.extra + 4.5 } else { 0. };
+        self.up = TAKEOFF;
+        self.spring = -0.65;
+        self.lift = 0;
+        self.grace = 0;
+        self.drift = if skid { self.facing } else { wish };
+        self.extra = last
+            .max(20. * self.slide_power())
+            .max(carry * 18.)
+            .min(MAX_EXTRA);
+        self.remaining = 0;
+        self.skid_requested = false;
+        self.crouch = 0.;
+    }
+}
+impl Fight {
+    pub(super) fn player_eye(&self, map: &Map, p: Vec2, fallback: f32) -> Vec3 {
+        p.extend(crate::map::combat_eye(p, map).map_or(fallback, |z| z + self.flight.offset()))
+    }
+    pub(super) fn vertical_step(&mut self, map: &Map, p: Vec2, c: Control) {
+        if self.drill {
+            self.flight = default();
+            return;
+        }
+        let f = &mut self.flight;
+        f.spring *= 0.86;
+        f.wait = f.wait.saturating_sub(1);
+        if !f.airborne() && f.lift > 0 && Flight::clearance(map, p) > 0.20 {
+            f.takeoff(c.motion, self.slide.weight);
+            self.slide.grip(false);
+            self.cues.push(Cue::Leap);
+        }
+        f.lift = f.lift.saturating_sub(1);
+        f.grace = f.grace.saturating_sub(1);
+        let was = f.wall;
+        f.wall = Vec2::ZERO;
+        if f.airborne() {
+            let v = f.up;
+            f.up -= GRAVITY * DT;
+            if f.up < 0. && c.motion != Vec2::ZERO && self.dash_age >= BURST {
+                let feet = trace::ground(map, p) + f.height;
+                let n = Flight::wall_normal(map, p, feet, c.motion);
+                if c.motion.dot(n) < -0.15 {
+                    f.wall = n;
+                    f.up = f.up.max(-4.75);
+                    if was == Vec2::ZERO {
+                        self.cues.push(Cue::Glide);
+                    }
+                }
+            }
+            f.height += 0.5 * (f.up + v.max(f.up)) * DT;
+            f.cap(map, p);
+            if f.height <= 0. {
+                f.height = 0.;
+                f.up = 0.;
+                f.wall = Vec2::ZERO;
+                f.grace = LANDING;
+                f.skid_requested = f.down;
+                f.spring = (v.abs() / 18.).min(1.);
+                if v < -4. {
+                    self.cues.push(Cue::Land);
+                }
+            }
+        }
+        if f.skid_requested
+            && f.down
+            && !f.airborne()
+            && f.wait == 0
+            && self.dash_age >= BURST
+            && !self.jump
+            && c.motion != Vec2::ZERO
+        {
+            f.remaining = SKID;
+            f.facing = c.motion;
+            f.wait = SKID + 15;
+            self.slide.grip(false);
+            self.cues.push(Cue::Glide);
+        }
+        f.skid_requested = false;
+        if !f.down || c.motion.dot(f.facing) < -0.25 {
+            f.remaining = 0;
+        }
+    }
+    pub(super) fn contact_dash(&self, map: &Map, p: Vec2, dir: Vec2) -> Option<Vec2> {
+        if !self.flight.airborne() {
+            return Some(dir);
+        }
+        let n = Flight::wall_normal(map, p, trace::ground(map, p) + self.flight.height, dir);
+        if n == Vec2::ZERO {
+            return None;
+        }
+        // Pushing into the wall means kick away. Along it, keep the tangent.
+        let inward = dir.dot(n).min(0.);
+        Some((dir - 2. * inward * n).normalize_or_zero())
+    }
+    pub(super) fn burst_impulse(&mut self, dir: Vec2) {
+        self.dash_dir = dir;
+        self.dash = DASH;
+        self.dash_age = 0.;
+        self.flight.remaining = 0;
+        self.flight.extra = 0.;
+        self.flight.grace = 0;
+        self.flight.wall = Vec2::ZERO;
+        if self.flight.airborne() {
+            self.slide.grip(false);
+        } else {
+            self.slide.launch();
+        }
+    }
+    pub(super) fn start_burst(&mut self, map: &Map, p: Vec2, c: Control, v: Vec2) {
+        let dir = if v == Vec2::ZERO { c.front } else { v };
+        if !self.drill
+            && self.jump
+            && self.dash <= 1e-5
+            && self.dash_age >= BURST
+            && let Some(dir) = self.contact_dash(map, p, dir)
+        {
+            self.mark_risk(map, self.player_eye(map, p, c.eye));
+            self.burst_impulse(dir);
+            self.cues.push(Cue::Dash);
+        }
+        self.jump = false;
+    }
+    pub(super) fn footwork(&mut self, map: &Map, p: &mut Vec2, v: Vec2, c: Control) {
+        let old = *p;
+        let f = &mut self.flight;
+        let delta = if f.airborne() {
+            if v.dot(f.drift) < 0. {
+                f.extra = 0.;
+            }
+            f.extra = (f.extra - 3. * DT).max(0.);
+            let mut stride = v * RUN_SPEED + f.drift * f.extra;
+            if f.wall != Vec2::ZERO {
+                let tangent = stride - f.wall * stride.dot(f.wall);
+                if tangent.length_squared() > 1. {
+                    stride = tangent.normalize() * stride.length();
+                }
+            }
+            stride * DT
+        } else if f.remaining > 0 {
+            f.facing = f.facing.lerp(v, 0.065).normalize_or_zero();
+            let speed = RUN_SPEED + 26. * f.slide_power();
+            f.remaining -= 1;
+            f.facing * speed * DT
+        } else {
+            let speed = self.slide.stride(self.dash_age, self.dash_dir, v);
+            let carry = if f.grace > 0 && f.drift.dot(v) > 0.3 {
+                f.extra * ease(f32::from(f.grace) / f32::from(LANDING))
+            } else {
+                0.
+            };
+            v * DT * (speed + carry)
+        };
+        *p = self.walk(map, *p, delta);
+        if p.distance_squared(old) < 1e-8 && delta != Vec2::ZERO {
+            self.slide.grip(false);
+            self.flight.remaining = 0;
+            self.flight.extra = 0.;
+        } else if self.slide.caught() && !self.flight.airborne() {
+            self.cues.push(Cue::Glide);
+        }
+        let low = if self.flight.remaining > 0 {
+            1.
+        } else if !self.flight.airborne() {
+            self.slide.weight
+        } else {
+            0.
+        };
+        self.flight.crouch += (low - self.flight.crouch) * 0.30;
+        if self.flight.crouch < 0.0001 {
+            self.flight.crouch = 0.;
+        }
+        self.slide.settle(self.dash_age, self.dash_dir, c.front, v);
+    }
+    pub(super) fn clip_jump(&mut self, map: &Map, p: Vec2) {
+        self.flight.cap(map, p);
+    }
+}
+
+// Rebuild from the ground every draw, even while paused. Never accumulate
+// offsets on frames where the player is exactly on an unclassified seam.
+pub(super) fn camera(
+    f: Res<Fight>,
+    map: Res<Map>,
+    cache: Res<crate::PlayerCameraCache>,
+    mut view: ResMut<ViewInfo>,
+) {
+    let pos = cache.transform.translation.truncate();
+    view.eye_height = f.player_eye(&map, pos, view.eye_height).z;
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn control(v: Vec2) -> Control {
+        Control {
+            front: Vec2::X,
+            motion: v,
+            pitch: 0.,
+            eye: crate::EYE_OFFSET,
+            hold: false,
+        }
+    }
+    #[test]
+    fn jump_has_a_consistent_arc_and_never_arms_an_air_dash() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        for hz in [30, 60, 120, 240] {
+            let mut f = Fight::default();
+            let mut pos = SPAWN;
+            f.flight.input(true, false, false);
+            let mut apex = 0f32;
+            for step in 0..hz {
+                if step == 0 || step == hz / 5 || step == hz / 2 {
+                    f.jump = true;
+                }
+                f.advance(1. / hz as f64, &map, &mut pos, control(Vec2::ZERO));
+                apex = apex.max(f.flight.height);
+            }
+            assert!((2.64..2.77).contains(&apex), "{hz} {apex}");
+            assert_eq!(f.cues.iter().filter(|x| **x == Cue::Dash).count(), 0);
+            assert!(f.cues.contains(&Cue::Land) && !f.flight.airborne());
+            assert_eq!(pos, SPAWN);
+            assert_eq!(f.dash, 0.);
+            f.jump = true;
+            for _ in 0..20 {
+                f.tick(&map, &mut pos, control(Vec2::ZERO));
+            }
+            assert!((pos.x - SPAWN.x - DASH_RANGE).abs() < 0.001);
+        }
+    }
+    #[test]
+    fn bunny_hops_reward_landing_edges_and_do_not_repeat_on_hold() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        for (next, bonus) in [
+            (25, false),
+            (60, false),
+            (68, true),
+            (80, true),
+            (96, false),
+        ] {
+            let mut f = Fight::default();
+            let mut pos = Vec2::new(32., 50.);
+            let mut launch = 0;
+            for frame in 0..110 {
+                f.flight.input(frame == 0 || frame == next, false, false);
+                f.tick(&map, &mut pos, control(Vec2::X));
+                if f.flight.up > 16. {
+                    launch = frame;
+                }
+            }
+            assert_eq!(f.flight.extra > 0., bonus, "{next}");
+            assert_eq!(launch > 60, next > 60);
+            assert_eq!(
+                f.cues.iter().filter(|x| **x == Cue::Leap).count(),
+                if next > 60 { 2 } else { 1 }
+            );
+        }
+    }
+    #[test]
+    fn a_held_skid_can_land_and_hop_again_then_brake_on_reversal() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        let mut f = Fight::default();
+        let mut p = Vec2::new(24., 50.);
+        f.flight.input(false, true, true);
+        for frame in 0..94 {
+            if frame == 6 || frame == 85 {
+                f.flight.input(true, false, true);
+            }
+            f.tick(&map, &mut p, control(Vec2::X));
+            if frame == 83 {
+                assert!(f.flight.sliding());
+            }
+        }
+        assert!(f.flight.extra > 17. && f.flight.extra <= MAX_EXTRA);
+        assert!(p.x > 55.);
+        f.tick(&map, &mut p, control(Vec2::NEG_X));
+        assert_eq!(f.flight.extra, 0.);
+        f.flight.input(true, true, true);
+        f.flight.interrupt();
+        assert_eq!(f.flight.lift, 0);
+        assert!(!f.flight.down);
+    }
+    #[test]
+    fn wall_needs_pressure_to_slow_but_contact_alone_allows_a_dash() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        let wall = collision::walk(&map, Vec2::new(50., 29.), Vec2::X * 10.);
+        assert!((wall.x - 55.35).abs() < 0.001);
+        let mut f = Fight::default();
+        let mut p = wall;
+        f.flight.input(true, false, false);
+        for _ in 0..59 {
+            f.tick(&map, &mut p, control(Vec2::X));
+        }
+        assert!(f.flight.wall.distance(Vec2::NEG_X) < 1e-5);
+        assert!(f.flight.height > 1.7 && f.flight.up >= -4.76);
+        let before = p;
+        f.tick(&map, &mut p, control(Vec2::ONE.normalize()));
+        assert!(p.y - before.y > 0.24);
+        f.tick(&map, &mut p, control(Vec2::ZERO));
+        assert!(f.flight.up < -5. && !f.flight.sliding());
+        assert_eq!(f.contact_dash(&map, p - Vec2::X * 0.05, Vec2::NEG_X), None);
+        f.jump = true;
+        f.tick(&map, &mut p, control(Vec2::X));
+        assert!(f.dash_dir.distance(Vec2::NEG_X) < 1e-5);
+        assert!(p.x < before.x);
+        assert_eq!(f.flight.wall, Vec2::ZERO);
+    }
+    #[test]
+    fn wall_contact_never_stops_gravity_or_lifts_the_player() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        let mut f = Fight::default();
+        let mut p = Vec2::new(55.35, 29.);
+        f.flight.input(true, false, false);
+        let mut last = 4.;
+        for n in 0..130 {
+            f.tick(&map, &mut p, control(Vec2::X));
+            if n > 39 {
+                assert!(last > f.flight.height || !f.flight.airborne());
+            }
+            last = f.flight.height;
+        }
+        assert!(!f.flight.airborne());
+        assert_eq!(f.cues.iter().filter(|c| **c == Cue::Glide).count(), 1);
+    }
+    #[test]
+    fn low_slide_launches_without_spending_dash_and_a_wall_brakes_it() {
+        let (map, mut f) = episode::level("nightfall", 0.).unwrap();
+        let mut pos = SPAWN;
+        f.flight.input(false, true, true);
+        for _ in 0..9 {
+            f.tick(&map, &mut pos, control(Vec2::X));
+        }
+        assert!(f.flight.sliding() && f.flight.offset() < -0.64 && f.dash == 0.);
+        assert!(pos.x > SPAWN.x + 3.8);
+        let old = pos;
+        f.flight.input(true, false, true);
+        f.tick(&map, &mut pos, control(Vec2::X));
+        assert!(f.flight.airborne() && !f.flight.sliding() && pos.x - old.x > RUN_SPEED * DT);
+        let mut blocked = Fight::default();
+        let mut at = Vec2::new(52., 29.);
+        blocked.flight.input(false, true, true);
+        for _ in 0..36 {
+            blocked.tick(&map, &mut at, control(Vec2::X));
+        }
+        assert!(!blocked.flight.sliding() && at.x < 56.);
+    }
+    #[test]
+    fn low_roof_and_fixed_shield_drill_do_not_accept_a_jump() {
+        let (mut map, _) = episode::level("nightfall", 0.).unwrap();
+        for fixed in [false, true] {
+            let mut f = Fight {
+                drill: fixed,
+                ..default()
+            };
+            map.sectors[0].ceiling_height = if fixed { 9. } else { crate::EYE_OFFSET + 0.25 };
+            f.flight.input(true, false, false);
+            let mut at = SPAWN;
+            for _ in 0..18 {
+                f.tick(&map, &mut at, control(Vec2::ZERO));
+            }
+            assert_eq!(f.flight.height, 0.);
+        }
+    }
+    #[test]
+    fn jumping_clears_a_low_bolt_but_does_not_make_the_player_invulnerable() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        for high in [false, true] {
+            let mut f = Fight {
+                started: true,
+                timers: [9.; 3],
+                ..default()
+            };
+            let mut pos = SPAWN;
+            f.flight.input(true, false, false);
+            for _ in 0..34 {
+                f.tick(&map, &mut pos, control(Vec2::ZERO));
+            }
+            let z = crate::EYE_OFFSET + if high { f.flight.height } else { 0. };
+            let q = (pos + Vec2::X * 1.35).extend(z);
+            f.shots.push(Bolt {
+                start: q,
+                pos: q,
+                dir: Vec3::NEG_X,
+                passed: false,
+            });
+            f.tick(&map, &mut pos, control(Vec2::ZERO));
+            assert_eq!(f.hull, if high { 80 } else { 100 });
+        }
+    }
+}

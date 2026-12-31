@@ -281,7 +281,7 @@ impl Fight {
                 continue;
             }
             let q = self.centers[i];
-            let eye = p.extend(crate::map::combat_eye(*p, map).unwrap_or(crate::EYE_OFFSET));
+            let eye = self.player_eye(map, *p, crate::EYE_OFFSET);
             if !self.active(i)
                 || self.supply.pin[i] > 0.
                 || self.dash_age < BURST

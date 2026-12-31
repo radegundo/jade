@@ -690,7 +690,7 @@ fn keyboard_diagonal_dash_slides_along_a_pillar_and_cannot_exit_a_corner() {
     post(&mut m, 0, Vec3::new(86., 48., 4.), Vec3::new(89., 54., 12.));
     let start = Vec2::new(84., 50.);
     let (mut app, player, _) = play_fixture(m, start);
-    keys(&mut app, &[KeyW, KeyA, Space]);
+    keys(&mut app, &[KeyW, KeyA, ShiftLeft]);
     for _ in 0..30 {
         frame(&mut app);
         let p = position(&app, player);
@@ -707,7 +707,7 @@ fn keyboard_diagonal_dash_slides_along_a_pillar_and_cannot_exit_a_corner() {
         .unwrap()
         .translation = Vec3::new(4., 4., 0.);
     app.world_mut().resource_mut::<Fight>().dash = 0.;
-    keys(&mut app, &[KeyS, KeyD, Space]);
+    keys(&mut app, &[KeyS, KeyD, ShiftLeft]);
     for _ in 0..32 {
         frame(&mut app);
     }
@@ -729,7 +729,7 @@ fn keyboard_diagonal_dash_slides_along_a_pillar_and_cannot_exit_a_corner() {
 fn unfocusing_cancels_pressed_edges_and_restarting_requires_trigger_release() {
     use KeyCode::*;
     let (mut app, player, window) = play_fixture(room("nightfall"), SPAWN);
-    keys(&mut app, &[Space, KeyW]);
+    keys(&mut app, &[ShiftLeft, KeyW]);
     app.world_mut()
         .resource_mut::<ButtonInput<MouseButton>>()
         .press(MouseButton::Left);
@@ -937,8 +937,8 @@ fn the_current_dash_key_carries_only_while_held_in_both_view_modes() {
             keys(&mut app, &[KeyW, KeyE]);
             frame(&mut app);
             if !hold {
-                // Even keeping Space down cannot extend a remapped dash.
-                keys(&mut app, &[KeyW, Space]);
+                // Even keeping ShiftLeft down cannot extend a remapped dash.
+                keys(&mut app, &[KeyW, ShiftLeft]);
             }
             for _ in 1..60 {
                 frame(&mut app);
@@ -958,7 +958,7 @@ fn pausing_opening_settings_or_losing_focus_breaks_a_slide() {
     use KeyCode::*;
     for menu in [Some(Escape), Some(F2), None] {
         let (mut app, player, window) = play_fixture(room("nightfall"), SPAWN);
-        keys(&mut app, &[KeyW, Space]);
+        keys(&mut app, &[KeyW, ShiftLeft]);
         for _ in 0..21 {
             frame(&mut app);
         }
@@ -966,7 +966,7 @@ fn pausing_opening_settings_or_losing_focus_breaks_a_slide() {
         let at = position(&app, player);
         let cd = app.world().resource::<Fight>().dash;
         if let Some(key) = menu {
-            keys(&mut app, &[KeyW, Space, key]);
+            keys(&mut app, &[KeyW, ShiftLeft, key]);
         } else {
             app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
         }
@@ -983,7 +983,7 @@ fn pausing_opening_settings_or_losing_focus_breaks_a_slide() {
         keys(&mut app, &[Escape]);
         frame(&mut app);
         assert!(!app.world().resource::<Fight>().paused);
-        keys(&mut app, &[KeyW, Space]);
+        keys(&mut app, &[KeyW, ShiftLeft]);
         frame(&mut app);
         close(position(&app, player).distance(at), DT * RUN_SPEED);
         assert!(app.world().resource::<Fight>().dash < cd);

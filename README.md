@@ -41,7 +41,8 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 | Reload | R. Switch weapons to cancel. |
 | Switch weapons | 1–8 or scroll. Tap Q for the last gun or hold Q for the wheel. |
 | Parry | E or the rear mouse thumb button |
-| Dash / slide | Tap Space to dash. Hold through landing to slide. |
+| Jump / slide | Space jumps. Left Ctrl slides. Jump out of a slide and tap again as you land to carry speed. |
+| Dash / wall slide | Left Shift dashes from the floor or a wall. Steer into a wall while falling to slide down it. |
 | Grapple | F. Aim at a machine or the scenery. |
 
 Parry a bolt to regain health. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Try **7** and right click for Trestle’s 3× scope.

@@ -179,7 +179,7 @@ impl Fight {
         if !requested && self.rack.line.is_none() {
             return;
         }
-        let eye = p.extend(crate::map::combat_eye(*p, map).unwrap_or(c.eye));
+        let eye = self.player_eye(map, *p, c.eye);
         let aim = c.front.extend(c.pitch).normalize_or_zero();
         let hand = Transform::from_translation(eye).looking_to(aim, Vec3::Z);
         let muzzle = hand.transform_point(wrist::port(0.));
@@ -650,11 +650,11 @@ impl Fight {
                     return;
                 }
                 7 => {
-                    if self.dash_age >= BURST {
+                    if self.dash_age >= BURST
+                        && let Some(dir) = self.contact_dash(map, eye.xy(), -c.front)
+                    {
                         self.mark_risk(map, eye);
-                        self.dash_dir = -c.front;
-                        self.dash_age = 0.;
-                        self.dash = DASH;
+                        self.burst_impulse(dir);
                         self.rack.ring(eye + aim * 1.1, aim, 4.2);
                         self.cues.push(Cue::Load(7));
                         self.supply.alt_cool[i] = 1.1;

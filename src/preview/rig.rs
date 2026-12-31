@@ -579,7 +579,16 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
     } else {
         0.
     };
-    let step = if calm || !bob { 0. } else { f.run };
+    let step = if calm || !bob || f.flight.airborne() {
+        0.
+    } else {
+        f.run
+    };
+    let travel = if calm || !bob {
+        0.
+    } else {
+        f.flight.spring + 0.32 * (f.flight.up / 18.).clamp(-1., 1.)
+    };
     let lean = if bob { f.lean } else { 0. };
     let sway = if bob { f.sway } else { Vec2::ZERO };
     let (phase, stride) = f.step.sin_cos();
@@ -596,7 +605,7 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
         0.145 + action * (0.0105 * phase * step - 0.009 * lean - 0.07 * sway.x)
             - 0.049 * bank * tuck
             + 0.028 * lift,
-        -0.077
+        -0.077 - travel * 0.018
             + action * (0.0016 * drift + 0.006 * (0.45 - stride.abs()) * step + 0.036 * sway.y)
             + 0.008 * kick
             - 0.018 * tuck
@@ -604,7 +613,8 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
             - 0.11 * down,
         -0.448 + 0.018 * kick + 0.020 * tuck + 0.005 * stride * step,
     );
-    let pitch = -0.028 + 0.148 * kick - 0.074 * tuck - 0.33 * lift + 0.015 * stride * step
+    let pitch = -0.028 - travel * 0.045 + 0.148 * kick - 0.074 * tuck - 0.33 * lift
+        + 0.015 * stride * step
         - 0.11 * action * sway.y;
     let yaw = 0.011 + 0.065 * tuck + action * (0.018 * lean + 0.21 * sway.x);
     let q = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);

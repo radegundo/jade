@@ -38,9 +38,11 @@ pub(super) enum Action {
     Hook,
     Reload,
     Ability,
+    Jump,
+    Slide,
 }
 use Action::*;
-pub(super) const ACTIONS: [Action; 22] = [
+pub(super) const ACTIONS: [Action; 24] = [
     Forward,
     Back,
     Left,
@@ -63,27 +65,31 @@ pub(super) const ACTIONS: [Action; 22] = [
     Hook,
     Reload,
     Ability,
+    Jump,
+    Slide,
 ];
 // The order on disk predates the armory. Keep pointer and keyboard navigation
 // independent of it so the two groups can stay together.
 pub(super) const SLOTS: [Action; 8] = [
     Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Bellows,
 ];
-const HANDS: [Action; 11] = [
+const HANDS: [Action; 12] = [
     Forward,
     Back,
     Left,
     Right,
+    Jump,
+    Dash,
+    Slide,
     Fire,
     Reload,
-    Dash,
     Counter,
     Use,
-    Retry,
     Action::Pause,
 ];
-const ARMORY: [Action; 11] = [
+const ARMORY: [Action; 12] = [
     Swap, Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Bellows, Hook, Ability,
+    Retry,
 ];
 const COLUMNS: [&[Action]; 2] = [&HANDS, &ARMORY];
 pub(super) fn key_cell(row: usize) -> (usize, usize) {
@@ -101,7 +107,7 @@ pub(super) fn key_left(row: usize) -> i32 {
     62 + 264 * key_cell(row).0 as i32
 }
 pub(super) const KEY_WIDTH: i32 = 252;
-const KEY_ROW_HEIGHT: i32 = 17;
+pub(super) const KEY_ROW_HEIGHT: i32 = 15;
 // Persisted bind numbers are append-only. They are distinct from action rows.
 const R: u8 = 10;
 const ESC: u8 = 11;
@@ -110,9 +116,12 @@ const F: u8 = 13;
 const RMB: u8 = 45;
 const MB4: u8 = 47;
 const BKSP: u8 = 50;
+const SPACE: u8 = 5;
+const SHIFT: u8 = 29;
+const CTRL: u8 = 31;
 const EXTRA_DEFAULTS: [u8; 6] = [37, 38, 39, 40, 41, 42];
 
-const DEFAULT_KEYS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, BKSP, ESC];
+const DEFAULT_KEYS: [u8; 12] = [0, 1, 2, 3, 4, SHIFT, 6, 7, 8, 9, BKSP, ESC];
 impl Action {
     pub(super) fn name(self) -> &'static str {
         [
@@ -138,6 +147,8 @@ impl Action {
             "HOOK",
             "RELOAD",
             "ABILITY",
+            "JUMP",
+            "SLIDE",
         ][self as usize]
     }
 }
@@ -267,6 +278,8 @@ pub(super) struct Prefs {
     reload_key: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ability_key: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    movement: Option<[u8; 2]>,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -294,6 +307,7 @@ impl Default for Prefs {
             hook_key: None,
             reload_key: None,
             ability_key: None,
+            movement: None,
         }
     }
 }
@@ -308,6 +322,10 @@ impl Prefs {
         keys[Hook as usize] = self.hook_key;
         keys[Reload as usize] = self.reload_key;
         keys[Ability as usize] = self.ability_key;
+        if let Some([lift, skid]) = self.movement {
+            keys[Jump as usize] = Some(lift);
+            keys[Slide as usize] = Some(skid);
+        }
         keys
     }
     pub(super) fn valid(&self) -> bool {
@@ -336,12 +354,27 @@ impl Prefs {
         {
             keys[Retry as usize] = Some(BKSP);
         }
+        // Older profiles used Space for the dash. Never steal an existing
+        // Shift binding or undo a deliberate swap in a newer profile.
+        if self.movement.is_none()
+            && keys[Dash as usize] == Some(SPACE)
+            && !keys.contains(&Some(SHIFT))
+        {
+            keys[Dash as usize] = Some(SHIFT);
+        }
         // Reserve every free default before choosing fallbacks. In particular
         // an explicitly saved E hook wins over the new parry default.
         let weapon_keys = SLOTS[2..].iter().copied().zip(EXTRA_DEFAULTS);
-        for (action, key) in [(Counter, E), (Hook, F), (Reload, R), (Ability, RMB)]
-            .into_iter()
-            .chain(weapon_keys)
+        for (action, key) in [
+            (Counter, E),
+            (Hook, F),
+            (Reload, R),
+            (Ability, RMB),
+            (Jump, SPACE),
+            (Slide, CTRL),
+        ]
+        .into_iter()
+        .chain(weapon_keys)
         {
             if keys[action as usize].is_none() && !keys.contains(&Some(key)) {
                 keys[action as usize] = Some(key);
@@ -354,7 +387,7 @@ impl Prefs {
         })
     }
     fn key(&self, a: Action) -> u8 {
-        if (a as usize) < self.keys.len() && a != Retry {
+        if (a as usize) < self.keys.len() && !matches!(a, Retry | Dash) {
             self.keys[a as usize]
         } else {
             self.bindings()[a as usize]
@@ -393,6 +426,7 @@ impl Prefs {
         self.hook_key = Some(resolved[Hook as usize]);
         self.reload_key = Some(resolved[Reload as usize]);
         self.ability_key = Some(resolved[Ability as usize]);
+        self.movement = Some([resolved[Jump as usize], resolved[Slide as usize]]);
         let parry = resolved[Counter as usize];
         if self.counter_key.is_some()
             || ACTIONS[row] == Counter
@@ -659,6 +693,7 @@ impl Desk {
                 p.hook_key = None;
                 p.reload_key = None;
                 p.ability_key = None;
+                p.movement = None;
             }
             _ => {}
         }
@@ -1103,7 +1138,7 @@ mod tests {
         let other = p.assign(Counter as usize, p.key(Dash)).unwrap();
         assert_eq!(other, Dash as usize);
         p.swap_keys(Counter as usize, other);
-        assert_eq!((p.label(Counter), p.label(Dash)), ("SPACE", "E"));
+        assert_eq!((p.label(Counter), p.label(Dash)), ("LSHIFT", "E"));
         assert!(!p.mb4_parry());
         assert!(p.valid());
         let reload = serde_json::from_str::<Prefs>(&serde_json::to_string(&p).unwrap()).unwrap();
@@ -1233,6 +1268,29 @@ mod audition_tests {
 #[cfg(test)]
 mod armory_tests {
     use super::*;
+    #[test]
+    fn mobility_defaults_upgrade_old_dash_without_stealing_custom_keys() {
+        let mut p = Prefs::default();
+        p.keys[Dash as usize] = SPACE;
+        assert_eq!(
+            [Jump, Dash, Slide].map(|a| p.label(a)),
+            ["SPACE", "LSHIFT", "LCTRL"]
+        );
+        let previous = serde_json::to_string(&p).unwrap();
+        assert!(!previous.contains("movement"));
+        p.keys[Right as usize] = SHIFT;
+        assert_eq!((p.label(Dash), p.label(Right)), ("SPACE", "LSHIFT"));
+        assert_bijection(p);
+        let mut p = Prefs::default();
+        p.swap_keys(Jump as usize, Dash as usize);
+        p.swap_keys(Slide as usize, Fire as usize);
+        let copy: Prefs = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+        assert_eq!(
+            [Jump, Dash, Slide, Fire].map(|a| copy.label(a)),
+            ["LSHIFT", "SPACE", "LMB", "LCTRL"]
+        );
+        assert_bijection(copy);
+    }
     fn assert_bijection(p: Prefs) {
         assert!(p.valid());
         for (i, &action) in ACTIONS.iter().enumerate() {

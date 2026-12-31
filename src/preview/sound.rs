@@ -17,6 +17,8 @@ pub(super) enum Cue {
     Hit,
     Break,
     Dash,
+    Leap,
+    Land,
     Glide,
     Tell(usize),
     Pain,
@@ -420,7 +422,11 @@ impl Director {
             transition: transfer,
             results: !title && f.ended() && !transfer && menu.is_none(),
             combat: !title && !pause && !transfer && f.stage() == Stage::Fighting,
-            sliding: !title && !pause && !transfer && !f.ended() && f.slide.weight > 0.,
+            sliding: !title
+                && !pause
+                && !transfer
+                && !f.ended()
+                && (f.slide.weight > 0. || f.flight.sliding()),
             scouting: !f.started,
             room,
             lower,
@@ -643,6 +649,8 @@ impl Director {
                     }
                     Cue::Pass(value) => p.add(Flyby, tick, f32::from(value) / 100., 1., 0),
                     Cue::Dash => p.add(Rush, tick, bearing(front, f.dash_dir) * 0.51, 1., 0),
+                    Cue::Leap => p.add(Step, tick, -0.09, 0.87, 1),
+                    Cue::Land => p.add(Step, tick, 0.07, 1.35, 2),
                     Cue::Glide if p.sliding && levels.effects > 0 && levels.master > 0 => {
                         p.add(Glide, tick, bearing(front, f.dash_dir) * 0.3, 1., 0)
                     }

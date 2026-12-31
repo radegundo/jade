@@ -26,7 +26,9 @@ In Practice, **↑ ↓** select a station. **← →** change the lead enemy and
 ## Stay alive
 
 - **E** or the **rear thumb button** raises the shield. Face a close bolt and tap to return it. Each successful parry restores 20 health up to 100.
-- **Space** dashes. Hold through landing to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity.
+- **Space** jumps. Jump out of a slide to carry speed. Tap again just before or as you land to build speed. Holding Space never repeats a jump.
+- **Left Ctrl** slides in the direction of travel. Hold it in the air to slide on landing. Let go to brake.
+- **Left Shift** dashes. Start on the ground or against a wall. Steer into a wall while falling to slow your descent, then tap Shift to kick away. Hold a ground dash through the catch to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity.
 - **F** sends a hook from the left wrist with any weapon. Aim at an enemy or the scenery to pull yourself forward. A successful enemy latch briefly slows the action.
 - **R** reloads. **LOAD** shows progress and **READY** confirms the magazine seated. **R LOAD** means you still have spare rounds. **EMPTY** means you need a close dodge or a crate. Practice starts with unlimited reserves. In limited mode, gold-striped supply crates feed your current weapon and the hungriest other gun. Look for five crates per station. They return after 18 seconds.
 - **Backspace** retries. **F5** opens controls. Select an action and press Enter, then a key or mouse button. Enter confirms a swap. Escape cancels.

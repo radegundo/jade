@@ -871,6 +871,25 @@ impl Draw<'_> {
             let u = Vec2::from_angle(a);
             u / u.abs().max_element() * Vec2::new(321., 181.)
         };
+        if f.flight.wall != Vec2::ZERO {
+            // A few hot filings on the contact side. Never cover the crosshair.
+            let side = f.flight.wall.dot(front.perp());
+            let flip = if side.abs() < 0.15 { 1. } else { side.signum() };
+            for i in 0..7 {
+                let t = (f.age * 4.2 + i as f32 * 0.37).fract();
+                let base = Vec2::new(
+                    319.5 + flip * (318. - t * (18. + (i * 7 % 25) as f32)),
+                    282. - (i * 31 % 88) as f32 - t * 54.,
+                );
+                let end = base + Vec2::new(-flip * (3. + i as f32), -7.) * (1. - t);
+                self.sliver(
+                    end,
+                    base,
+                    1.8 * (1. - t),
+                    if i % 3 == 0 { press::HONEY } else { MOON },
+                );
+            }
+        }
         if f.dash_age < 0.249 {
             let time = f.dash_age;
             let turn = -front.perp().dot(f.dash_dir);
@@ -1137,8 +1156,9 @@ impl Draw<'_> {
                     self.label(
                         35,
                         &format!(
-                            "HOLD {} TO SLIDE    {} TAP SWAP / HOLD WHEEL",
-                            k(Dash),
+                            "{} JUMP   {} SLIDE   HOLD {} WHEEL",
+                            k(Jump),
+                            k(Slide),
                             k(Swap)
                         ),
                         MOON,

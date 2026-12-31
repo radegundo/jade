@@ -12,6 +12,7 @@ mod drill;
 mod episode;
 #[cfg(test)]
 mod firing_checks;
+mod flight;
 #[path = "../nightfall/fx.rs"]
 mod fx;
 #[path = "../nightfall/geo.rs"]
@@ -187,6 +188,7 @@ pub(super) struct Fight {
     dash_age: f32,
     dash_dir: Vec2,
     slide: slide::Slide,
+    flight: flight::Flight,
     hit_dir: Vec2,
     aim_end: Vec3,
     muzzle: Vec3,
@@ -256,6 +258,7 @@ impl Default for Fight {
             dash_age: 10.,
             dash_dir: Vec2::ZERO,
             slide: default(),
+            flight: default(),
             hit_dir: Vec2::ZERO,
             aim_end: Vec3::ZERO,
             muzzle: Vec3::ZERO,
@@ -396,7 +399,7 @@ impl Fight {
         self.fx.tick(p);
     }
     fn tick(&mut self, map: &Map, p: &mut Vec2, c: Control) {
-        self.feedback(p.extend(c.eye));
+        self.feedback(self.player_eye(map, *p, c.eye));
         if self.ended() {
             self.ending += DT;
             self.run *= 0.9;
@@ -404,44 +407,30 @@ impl Fight {
             return;
         }
         let v = if self.drill { Vec2::ZERO } else { c.motion };
-        if !self.drill && self.jump && self.dash <= 1e-5 {
-            self.mark_risk(
-                map,
-                p.extend(crate::map::combat_eye(*p, map).unwrap_or(c.eye)),
-            );
-            self.dash_dir = if v == Vec2::ZERO { c.front } else { v };
-            self.dash = DASH;
-            self.dash_age = 0.;
-            self.slide.launch();
-            self.cues.push(Cue::Dash);
-        }
-        self.jump = false;
+        self.vertical_step(map, *p, c);
+        self.start_burst(map, *p, c, v);
         if self.dash_age < BURST {
             let d = dash_distance(self.dash_age + DT) - dash_distance(self.dash_age);
             *p = self.walk(map, *p, self.dash_dir * d);
         }
         let old = *p;
-        let speed = self.slide.stride(self.dash_age, self.dash_dir, v);
-        *p = self.walk(map, *p, v * DT * speed);
-        if self.slide.weight > 0. && p.distance_squared(old) < 1e-8 {
-            self.slide.grip(false);
-        } else if self.slide.caught() {
-            self.cues.push(Cue::Glide);
-        }
-        self.slide.settle(self.dash_age, self.dash_dir, c.front, v);
+        self.footwork(map, p, v, c);
         self.haul(map, p, c);
         if self.hunt.mode != 0 {
             self.tow(map, p);
         }
+        self.clip_jump(map, *p);
         self.update_route(*p);
         if self.ended() {
             return;
         }
         let stride = old.distance(*p);
-        self.step += stride * 0.66;
+        if !self.flight.airborne() {
+            self.step += stride * 0.66;
+        }
         self.run += (sat(stride / (DT * RUN_SPEED)) - self.run) * 0.13;
         self.lean += (v.dot(c.front.perp()) - self.lean) * 0.11;
-        let eye = p.extend(crate::map::combat_eye(*p, map).unwrap_or(c.eye));
+        let eye = self.player_eye(map, *p, c.eye);
         if self.hunt.mode != 0 {
             self.hunt_move(map, eye, c.front);
         } else {
@@ -612,7 +601,7 @@ impl Fight {
             self.tick(map, p, c);
             // Once the player crosses a broken shell, keep the cleared space
             // open even if the player backs out before the wings have fallen.
-            self.clear_scrap(p.extend(c.eye));
+            self.clear_scrap(self.player_eye(map, *p, c.eye));
             // Capture the displayed port on the ejection tick, even when a
             // render frame spans both this release and the next weapon pose.
             let slot = self.serial as usize % self.shell_ticks.len();
@@ -690,6 +679,10 @@ pub fn install(app: &mut App) {
         .add_systems(
             Update,
             (
+                flight::camera
+                    .after(crate::map::update_eye_height)
+                    .before(crate::sync_camera_to_player)
+                    .before(rig::animate),
                 press::update.after(play),
                 print::expose.after(shutter::expose).after(vfx::animate),
                 shutter::expose.after(crate::sync_camera_to_player),
@@ -742,6 +735,7 @@ pub(super) fn play(
     if book.screen.stop_input || !window.0.focused || f.paused || book.desk.open || book.title {
         f.guard.interrupt();
         f.slide.grip(false);
+        f.flight.interrupt();
     }
     if book.screen.stop_input
         || !focused
@@ -847,6 +841,7 @@ pub(super) fn play(
                 f.trigger = false;
                 f.jump = false;
                 f.slide.grip(false);
+                f.flight.interrupt();
             }
             window.1.visible = true;
             window.1.grab_mode = CursorGrabMode::None;
@@ -1082,6 +1077,7 @@ pub(super) fn play(
         f.trigger = false;
         f.jump = false;
         f.slide.grip(false);
+        f.flight.interrupt();
         f.sway = Vec2::ZERO;
         f.guard.interrupt();
         return;
@@ -1093,6 +1089,7 @@ pub(super) fn play(
         f.trigger = false;
         f.jump = false;
         f.slide.grip(false);
+        f.flight.interrupt();
         f.guard.interrupt();
         f.sway = Vec2::ZERO;
     } else if !held(Fire) {
@@ -1114,6 +1111,7 @@ pub(super) fn play(
             f.supply.alt |= pressed(Ability);
         }
         f.jump |= pressed(Dash);
+        f.flight.input(pressed(Jump), pressed(Slide), held(Slide));
         f.slide.grip(held(Dash));
         f.trigger |= !f.locked && pressed(Fire);
     }

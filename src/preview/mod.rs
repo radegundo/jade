@@ -423,7 +423,6 @@ impl Fight {
         if self.hunt.mode != 0 {
             self.tow(map, p);
         }
-        self.clip_jump(map, *p);
         self.update_route(*p);
         if self.ended() {
             return;

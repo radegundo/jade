@@ -402,14 +402,24 @@ impl Fight {
         }
     }
     pub(super) fn walk(&mut self, map: &Map, p: Vec2, delta: Vec2) -> Vec2 {
-        collision::walk_observed(map, p, delta, |a, b| {
-            if self.steam.armed
-                && let Some(plate) = self.route.sheet.vent
-            {
-                self.steam.observe(plate, a, b);
+        let mut at = p;
+        for axis in [Vec2::X * delta.x, Vec2::Y * delta.y] {
+            if axis == Vec2::ZERO {
+                continue;
             }
-            self.crossing(a, b);
-        })
+            let step = self.flight.clip_axis(map, at, axis);
+            let next = collision::walk_observed(map, at, step, |a, b| {
+                if self.steam.armed
+                    && let Some(plate) = self.route.sheet.vent
+                {
+                    self.steam.observe(plate, a, b);
+                }
+                self.crossing(a, b);
+            });
+            self.flight.follow_floor(map, at, next);
+            at = next;
+        }
+        at
     }
     pub(super) fn update_route(&mut self, p: Vec2) {
         for t in &mut self.route.pulse {

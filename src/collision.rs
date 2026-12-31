@@ -20,8 +20,8 @@ pub fn passage(map: &Map, sector: &Sector, wall: &LineDef) -> Option<usize> {
 /// Leave room for the whole near plane, including oblique views. Sweep a disc
 /// against the side of the segment and its round ends, not just the centre ray:
 /// even a short move ending *before* the boundary can clip a camera into it.
-const CLEARANCE: f32 = 0.65;
-fn approach(pos: Vec2, delta: Vec2, a: Vec2, b: Vec2) -> f32 {
+pub(crate) const CLEARANCE: f32 = 0.65;
+pub(crate) fn approach(pos: Vec2, delta: Vec2, a: Vec2, b: Vec2) -> f32 {
     let r = CLEARANCE;
     if pos.min(pos + delta).cmpgt(a.max(b) + Vec2::splat(r)).any()
         || pos.max(pos + delta).cmplt(a.min(b) - Vec2::splat(r)).any()

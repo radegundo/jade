@@ -1,214 +1,184 @@
-//! The left gauntlet is mounted to the same near-space camera as the gun.
-//! Seven stamped leaves share an axle, each with a separate stop and spring.
-//! Local coordinates in millimetres. Nothing here changes the player or aim.
+//! Left glove, in millimetres. Each finger has two driven sections and a
+//! fixed last bend. All joints are local to the same wrist as the sleeve.
 use super::{geo::*, *};
 
-const FINS: [(f32, f32); 7] = [
-    (19., 85.),
-    (38., 106.),
-    (59., 124.),
-    (80., 134.),
-    (101., 141.),
-    (124., 137.),
-    (148., 116.),
+// Open, the back of the hand faces the player. The thumb reaches to the
+// right. Axes are arranged from the thumb tip to the little finger tip.
+struct Digit {
+    root: [f32; 3],
+    lengths: [f32; 2],
+    radius: f32,
+    angles: [f32; 2],
+}
+const DIGITS: [Digit; 5] = [
+    Digit {
+        root: [32., 19., -3.],
+        lengths: [32., 31.],
+        radius: 14.,
+        angles: [28., -7.],
+    },
+    Digit {
+        root: [36., 62., -1.],
+        lengths: [36., 37.],
+        radius: 11.6,
+        angles: [68., 74.],
+    },
+    Digit {
+        root: [11., 68., 1.],
+        lengths: [39., 44.],
+        radius: 12.,
+        angles: [85., 91.],
+    },
+    Digit {
+        root: [-15., 65., 0.],
+        lengths: [36., 39.],
+        radius: 11.5,
+        angles: [101., 108.],
+    },
+    Digit {
+        root: [-38., 56., -4.],
+        lengths: [29., 30.],
+        radius: 10.1,
+        angles: [119., 127.],
+    },
 ];
-pub(super) const N: usize = FINS.len();
+pub(super) const N: usize = DIGITS.len() * 2;
+
+// A six-sided section viewed along -Y. The wide upper face carries the
+// principal value. Cut the other five planes into light and shadow.
+fn section(x: f32, y: f32, z: f32, w: f32, d: f32) -> [Vec3; 6] {
+    [
+        [-0.62, 1.],
+        [0.46, 1.],
+        [1., 0.28],
+        [0.86, -0.79],
+        [-0.57, -1.],
+        [-1., -0.13],
+    ]
+    .map(|[a, b]| Vec3::new(x + a * w, y, z + b * d))
+}
+
+fn skin(g: &mut Geo, rings: &[[Vec3; 6]], tones: &[[Ink; 6]], cap: Ink) {
+    debug_assert_eq!(rings.len(), tones.len() + 1);
+    let mut bottom = rings[0];
+    bottom.reverse();
+    g.face(&bottom, BLACK);
+    for (pair, band) in rings.windows(2).zip(tones) {
+        for (i, &ink) in band.iter().enumerate() {
+            let j = (i + 1) % 6;
+            g.face(&[pair[0][i], pair[0][j], pair[1][j], pair[1][i]], ink);
+        }
+    }
+    g.face(rings.last().unwrap(), cap);
+}
+
+const LEATHER: [Ink; 6] = [BLACK, SHADE, BLACK, BLACK, BLACK, DECK];
 
 pub(super) fn gauntlet() -> Geo {
     let mut g = Geo::default();
-    // Sleeve, two sliding cuffs, red ceramic plate, exposed piston and cable.
-    g.plate(
-        &[[-177., -180.], [-126., -208.], [14., -30.], [-34., 8.]],
-        -11.,
-        40.,
+    // A broad, tapered bone strip faces the sky. The underside stays dark.
+    // The wrist swells briefly at the binding, then narrows into the heel.
+    skin(
+        &mut g,
+        &[
+            section(-157., -134., 77., 86., 50.),
+            section(-23., -29., 11., 52., 34.),
+            section(-21., -25., 10., 55., 38.),
+            section(-9., -9., 4., 49., 33.),
+            section(-4., -5., 2., 41., 25.),
+            section(0., 8., 0., 37., 20.),
+            section(1., 36., -1., 51., 20.),
+            section(0., 57., -2., 52., 15.),
+            section(4., 68., -3., 37., 12.),
+        ],
+        &[
+            [BONE, WINE, BLACK, BLACK, BLACK, MOON],
+            [BLACK, DUSK, BLACK, BLACK, BLACK, SHADE],
+            [WINE, BLACK, BLACK, BLACK, WINE, LIVERY],
+            [LIVERY, WINE, BLACK, BLACK, WINE, WINE],
+            LEATHER,
+            [BLACK, SHADE, BLACK, BLACK, DUSK, DUSK],
+            LEATHER,
+            [DUSK, BLACK, BLACK, BLACK, BLACK, DECK],
+        ],
         BLACK,
     );
-    g.bar([-145., -176., 10.], [-22., -18., 10.], 42., 8., SHADE);
-    for i in 0..4 {
-        let w = i as f32;
-        let x = -109. + w * 20.;
-        let y = -131. + w * 24.;
-        g.bar(
-            [x - 27., y + 17., 17.],
-            [x + 23., y - 23., 17.],
-            15.,
-            6.,
-            BLACK,
-        );
-        g.bar(
-            [x - 26., y + 19., 21.],
-            [x + 11., y - 11., 21.],
-            3.,
-            1.,
-            EDGE,
-        );
-    }
-    g.bar([-87., -50., 2.], [-23., 7., 2.], 15., 10., BLACK);
-    g.bar([-85., -48., 8.], [-22., 8., 8.], 6., 3., LIGHT);
-    g.bar([-62., -28., 12.], [-19., 11., 12.], 3., 2., BONE);
-    g.plate(
-        &[
-            [-85., -55.],
-            [-45., -105.],
-            [31., -19.],
-            [10., 21.],
-            [-40., 12.],
-        ],
-        12.,
-        12.,
-        BLACK,
-    );
-    g.plate(
-        &[
-            [-75., -51.],
-            [-46., -90.],
-            [14., -20.],
-            [-11., 4.],
-            [-42., -1.],
-        ],
-        20.,
-        3.,
-        LIVERY,
-    );
-    g.poly(
-        &[[-74., -51.], [-64., -63.], [-19., -21.], [-43., -4.]],
-        22.,
-        SUN,
-    );
-    g.bar([-56., -74., 24.], [-24., -35., 24.], 4., 2., MOON);
-    for i in 0..3 {
-        let x = -60. + i as f32 * 9.;
-        g.bar([x, x + 16., 23.], [x + 13., x - 2., 23.], 4., 1.4, BLACK);
-    }
-    // The thumb lies on the inside of the left glove. A broad black cuff
-    // separates its enamel back from the axle and its seven folding vanes.
-    g.plate(
-        &[
-            [-29., -8.],
-            [-44., 31.],
-            [-38., 61.],
-            [28., 67.],
-            [45., 48.],
-            [32., -9.],
-        ],
-        -27.,
-        42.,
-        BLACK,
-    );
-    g.slab([0., 40., -6.], [67., 30., 5.], 5., DECK);
-    g.plate(
-        &[
-            [26., 25.],
-            [48., 42.],
-            [61., 46.],
-            [63., 32.],
-            [40., 3.],
-            [28., 5.],
-        ],
-        -19.,
-        26.,
-        BLACK,
-    );
-    g.bar([45., 35., -5.], [58., 41., -5.], 3., 1.5, MOON);
-    g.poly(
-        &[
-            [-34., 42.],
-            [-30., 52.],
-            [21., 53.],
-            [29., 48.],
-            [-12., 48.],
-        ],
-        -2.,
-        LIVERY,
-    );
-    for x in [-22., -7., 8.] {
-        g.bar([x, 35., -2.], [x + 5., 43., -2.], 3., 1., EDGE);
-    }
-    // A brass split pin and a single engraved Heron Line mark face the player.
-    for (z, r, bore, c) in [
-        (0., 32., 0., BLACK),
-        (30., 29., 0., BLACK),
-        (32., 25., 20., EDGE),
-        (34., 21., 17., MOON),
-        (36., 16., 0., DUSK),
-    ] {
-        g.wheel([0., 0., z], r, bore, 2., 12, c);
-    }
-    g.mount(
-        metal::badge(BONE),
-        Vec3::new(0., -1., 38.),
-        Quat::IDENTITY,
-        16.,
-    );
-    for side in [-1., 1.] {
-        g.wheel([side * 25., 0., 35.], 2.65, 0., 1.5, 6, BLACK);
-        g.wheel([side * 25., 0., 36.], 1.3, 0., 1., 6, BONE);
-    }
     g
 }
 
-/// A hinged row of finger guards follows the heel of the hand. The tips
-/// turn away from the player, with a shorter outside finger and exposed rims.
+/// A single low ridge over the metacarpals. The leather folds against the
+/// back of the hand as the wrist turns in on a dash.
 pub(super) fn knuckles() -> Geo {
     let mut g = Geo::default();
-    for (x, h) in [(-30., 21.), (-10., 28.), (10., 31.), (30., 27.)] {
-        g.slab([x, h * 0.5 - 2., 0.], [20., h + 10., 25.], 4., BLACK);
-        g.slab([x, h * 0.5, 12.], [15., h, 3.], 3., SHADE);
-        g.slab([x, h - 2., 14.], [13., 3., 1.], 1., MOON);
-        g.slab([x, h - 4., -17.], [18., 19., 23.], 4., BLACK);
-        g.slab([x, h - 6., -31.], [15., 14., 14.], 3., DUSK);
-    }
-    g
-}
-pub(super) fn clench(brace: f32) -> Transform {
-    Transform::from_xyz(0., 56., -21.).with_rotation(Quat::from_rotation_x(-1.32 + 0.84 * brace))
-}
-pub(super) fn leaf(i: usize) -> Geo {
-    let mut g = Geo::default();
-    let len = FINS[i].1;
-    g.plate(
+    skin(
+        &mut g,
         &[
-            [5., -5.],
-            [44., -10.],
-            [len - 19., -8.],
-            [len, 7.],
-            [len - 30., 11.],
-            [43., 9.],
-            [5., 5.],
+            section(-8., -35., 2., 10., 6.),
+            section(0., -6., 4., 42., 8.),
+            section(1., 5., 2., 41., 7.),
+            section(4., 10., -4., 33., 5.),
         ],
-        0.,
-        2.,
+        &[
+            [DUSK, BLACK, BLACK, BLACK, BLACK, BLACK],
+            [BLACK, BLACK, BLACK, BLACK, BLACK, DUSK],
+            [DECK, SHADE, BLACK, BLACK, BLACK, SHADE],
+        ],
         BLACK,
     );
-    g.poly(
-        &[[23., 1.], [len - 12., 4.], [len - 30., 8.], [46., 6.]],
-        1.25,
-        BONE,
-    );
-    g.poly(
-        &[[23., -2.], [len - 25., -5.], [len - 9., 2.], [35., 0.]],
-        1.22,
-        if i % 3 == 0 { LIVERY } else { DECK },
-    );
-    g.poly(
-        &[
-            [len - 37., -5.],
-            [len - 23., -5.],
-            [len - 15., -1.],
-            [len - 29., -1.],
-        ],
-        1.34,
-        SUN,
-    );
-    for j in 0..3 {
-        let a = len - 45. - 6. * j as f32;
-        g.poly(
-            &[[a, 1.], [a + 2., 1.], [a - 4., 8.], [a - 6., 8.]],
-            1.51,
+    g
+}
+
+pub(super) fn clench(brace: f32) -> Transform {
+    Transform::from_xyz(0., 51., 12.).with_rotation(Quat::from_rotation_x(0.16 * brace))
+}
+
+// The rig calls these children leaves. The thumb's distal axis points
+// below its proximal axis. All four other fingertips point above theirs.
+fn joint(i: usize) -> (&'static Digit, bool) {
+    (&DIGITS[i / 2], if i < 2 { i == 0 } else { i % 2 == 1 })
+}
+
+pub(super) fn leaf(i: usize) -> Geo {
+    let mut g = Geo::default();
+    let (digit, tip) = joint(i);
+    let r = digit.radius;
+    let [base, end] = digit.lengths;
+    if tip {
+        // A blunt, downturned end with a narrow crest of reflected red.
+        skin(
+            &mut g,
+            &[
+                section(0., -0.43 * r, -0.5, 0.76 * r, 0.69 * r),
+                section(0., 0.31 * r, 0., r, r),
+                section(0., 0.57 * end, -0.07 * r, 0.92 * r, 0.95 * r),
+                section(0., end, -0.44 * r, 0.83 * r, 0.54 * r),
+            ],
+            &[
+                [BLACK; 6],
+                [WINE, BLACK, BLACK, BLACK, BLACK, SHADE],
+                [LIVERY, WINE, BLACK, BLACK, BLACK, WINE],
+            ],
+            BLACK,
+        );
+    } else {
+        skin(
+            &mut g,
+            &[
+                section(0., -0.7 * r, 0., 0.89 * r, 0.89 * r),
+                section(0., 0.23 * base, 0., r, 1.08 * r),
+                section(0., base - 0.18 * r, 0., 0.91 * r, r),
+                section(0., base + 0.42 * r, 0., 0.76 * r, 0.65 * r),
+            ],
+            &[
+                [DUSK, BLACK, BLACK, BLACK, BLACK, DECK],
+                LEATHER,
+                [BLACK; 6],
+            ],
             BLACK,
         );
     }
-    g.bar([23., 4., 1.8], [36., 4., 1.8], 1.4, 0.5, SIGNAL);
+    // Local +X always points down a bone, including during the curl.
+    g.rotate(Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2));
     g
 }
 
@@ -221,8 +191,8 @@ fn travel(f: &Fight) -> (f32, f32) {
         return (open, 1.);
     };
     // A bolt can be caught on the very tick the button goes down. The
-    // held image must already show all seven vanes at their stops. Take
-    // up the missing travel once, then let the springs run in real time.
+    // held image must already show the entire palm open. Take up
+    // the missing travel once, then let the recoil run in real time.
     let impact = f.age - hit;
     (open.max(0.088 + impact), impact)
 }
@@ -247,18 +217,20 @@ pub(super) fn wrist(f: &Fight, calm: bool, brace: f32) -> Option<Transform> {
     if calm || (a >= 0.49 && brace <= 0.) || (f.ended() && !finishing) {
         return None;
     }
-    // Anticipation, extension, recoil on contact, then a short push on release.
-    let lift = ease(a / 0.063) * tail((a - 0.166).max(0.), 0.263);
+    // Lead with the heel. The hand comes up partly curled, flattens against
+    // the bolt, yields towards the eye and follows the return into depth.
+    let lift = ease((a + 0.012) / 0.075) * tail((a - 0.192).max(0.), 0.216);
+    let wind = ease(a / 0.019) * tail((a - 0.019).max(0.), 0.047);
     let snap = ease(t / 0.035) * tail((t - 0.035).max(0.), 0.083);
     let push = ease((t - 0.061) / 0.045) * tail((t - 0.112).max(0.), 0.126);
-    let roll = 0.28 * brace - 0.71 * (1. - lift) + 0.23 * snap - 0.17 * push;
+    let roll = -0.43 + 0.31 * lift + 0.37 * brace + 0.21 * snap - 0.09 * push;
     let pos = Vec3::new(
-        -244. + 66. * brace + 112. * lift - 16. * snap + 15. * push,
-        -295. + 163. * brace + 217. * lift - 9. * snap + 8. * push,
-        -351. - 35. * brace - 46. * lift + 33. * snap - 41. * push,
+        -250. + 59. * brace + 93. * lift - 16. * wind - 17. * snap + 19. * push,
+        -266. + 104. * brace + 201. * lift + 36. * wind - 11. * snap + 12. * push,
+        -370. - 38. * brace - 18. * lift + 47. * wind + 29. * snap - 51. * push,
     );
-    let pitch = 0.28 - 0.5 * brace - 0.20 * lift - 0.17 * snap;
-    let yaw = 0.31 - 0.36 * brace - 0.21 * lift + 0.086 * push;
+    let pitch = 0.06 - 0.43 * lift - 0.34 * brace - 0.13 * snap - 0.11 * push;
+    let yaw = 0.2 - 0.12 * lift - 0.52 * brace + 0.23 * wind + 0.15 * push;
     Some(
         Transform::from_translation(pos * 0.00018)
             .with_scale(Vec3::splat(0.00018))
@@ -268,17 +240,90 @@ pub(super) fn wrist(f: &Fight, calm: bool, brace: f32) -> Option<Transform> {
 
 pub(super) fn spread(f: &Fight, i: usize, brace: f32) -> Transform {
     let (a, t) = travel(f);
-    let offset = (i as f32 - 3.).abs() * 0.008;
-    let open = ease((a - 0.006 - offset) / 0.058);
-    let close = tail(a - 0.178 - offset, 0.155);
-    let spring = ease((a - 0.039 - offset) / 0.045) * tail((a - 0.085 - offset).max(0.), 0.081);
-    let shock = ease((t - offset) / 0.044) * tail((t - 0.047 - offset).max(0.), 0.082);
-    let full = open * close + 0.098 * spring - 0.13 * shock;
-    let angle = 75. + (FINS[i].0 - 75.) * (0.075 + 0.925 * full);
-    // Keep the leaves on separate planes throughout the fold.
-    Transform::from_translation(Vec3::new(0., 0., i as f32 * 3.35 - 8.)).with_rotation(
-        Quat::from_rotation_x(-1.07 * brace) * Quat::from_rotation_z(angle.to_radians()),
-    )
+    let (digit, tip) = joint(i);
+    let finger = i / 2;
+    // The middle finger leads the block. The little finger starts the
+    // recovery. Keep the two sections on one hinge throughout both arcs.
+    let lag = (finger as f32 - 2.).abs() * 0.005;
+    let close_at = 0.213 - 0.011 * finger as f32;
+    let open = ease((a + 0.004 - lag) / 0.066) * tail(a - close_at, 0.119) * (1. - brace);
+    let shock = ease((t - lag) / 0.04) * tail((t - 0.04).max(0.), 0.092);
+    let fold = 1. - open;
+    // The thumb opposes the four knuckles, closing across the index
+    // instead of hooking down and leaving a gap under the fist.
+    let closed = if finger == 0 { [68., 109.] } else { [90.; 2] };
+    let angles = [0, 1].map(|j| {
+        let start = digit.angles[j];
+        (start + (closed[j] - start) * fold).to_radians()
+    });
+    let curl = if finger == 0 {
+        1.16
+    } else {
+        0.98 + finger as f32 * 0.052
+    };
+    let bend = 0.035 + curl * fold + 0.13 * shock;
+    let base = Quat::from_rotation_z(angles[0]) * Quat::from_rotation_y(bend);
+    let root = Vec3::from_array(digit.root);
+    if tip {
+        let joint = root + base * (Vec3::X * digit.lengths[0]);
+        let hook = if finger == 0 { -0.42 } else { 0.99 };
+        let turn = Quat::from_rotation_z(angles[1])
+            * Quat::from_rotation_y(bend + 0.29 + hook * fold + 0.14 * shock);
+        Transform::from_translation(joint).with_rotation(turn)
+    } else {
+        Transform::from_translation(root).with_rotation(base)
+    }
+}
+
+#[cfg(test)]
+mod glove_tests {
+    use super::*;
+
+    #[test]
+    fn both_halves_share_one_joint_through_the_whole_counter() {
+        let mut f = Fight::default();
+        f.guard.raised_at = Some(0.);
+        for tick in 0..50 {
+            f.age = tick as f32 * DT;
+            for brace in [0., 0.5, 1.] {
+                for (finger, digit) in DIGITS.iter().enumerate() {
+                    let i = finger * 2;
+                    let j = if finger == 0 { i + 1 } else { i };
+                    let base = spread(&f, j, brace);
+                    let tip = spread(&f, j ^ 1, brace);
+                    let end = base.transform_point(Vec3::X * digit.lengths[0]);
+                    assert!(end.distance(tip.translation) < 0.001);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn open_glove_has_four_separate_fingers_and_an_opposing_thumb() {
+        let mut f = Fight::default();
+        f.guard.raised_at = Some(0.);
+        // At 120 Hz the hand is already spread by the ninth tick.
+        // Project each tip in pixels relative to the 320 x 180 sight.
+        let focal = 90. / (PerspectiveProjection::default().fov * 0.5).tan();
+        for tick in 9..counter::OPEN {
+            f.age = f32::from(tick) * DT;
+            let grip = wrist(&f, false, 0.).unwrap();
+            let tip = |i: usize| {
+                let t = spread(&f, i, 0.);
+                let end = Vec3::X * DIGITS[i / 2].lengths[1];
+                let p = grip.transform_point(t.transform_point(end));
+                p.xy() * (focal / -p.z)
+            };
+            let [index, middle, ring, little] = [3, 5, 7, 9].map(tip);
+            let thumb = tip(0);
+            assert!(thumb.x < -24. && thumb.x > index.x);
+            assert!(thumb.y < index.y - 20.);
+            assert!(index.x > middle.x + 12.);
+            assert!(middle.x > ring.x + 12.);
+            assert!(ring.x > little.x + 12.);
+            assert!(middle.y > index.y && middle.y > ring.y && ring.y > little.y);
+        }
+    }
 }
 
 #[cfg(test)]

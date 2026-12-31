@@ -46,14 +46,18 @@ def add(buf,time,x,gain=1.):
     i=frames(time);n=min(len(buf)-i,len(x))
     if n>0:buf[i:i+n]+=x[:n]*gain
 def tape(x,k=1.2):return np.tanh(k*x)/np.tanh(k)
+def finish_effect(x):
+    assert x.ndim==1
+    return norm(env(hp(x,34),.00026,.019))
 def store(name,x,level=None,loop=False):
     if loop:
         assert x.ndim==2
         y=x
     else:
-        assert x.ndim==1
-        y=norm(env(hp(x,34),.00026,.019))
+        y=finish_effect(x)
         if level is not None:y*=db(level)
+    write_pcm(name,y,loop)
+def write_pcm(name,y,loop=False):
     assert np.isfinite(y).all() and peak(y)<1.001
     pcm=np.rint(y*32760).astype('<i2').tobytes()
     (out/(name+'.s16')).write_bytes(pcm)
@@ -157,7 +161,7 @@ for i,at in enumerate([.731,6.111]):
 # Foley desk. Use the actual strain, release and echo of metal under load.
 # Each part is a recorded source window. Delays are from the physical attack.
 def dry(seconds):return np.zeros(frames(seconds),float)
-def mechanical(name,seconds,parts,drive=1.,level=None):
+def mechanical_layers(seconds,parts,drive):
     x=dry(seconds);used=[]
     for entry in parts:
         at,key,t0,duration,speed,mul,*filt=entry
@@ -171,7 +175,10 @@ def mechanical(name,seconds,parts,drive=1.,level=None):
         if filt:y=norm(bp(y,*filt))
         if at<0: y=y[::-1];at=-at
         add(x,at,y,mul)
-    master(name,tape(x,drive),used,level=level)
+    return tape(x,drive),used
+def mechanical(name,seconds,parts,drive=1.,level=None):
+    waveform,used=mechanical_layers(seconds,parts,drive)
+    master(name,waveform,used,level=level)
     report['clips'][name]['edits']=parts
 # The muzzle transients, slides and case strikes above stay exactly as in 05.
 # A hit rings for only a few frames. A missed shot skips across the sheet.
@@ -350,25 +357,92 @@ mechanical('brace',.172,[
     (0.,'108092',.04,.136,1.52,1.04,380,9400),
     (.008,'77193b',.117,.23,1.86,.97,170,7000),
     (.071,'ebdbd3',.003,.084,1.51,.61)],1.27)
-# Catch the moving bolt with hard steel, then let the latch kick open
-# 45 ms later as the frozen picture releases. The short high scrape is a
-# real sliding edge. On the way back, the second blow is at the machine.
-mechanical('return0',.545,[
+# Keep each recorded steel catch and its latch at 44 ms. The bowed tail
+# of the old plate gives way to air pressure and slow, scattered debris.
+steel0=[
     (0.,'6c4f16',0.,.46,.79,1.31,46,1240),
     (.0006,'13bad7',.003,.176,1.12,1.15,410,12160),
     (.002,'e9d9c7',.002,.354,.76,.95,67,6520),
     (.044,'49a159',1.607,.194,1.27,1.05,730,10120),
     (.048,'2204ba',.493,.315,1.68,.74,580,9380),
     (.069,'286275',.93,.621,1.95,.57,141,7210),
-    (.195,'61455e',2.93,.363,1.1,.33,577,6400)],1.60)
-mechanical('return1',.521,[
+    (.195,'61455e',2.93,.363,1.1,.33,577,6400)]
+steel1=[
     (0.,'e9d9c7',0.,.48,.93,1.09,61,8100),
     (.002,'9a0c70',.102,.42,.68,1.36,42,1410),
     (.003,'13bad7',.004,.152,1.56,1.02,1010,13100),
     (.044,'b8bab1',.152,.218,1.08,.88,590,8100),
     (.050,'c63a83',.291,.353,1.91,.73,612,9150),
     (.077,'3eae50',.047,.611,1.67,.65,148,6110),
-    (.183,'a3bb37',.79,.215,.99,.32,311,7330)],1.49)
+    (.183,'a3bb37',.79,.215,.99,.32,311,7330)]
+
+# Each blast layer specifies its entrance, recording, source window, speed,
+# relative weight, passband and exponential decay time in seconds.
+def blast_return(name,seconds,steel,steel_seconds,steel_drive,layers):
+    contact,steel_inputs=mechanical_layers(steel_seconds,steel,steel_drive)
+    contact=finish_effect(contact)
+    t=time(seconds)
+    # Let the latch through again when the picture unfreezes.
+    steel_envelope=np.interp(t,
+        [0.,.008,.025,.038,.043,.055,.083,.145],
+        [1.,1.,.26,.19,.77,.71,.22,0.])
+    caught=dry(seconds)
+    add(caught,0.,contact)
+    caught*=steel_envelope
+
+    blast=dry(seconds)
+    for at,tag,start,span,speed,weight,low,high,decay in layers:
+        recorded=piece(tag,start,span,speed)
+        band=norm(bp(recorded,low,high))
+        elapsed=np.arange(len(band))/rate
+        add(blast,at,band*weight*np.exp(-elapsed/decay))
+    blast=env(hp(tape(blast,1.08),34),.00026,.030)
+    # Make the first wavefront broad, with a short opening in the midrange
+    # for the mechanical latch. The sub-pressure continues through it.
+    low=flt(blast,185)
+    notch=np.interp(t,[0.,.037,.044,.058,.075],[1.,1.,.44,.55,1.])
+    blast=low+(blast-low)*notch
+    # Use the available peak space; the first eight milliseconds remain
+    # bit-identical to the previous metal impact and the peak cannot rise.
+    gain=.96/max(peak(blast),1e-10)
+    moving=abs(blast)>1e-9
+    room=(1-np.sign(blast[moving])*caught[moving])/abs(blast[moving])
+    gain=min(gain,room.min())
+    result=caught+blast*gain
+    write_pcm(name,result)
+    report['clips'][name].update(
+        inputs=sorted(set(steel_inputs+[row[1] for row in layers])),
+        edits=steel,blastLayers=layers)
+
+# A fast container kick, two different distant pressure arrivals, and a
+# train brake opening behind them. The scraped steel and pulley are the
+# last sounds left. Slowing each field take preserves its irregular decay.
+blast_return('return0',1.168,steel0,.545,1.60,[
+    (.008,'4941c4',.731,.34,.82,1.12,165,6500,.100),
+    (.012,'4941c4',.731,.63,.40,1.63,43,117,.48),
+    (.018,'e9d9c7',.002,.53,.52,.71,47,215,.36),
+    (.023,'a53f74',2.399,.52,.49,1.04,166,1410,.40),
+    (.079,'6b5284',.00,.75,.66,.65,260,2300,.26),
+    (.116,'4941c4',6.111,.46,.54,.73,65,620,.31),
+    (.229,'9a0c70',.102,.42,.49,.35,95,840,.31),
+    (.334,'61455e',2.92,.47,.68,.26,430,3300,.21),
+    (.497,'3eae50',.047,.72,.83,.21,180,1150,.38),
+    (.634,'a3bb37',.79,.30,.68,.13,360,2350,.20),
+    (.808,'2204ba',.493,.35,.72,.10,410,1780,.18)])
+# The second take folds steel inward, followed by a wider slap and a
+# staggered roll. Its late air and pipe movements use different takes.
+blast_return('return1',1.137,steel1,.521,1.49,[
+    (.008,'a53f74',2.399,.34,.79,1.13,180,6040,.113),
+    (.012,'4941c4',6.111,.67,.46,1.58,44,124,.47),
+    (.020,'6c4f16',.00,.45,.48,.76,51,183,.30),
+    (.028,'4941c4',6.111,.58,.57,1.24,157,1500,.37),
+    (.089,'286275',.93,.55,.68,.63,245,2370,.31),
+    (.144,'a53f74',.127,.45,.42,.72,68,580,.27),
+    (.263,'e9d9c7',.002,.49,.53,.37,92,740,.35),
+    (.397,'c63a83',.291,.36,.67,.28,460,3100,.24),
+    (.535,'6b5284',.17,.77,.91,.23,185,1190,.32),
+    (.683,'61455e',2.92,.34,.72,.16,380,2150,.20),
+    (.836,'a3bb37',.374,.28,.76,.10,340,1850,.16)])
 mechanical('riposte',.388,[
     (0.,'9a0c70',.099,.29,1.34,.94,60,6500),
     (.003,'6c4f16',0.,.37,1.09,1.01,52,1740),

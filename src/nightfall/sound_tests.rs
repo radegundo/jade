@@ -1088,3 +1088,54 @@ fn the_rail_catches_once_on_the_contact_tick_and_releases_with_the_boot() {
     render(&mut mixer, 1200);
     assert!(!mixer.voices.iter().flatten().any(|v| v.event.kind == Glide));
 }
+
+#[test]
+fn the_blast_keeps_the_steel_attack_and_leaves_room_for_the_next_warning() {
+    for take in 0..2 {
+        let bank = Rebound.samples(take);
+        let last = bank.len() / 2;
+        assert!((RATE..RATE * 5 / 4).contains(&last));
+        assert!((0..25).any(|i| read(bank, i).abs() > 0.05));
+        let rms = |a: usize, b: usize| {
+            ((a..b).map(|i| read(bank, i).powi(2)).sum::<f32>() / (b - a) as f32).sqrt()
+        };
+        let body = rms(RATE / 100, RATE / 10);
+        let tail = rms(RATE * 3 / 4, RATE);
+        assert!(
+            body > 0.15 && tail > 0.001 && tail < body * 0.25,
+            "{body} {tail}"
+        );
+        for mono in [false, true] {
+            for tick in [7, 60] {
+                let mix = |warning: bool| {
+                    let mut m = Mixer::new();
+                    let mut p = fx();
+                    p.levels.mono = mono;
+                    p.combat = true;
+                    p.warning[0] = true;
+                    m.update(&p);
+                    render(&mut m, 4800);
+                    p.add(Rebound, 0, -0.08, 1., take);
+                    if warning {
+                        p.tell(Charge, tick, 0, 0.68, 1.);
+                    }
+                    m.update(&p);
+                    render(&mut m, RATE)
+                };
+                let (blast, both) = (mix(false), mix(true));
+                let at = usize::from(tick) * 400;
+                assert_eq!(&blast[..at], &both[..at]);
+                assert!(peak(&both) <= 0.752 && both.iter().flatten().all(|v| v.is_finite()));
+                if mono {
+                    assert!(both.iter().all(|v| (v[0] - v[1]).abs() < 1e-6));
+                }
+                let delta = |i: usize| both[i][1] - blast[i][1];
+                assert!((at..at + 800).any(|i| delta(i).abs() > 0.003));
+                let n = RATE / 5;
+                let audible =
+                    ((at..at + n).map(|i| delta(i).powi(2)).sum::<f32>() / n as f32).sqrt();
+                assert!(audible > 0.004, "{take} {tick} {mono} {audible}");
+            }
+        }
+    }
+}

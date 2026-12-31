@@ -8,7 +8,7 @@ Run from the root of this checkout. See the [Jade build requirements](../README.
 
 ```sh
 cargo build --locked --release
-JADE_NIGHTFALL_SLOT=sprint08 ./target/release/jade --nightfall-menu
+JADE_NIGHTFALL_SLOT=sprint085 ./target/release/jade --nightfall-menu
 ```
 
 Choose **New run**. **F3** opens practice and **F4** shows credits. For a short session without opening a campaign slot, use `./target/release/jade --nightfall nf_gallery`. Use `nightfall` for Boiler Floor, `nf_platform` for Last Platform or `nf_siding` for Steam Siding. Use a fresh slot to keep your earlier best times in their original ruleset. Running Jade without flags still opens the original level picker.
@@ -21,16 +21,18 @@ Choose **New run**. **F3** opens practice and **F4** shows credits. For a short 
 | Left mouse | Fire or hold for repeat fire |
 | F or right mouse | Catch one incoming bolt and return it |
 | 1 / 2 / Q | Kestrel / Kiln / switch weapon |
-| Space | Dash along your movement or straight ahead |
+| Space | Tap to dash. Hold with a direction through landing to slide |
 | Esc / R | Pause / restart the current fight |
 | Enter | Board after the room is clear |
 | T | Return to the title from pause or results in episode mode |
 
 ## Speed and visibility
 
-Hold a direction to run at 30 map units per second. Tap **Space** for an 11.5-unit dash over 125 ms. The two feathers refill in 875 ms, or immediately after a clean counter. The Kestrel shoots 7.5 rounds per second while held. The enemy charge and the guard window use the same timing as the earlier service.
+Hold a direction to run at 30 map units per second. Tap **Space** for an 11.5-unit dash over 125 ms. The two feathers refill in 875 ms, or immediately after a clean counter. The Kestrel shoots 7.5 rounds per second while held. To slide, hold the dash button and a direction through landing. Steer up to a right angle around a corner. Release either input to brake. A full slide buys another 4.5 units over 300 ms on a clear straight.
 
-Open **F2 → View** to switch **Motion Blur** and **Station Light** independently. Blur follows the camera and moving parts. A dash opens the shutter further than a jog. The sight and status stay sharp. Low Motion suppresses blur and remembers your preference. Disable **Flashes** to keep the pools of light on the paving without brief flashes on the surrounding surfaces. Turn Station Light off for the flat inks.
+Under **F2 → View**, switch **Dash Lens** off to stop the camera banking and changing its field of view. **Motion Blur** controls the streaks on moving objects and the camera. The sight and status stay sharp. **Station Light** adds pools of light, bloom and a dithered colour pass. Turn it off for flat colours.
+
+**Flashes** controls the brief impact frames and light bursts. **V** switches to Low Motion, which also removes the impact hold and camera roll. You can still slide, counter and hear the catch. Your individual settings return when you turn Low Motion off.
 
 ## Steam Siding
 
@@ -40,7 +42,11 @@ Clear the machines and reach the eastern exit. Practice leaves your campaign che
 
 ## Learn the counter
 
-Open **F3 → Signal Drill** at the title. Turn toward the eye that wakes up. The two small wings beside the sight close as its shot approaches. Tap **F** once at that signal. A steel snap and a pale return dart confirm a catch. Send three bolts home to clear the drill. The pad holds you in place, keeps the guns safe and absorbs missed shots. Press **R** to retry, or **Esc** then **T** to leave. A completed drill also accepts **Enter** for an immediate rematch.
+Open **F3 → Signal Drill** at the title. Turn toward the eye that wakes up. The two small wings beside the sight close as its shot approaches. Tap **F** once at that signal. Send three bolts home to clear the drill. The pad holds you in place, keeps the guns safe and absorbs missed shots. Press **R** to retry, or **Esc** then **T** to leave. A completed drill also accepts **Enter** for an immediate rematch.
+
+A catch has two sounds. The latch snaps as you catch the bolt. The heavier clang comes when it strikes a machine. In full motion, the fan opens on contact and the image holds for up to 45 ms. The bolt keeps flying. Turning quickly breaks the hold.
+
+![The open guard catches an incoming bolt on Boiler Floor](catch.jpg)
 
 In a fight, a catch refills your dash. The bolt travels back along its actual path. Cover or another machine can intercept it and a moving guard can dodge it. A miss takes longer to recover from. Release the control before trying again. The ticket shows catches over attempts and the separate tally of returns that hit a machine.
 

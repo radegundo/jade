@@ -1,6 +1,26 @@
 # Jade
 
-A first-person rendering experiment in **Rust and Bevy**. Jade casts rays across a 2D floor plan to decide which parts of a 3D world to draw. Walk through a doorway and the camera follows the change in floor height.
+**Nightfall · The Heron Line** is a first-person shooter built in Rust and Bevy. Three stations stand between you and the last train. The machines wait for your first shot.
+
+![A sentry crosses the red moonlit platform on Boiler Floor](docs/boiler-floor.jpg)
+
+From the repository root, use a [working Rust and Bevy setup](#take-a-walk). On Linux you can keep your earlier runs separate with `export JADE_NIGHTFALL_SLOT=sprint085`.
+
+```sh
+cargo run --release --locked -- --nightfall-menu
+```
+
+Choose **New run** or open **F3 → Signal Drill** to practise returning fire. Watch the two marks beside the sight. When they close, tap **F** or **right mouse**. A good catch gives you a dash back, even if the bolt misses on its way home.
+
+- **WASD** moves, **mouse** aims and **left click** fires. **Q** switches between the Kestrel and the Kiln.
+- Tap **Space** to dash. Hold it with a direction through landing to slide. Release either to brake.
+- Combat has rapid flashes and camera movement. Press **V** at the title for Low Motion. Open **F2 → View** for Flashes, Dash Lens, Motion Blur and Station Light.
+
+[Station guide, save slots and controls](docs/Nightfall.md) · [Sound credits](audio/CREDITS.md) · [Build a room in Jade-ed](https://github.com/radegundo/jade-ed/blob/main/docs/Encounters.md)
+
+## Free walk and Relay
+
+Run `cargo run --locked` to open the seven original levels. Jade casts rays across a 2D floor plan to decide which parts of a 3D world to draw. Walk through a doorway and the camera follows the change in floor height.
 
 ![Jade level picker with Atrium selected](docs/menu.jpg)
 
@@ -14,8 +34,6 @@ Choose **Test · Platform 07** and press **T** in play. Hold **W** until the cou
 - Cross the **marked opening** in the arrow's direction. Stopping on the seam doesn't count. If two doors lead to the same room, only the marked one scores, even on the return. **Rejoin** leads back to the room you need to leave; cross the marked door from there. After the last crossing the diamond marks spawn; get within five units to stop the clock.
 - The timer starts at spawn. Esc and focus loss pause both movement and time. Resume keeps the run. Restart from the pause menu or select a level to return to free walk. Best times last only until you close Jade, separately for each map. No saves or map files are written.
 - Try **Atrium** for a loop, **Foundry** for a switchback, **Tidal** for three branches or **Sample** for a straight run to the cinema screen. On custom maps, Relay follows paired doors with enough headroom. It cannot plan around arbitrary obstacles. No reachable door? Free walk stays available.
-
-**[Play Nightfall](docs/Nightfall.md)** with `cargo run --release --locked -- --nightfall-menu`. Fight through three stations, take the gallery shortcut and catch the last train.
 
 ## Take a walk
 

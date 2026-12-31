@@ -42,7 +42,7 @@ fn overprint(rgb: vec3<f32>, pixel: vec2<f32>, heat: f32, tooth: f32) -> vec3<f3
     let weight=select(0.82,0.28,stock.coarse.x>0.0);
     let cold = i32(clamp(floor(value+0.5+(rank-0.5)*weight),0.0,4.0));
     let spill = max(0.0,rgb.r-rgb.b*1.14);
-    let warmth = heat + spill*2.7 + (tooth-0.5)*0.49;
+    let warmth = heat + spill*select(2.7,1.15,stock.coarse.x>0.0) + (tooth-0.5)*0.49;
     let hot = i32(clamp(floor(0.13+value*0.20+1.66*heat+rank),1.0,3.0));
     let index = select(cold, 4+hot, warmth > 0.27+0.46*rank);
     return stock.ramp[index].rgb;
@@ -107,7 +107,7 @@ fn skyline(p: vec3<f32>, i: i32, base: vec3<f32>) -> vec3<f32> {
     if stock.coarse.x>0.0 {
         if i==4 {
             let f=clamp(1.0-smoothstep(-0.02,0.54,v.z+0.076*bank.x),0.0,1.0);
-            let band=floor(4.0*f+0.06*scuff)*0.25;
+            let band=floor(5.0*f+0.01*scuff)*0.20;
             return mix(dusk*wash,sky*vec3<f32>(0.62,0.83,1.27),band)
                   +ruby*(0.076*halo*halo+0.008*bank.y);
         }
@@ -230,12 +230,14 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let contact = 1.0-baked.r*select(0.34*outside,0.76,ground);
     let shade = select(1.0,1.0-0.71*baked.a,ground);
     let lamp = baked.g*outside;
-    let fill=select(0.0,smoothstep(0.18,0.78,lamp),coarse);
+    // A lamp marks the patch under its fixture. Outside that patch let
+    // the puddle reflect the moon without tinting the whole concourse.
+    let fill=select(0.0,smoothstep(0.55,0.89,lamp),coarse && ground);
     let enamel = baked.b*outside;
     let cool = vec3<f32>(0.69,0.83,1.14);
     let lightness = step*contact*shade;
     var c = base*cool*lightness*surface;
-    c += (lamp*paper*base*1.04 + fill*vec3<f32>(0.052,0.027,0.010))*surface*contact;
+    c += (lamp*paper*base*1.04 + fill*vec3<f32>(0.013,0.011,0.009))*surface*contact;
     c += enamel*pigment*(base+vec3<f32>(0.019))*1.28;
     if i == 11 || i == 6 || i == 12 {
         c = base * (0.66 + 0.25*lamp + 0.09*fleck*fade);
@@ -272,15 +274,20 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let flakes = clamp(0.36*fleck+0.27*rough+0.37*chip,0.0,1.0);
         let wear = mix(0.5, flakes, relief*select(1.0,0.15,coarse));
         let patina = 1.0+1.05*(wear-0.5)+0.64*(lip-groove)*relief;
-        let radiance = clamp(reflection*select(0.65,0.42,coarse)+enamel*0.41+lamp*0.27+fill*0.53+
+        let radiance = clamp(reflection*select(0.65,0.52,coarse)+enamel*select(0.41,0.22,coarse)+lamp*select(0.27,0.085,coarse)+
                              flash*0.74+red+heat*0.9+white*0.31,0.0,1.0);
         c = overprint(max(0.0,patina)*c, in.position.xy, radiance, wear);
+        if fill>0.08 && flash+red+heat+white<0.24 {
+            let spill = smoothstep(0.14,0.74,fill);
+            let under = vec3<f32>(0.172,0.087,0.048)*contact*shade*(1.0-groove);
+            c = mix(c,under,spill*0.72);
+        }
         if ground && light.wind.w > 0.0 {
             c = platform(p, c, fleck, groove);
         }
     }
     if coarse && i!=0 && i!=6 && i!=12 {
-        let veil=smoothstep(21.0,85.0,range);
+        let veil=smoothstep(29.0,86.0,range);
         c=mix(c,vec3<f32>(0.143,0.186,0.277),veil*0.72);
     }
     return vec4<f32>(max(c,vec3<f32>(0.0)),1.0);

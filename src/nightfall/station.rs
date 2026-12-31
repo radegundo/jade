@@ -613,21 +613,40 @@ fn canopy(g: &mut Geo, x0: f32, x1: f32, y: f32, depth: f32, z: f32) {
         BLACK,
     );
     rect(g, x0, x1, y + 0.12 * s, y + 0.54 * s, z - 0.017, LIVERY);
+    // Tapered ribs and dark gaps give the roof weight from below. Hang
+    // warm tubes in alternating bays well back from the fighting line.
     let mut x = x0;
+    let mut lit = false;
     while x < x1 - 1.6 {
-        let b = (x + 6.85).min(x1);
-        rect(g, x, b, y + 0.91 * s, y + 1.53 * s, z - 0.032, MOON);
+        let b = (x + 7.7).min(x1);
+        rect(g, x, b, y + 0.83 * s, y + 1.24 * s, z - 0.032, SHADE);
         g.poly(
             &[
-                [x, y + 1.78 * s],
-                [x + 1.24, y + 1.78 * s],
-                [x + 4.6, inner],
+                [x, y + 1.35 * s],
+                [x + 1.35, y + 1.35 * s],
+                [(x + 3.9).min(x1), inner],
                 [x, inner],
             ],
-            z - 0.034,
-            MOON,
+            z - 0.048,
+            DUSK,
         );
-        x += 7.55;
+        if lit && b - x > 5. {
+            let span = depth.abs().min(12.);
+            let far = y + (span * 0.75) * s;
+            let near = y + (span * 0.50) * s;
+            rect(g, x + 1.7, b - 1.35, near, far, z - 0.066, BLACK);
+            rect(
+                g,
+                x + 2.25,
+                b - 1.90,
+                near + 0.38 * s,
+                far - 0.38 * s,
+                z - 0.082,
+                LIGHT,
+            );
+        }
+        lit = !lit;
+        x += 8.2;
     }
 }
 fn overhead(g: &mut Geo, base: Vec3, dir: Vec3, n: usize) {

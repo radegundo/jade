@@ -548,9 +548,7 @@ pub(super) fn animate(
 ) {
     let eye = player.translation.xy().extend(view.eye_height);
     if let Projection::Perspective(lens) = &mut **projection {
-        lens.fov = PerspectiveProjection::default().fov
-            + lens_pulse(&f, opt.calm || !opt.prefs.lens)
-            - 0.20 * ease(f.supply.braced / 0.18) * ease((3. - f.supply.braced) / 0.14);
+        lens.fov = camera_fov(&f, &opt);
     }
     for (&effect, mut v, mut p) in &mut pieces {
         if let Some(t) = place(
@@ -564,6 +562,14 @@ pub(super) fn animate(
         } else {
             v.set_if_neq(Visibility::Hidden);
         }
+    }
+}
+fn camera_fov(f: &Fight, opt: &Options) -> f32 {
+    let base = PerspectiveProjection::default().fov;
+    if f.scoped() {
+        2. * ((0.5 * base).tan() / f.optic_power(opt)).atan()
+    } else {
+        base + lens_pulse(f, opt.calm || !opt.prefs.lens)
     }
 }
 fn lens_pulse(f: &Fight, calm: bool) -> f32 {
@@ -617,6 +623,32 @@ pub(super) fn expose(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trestle_triples_focal_length_and_reduced_motion_skips_the_ramp() {
+        let mut f = Fight::default();
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        let mut opt = Options::default();
+        opt.prefs.lens = true;
+        let base = camera_fov(&f, &opt);
+        for (left, power) in [(3., 1.), (2.93, 2.), (2., 3.), (0.09, 2.), (0., 1.)] {
+            f.supply.braced = left;
+            let ratio = (0.5 * base).tan() / (0.5 * camera_fov(&f, &opt)).tan();
+            assert!((ratio - power).abs() < 0.0001);
+            assert!((ratio - f.optic_power(&opt)).abs() < 0.0001);
+        }
+        f.supply.braced = 3.;
+        opt.calm = true;
+        let fixed = camera_fov(&f, &opt);
+        assert_eq!(f.optic_power(&opt), 3.);
+        f.supply.braced = 0.03;
+        opt.calm = false;
+        opt.prefs.lens = false;
+        assert_eq!(camera_fov(&f, &opt), fixed);
+        f.choose_slot(1);
+        assert_eq!(camera_fov(&f, &opt), base);
+    }
     #[test]
     fn reduced_motion_keeps_a_real_return_on_its_lane_without_spinning() {
         let mut f = Fight::default();

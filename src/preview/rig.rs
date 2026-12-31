@@ -879,6 +879,7 @@ pub(super) fn animate(
         && opt.prefs.kick;
     let arm = loading.then(|| works::arm(f.mechanism_age(), wp.transform));
     let brace = wing::recovery(&f, &opt);
+    let scoped = f.scoped();
     let eye = player.translation.xy().extend(view.eye_height);
     let near = |i: usize| eye.distance_squared(f.centers[i]) < 2.6 * 2.6;
     for (&part, mut v, mut t, mesh) in &mut pieces {
@@ -1546,6 +1547,19 @@ pub(super) fn animate(
                 1.,
             ),
         };
+        // Hide camera-mounted roots only. World tracers and threats stay live.
+        if scoped
+            && matches!(
+                part,
+                Part::Weapon
+                    | Part::Gauntlet
+                    | Part::Winch(_)
+                    | Part::Shell(_)
+                    | Part::ReloadLink(_)
+            )
+        {
+            visible = false;
+        }
         v.set_if_neq(if visible {
             Visibility::Inherited
         } else {

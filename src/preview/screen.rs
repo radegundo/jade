@@ -108,13 +108,26 @@ pub(super) fn ticket_at(p: Vec2, f: &Fight, book: &profile::Book) -> Option<Tick
 pub(super) struct Overlay;
 #[derive(Component)]
 pub(super) struct Backdrop;
+#[allow(clippy::type_complexity)]
 pub(super) fn fit(
     w: Single<Ref<Window>, With<PrimaryWindow>>,
     mut panel: Single<&mut Node, With<Overlay>>,
-    mut matte: Single<&mut Visibility, With<Backdrop>>,
+    matte: Single<
+        (&mut Node, &mut Visibility, &mut BackgroundColor),
+        (With<Backdrop>, Without<Overlay>),
+    >,
     b: Res<profile::Book>,
+    f: Res<Fight>,
 ) {
-    matte.set_if_neq(if b.title {
+    // The overlay is letterboxed but the camera is full bleed. Close the
+    // exposed strips without stretching the circular bore or scaling the HUD.
+    let (mut border, mut visible, mut fill) = matte.into_inner();
+    fill.set_if_neq(BackgroundColor(if b.title {
+        Color::srgb_u8(12, 12, 16)
+    } else {
+        Color::NONE
+    }));
+    visible.set_if_neq(if b.title || f.scoped() {
         Visibility::Inherited
     } else {
         Visibility::Hidden
@@ -122,6 +135,7 @@ pub(super) fn fit(
     if w.is_changed() {
         let size = w.size().max(Vec2::ONE);
         let frame = Fit::new(size);
+        border.border = UiRect::axes(px(frame.origin.x), px(frame.origin.y));
         let shift = frame.origin * 100. / size;
         panel.width = percent(100. - 2. * shift.x);
         panel.height = percent(100. - 2. * shift.y);

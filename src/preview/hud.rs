@@ -5,6 +5,8 @@ use super::*;
 mod desk;
 #[path = "dial.rs"]
 mod dial;
+#[path = "optic.rs"]
+mod optic;
 #[path = "title.rs"]
 mod title;
 use crate::menu::lettering::glyph;
@@ -187,6 +189,7 @@ pub(super) fn setup(mut cmds: Commands, mut images: ResMut<Assets<Image>>) {
             ..default()
         },
         BackgroundColor(Color::srgb_u8(12, 12, 16)),
+        BorderColor::all(Color::srgb_u8(12, 12, 16)),
         GlobalZIndex(-2),
     ));
     cmds.spawn((
@@ -547,7 +550,13 @@ impl Draw<'_> {
             let r = if s < 0 { 312 - pull } else { 325 + pull };
             self.rect(r - 1, y - 1, 5, 3, BLACK);
             self.rect(r, y, 3, 1, MOON);
-            if f.hit > 0. {
+        }
+        self.hit_ticks(f, calm);
+    }
+    fn hit_ticks(&mut self, f: &Fight, calm: bool) {
+        let (x, y) = (319, 179);
+        if f.hit > 0. {
+            for s in [-1, 1] {
                 let offset = if calm {
                     5
                 } else {
@@ -1586,6 +1595,10 @@ pub(super) fn paint(
         }
     } else {
         let front = (player.rotation * Vec3::X).xy();
+        let scoped = f.scoped();
+        if scoped {
+            d.optic(&f, &opt);
+        }
         d.bruise(&f, front, &opt);
         if !opt.calm && opt.prefs.streaks {
             d.speed(&f, front, opt.prefs.flashes);
@@ -1595,9 +1608,13 @@ pub(super) fn paint(
         if f.assisted() {
             d.print(16, 292, "ASSIST", 1, MOON);
         }
-        d.aim(&f, opt.calm);
+        if !scoped {
+            d.aim(&f, opt.calm);
+        }
         d.direction(&f, front, opt.calm);
-        d.large_sight(&opt);
+        if !scoped {
+            d.large_sight(&opt);
+        }
         d.guard_sight(&f, &opt);
         d.route(&f, &player, &opt.prefs);
         if !f.drill {

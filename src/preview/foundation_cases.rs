@@ -643,6 +643,47 @@ fn position(app: &App, player: Entity) -> Vec2 {
 }
 
 #[test]
+fn trestle_right_click_toggles_once_and_loses_the_scope_on_capture() {
+    use KeyCode::*;
+    for key in [Some(Escape), Some(F2), Some(Digit1), Some(KeyQ), None] {
+        let (mut app, _, window) = play_fixture(room("nightfall"), SPAWN);
+        keys(&mut app, &[Digit7]);
+        for _ in 0..60 {
+            frame(&mut app);
+        }
+        let mag = app.world().resource::<Fight>().supply.mag;
+        let click = |app: &mut App| {
+            let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+            mouse.reset_all();
+            mouse.press(MouseButton::Right);
+        };
+        for scoped in [true, false, true] {
+            click(&mut app);
+            for _ in 0..24 {
+                frame(&mut app);
+                assert_eq!(app.world().resource::<Fight>().scoped(), scoped);
+            }
+        }
+        if let Some(key) = key {
+            keys(&mut app, &[key]);
+        } else {
+            app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
+        }
+        frame(&mut app);
+        if key == Some(KeyQ) {
+            app.world_mut()
+                .resource_mut::<Time>()
+                .advance_by(std::time::Duration::from_millis(180));
+            frame(&mut app);
+            assert!(app.world().resource::<profile::Book>().wheel.active());
+        }
+        let f = app.world().resource::<Fight>();
+        assert!(!f.scoped() && f.supply.braced == 0.);
+        assert_eq!((f.supply.mag, f.serial), (mag, 0));
+    }
+}
+
+#[test]
 fn keyboard_diagonal_dash_slides_along_a_pillar_and_cannot_exit_a_corner() {
     use KeyCode::*;
     let mut m = step_room();

@@ -291,6 +291,26 @@ struct Control {
     hold: bool,
 }
 impl Fight {
+    fn scoped(&self) -> bool {
+        self.supply.braced > 0.
+            && self.weapon_slot() == 6
+            && self.target_slot() == 6
+            && !self.paused
+            && !self.ended()
+            && !self.drill
+            && self.route.travel_to.is_none()
+    }
+    // Both mouse axes follow the same focal length as the world camera.
+    fn optic_power(&self, opt: &Options) -> f32 {
+        if !self.scoped() {
+            return 1.;
+        }
+        if opt.calm || !opt.prefs.lens {
+            return 3.;
+        }
+        let left = self.supply.braced;
+        1. + 2. * ease(left / 0.18) * ease((3. - left) / 0.14)
+    }
     fn stage(&self) -> Stage {
         if self.hull <= 0 || self.route.timeout {
             Stage::Lost
@@ -732,6 +752,10 @@ pub(super) fn play(
     {
         book.wheel.cancel();
         f.rack.hook_requested = false;
+        if f.weapon_slot() == 6 {
+            f.supply.braced = 0.;
+            f.supply.alt = false;
+        }
     }
     if !focused {
         book.restoring = false;
@@ -810,6 +834,10 @@ pub(super) fn play(
         if let Some(sheet) = quick {
             book.wheel.cancel();
             f.rack.hook_requested = false;
+            if f.weapon_slot() == 6 {
+                f.supply.braced = 0.;
+                f.supply.alt = false;
+            }
             book.desk.show(sheet, pointer);
             if !book.title && !f.ended() {
                 f.paused = true;
@@ -1042,6 +1070,7 @@ pub(super) fn play(
         CursorGrabMode::Locked
     };
     if f.paused || resume || reset || !focused || wheel.block {
+        f.supply.braced = 0.;
         f.supply.alt = false;
         f.supply.reload = false;
         f.rack.hook_requested = false;
@@ -1071,7 +1100,7 @@ pub(super) fn play(
         f.choose_slot(slot);
     }
     if !f.ended() && !wheel.block {
-        let scale = 0.002 * (pref.sensitivity as f32 / 100.);
+        let scale = 0.002 * (pref.sensitivity as f32 / 100.) / f.optic_power(&options);
         player.rotate_z(-mouse.delta.x * scale);
         view.pitch = (view.pitch - mouse.delta.y * scale * if pref.invert { -1. } else { 1. })
             .clamp(-1.6, 1.6);

@@ -1,0 +1,149 @@
+//! The Trestle's turned steel eyepiece is cut out of the existing HUD. Inside
+//! the bore the native camera stays live, including occlusion and hit effects.
+use super::*;
+
+const X: i32 = W / 2;
+const Y: i32 = H / 2;
+
+impl Draw<'_> {
+    pub(super) fn optic(&mut self, f: &Fight, opt: &Options) {
+        // Sample pixel centres on both sides of the optical axis. Draw only
+        // the exposed spans of each ring, leaving the glass transparent.
+        for y in 0..H {
+            let dy = (y - Y) as f32 + 0.5;
+            let mut last = X;
+            let face = match y {
+                0..=70 => MIST,
+                71..=135 => press::DECK,
+                136..=216 => SHADE,
+                _ => DUSK,
+            };
+            for (r, ink) in [
+                (168, BLACK),
+                (166, SHADE),
+                (165, BLACK),
+                (157, face),
+                (155, DUSK),
+                (153, BLACK),
+                (150, if y < Y { SHADE } else { MIST }),
+                (149, if y < Y { MIST } else { EDGE }),
+                (146, BLACK),
+            ] {
+                let dx = ((r * r) as f32 - dy * dy).max(0.).sqrt().round() as i32;
+                self.rect(X - last, y, last - dx, 1, ink);
+                self.rect(X + dx, y, last - dx, 1, ink);
+                last = dx;
+                if dx == 0 {
+                    break;
+                }
+            }
+        }
+
+        // Chamfered rail clamps with a slotted pin at each diagonal.
+        for s in [-1, 1] {
+            let x = |d: i32| if s < 0 { X - 1 - d } else { X + d };
+            for v in [-1, 1] {
+                let y = if v < 0 { Y - 115 } else { Y + 114 };
+                let p = x(114);
+                self.disk(p, y, 5, BLACK);
+                self.disk(p, y, 4, press::BRONZE);
+                self.rect(p - 1, y - 3, 3, 1, press::HONEY);
+                self.line(IVec2::new(p - 2, y + 2), IVec2::new(p + 2, y - 2), DUSK);
+            }
+            self.cut(
+                &[
+                    (x(156), Y - 20),
+                    (x(178), Y - 20),
+                    (x(195), Y - 10),
+                    (x(195), Y + 9),
+                    (x(178), Y + 19),
+                    (x(156), Y + 19),
+                ],
+                DUSK,
+            );
+            let edge = |a, b| x(a).min(x(b));
+            self.rect(edge(156, 178), Y - 20, 23, 2, MIST);
+            self.rect(edge(157, 189), Y - 9, 33, 18, BLACK);
+            self.rect(edge(155, 157), Y - 12, 3, 24, press::LIVERY);
+            for k in 0..3 {
+                let d = 161 + 6 * k;
+                self.rect(edge(d, d + 2), Y + 12, 3, 5, SHADE);
+            }
+        }
+        self.print(X - 181, Y - 4, "3X", 1, MOON);
+        // Each bar on the opposite clamp burns down over one second of brace.
+        for k in 0..3 {
+            let height = (12. * sat(f.supply.braced - k as f32)).ceil() as i32;
+            self.rect(X + 163 + k * 8, Y - 6, 5, 12, SHADE);
+            self.rect(X + 163 + k * 8, Y + 6 - height, 5, height, press::SUN);
+        }
+
+        // Fine black wires above bone edges stay visible over soot and lamps.
+        // Leave the centre open for hit ticks and the parry signal.
+        for sign in [-1, 1] {
+            let at = |d: i32| if sign < 0 { -d - 1 } else { d };
+            let start = at(12).min(at(146));
+            self.rect(X + start, Y - 1, 135, 2, BLACK);
+            self.rect(X - 1, Y + start, 2, 135, BLACK);
+            self.rect(X + start, Y, 135, 1, MOON);
+            self.rect(X, Y + start, 1, 135, MOON);
+            // At full power, one interval spans a 1 m target at 100 m.
+            let step =
+                (H as f32 * 0.5 * 3.) / (0.5 * PerspectiveProjection::default().fov).tan() * 0.01;
+            for k in 2..=10 {
+                let d = at((k as f32 * step).round() as i32);
+                let h = if k % 5 == 0 { 7 } else { 3 };
+                self.rect(X + d - 1, Y - h, 3, 2 * h, BLACK);
+                self.rect(X + d, Y - h + 1, 1, 2 * h - 2, MOON);
+                self.rect(X - h, Y + d - 1, 2 * h, 3, BLACK);
+                self.rect(X - h + 1, Y + d, 2 * h - 2, 1, MOON);
+            }
+            let shoulder = at(133).min(at(146));
+            self.rect(X + shoulder, Y - 2, 14, 4, BLACK);
+            self.rect(X + shoulder, Y - 1, 14, 2, press::LIVERY);
+        }
+        let r = if opt.prefs.large_sight { 2 } else { 1 };
+        self.rect(X - r - 1, Y - r - 1, 2 * r + 2, 2 * r + 2, BLACK);
+        self.rect(X - r, Y - r, 2 * r, 2 * r, BONE);
+        self.hit_ticks(f, opt.calm);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optic_leaves_live_glass_and_one_center_mark_in_every_palette() {
+        let f = Fight::default();
+        for palette in EDITIONS {
+            for large in [false, true] {
+                let mut opt = Options::default();
+                opt.prefs.large_sight = large;
+                let mut pixels = vec![0; (W * H * 4) as usize];
+                Draw(&mut pixels, palette, large).optic(&f, &opt);
+                let pixel = |x, y| {
+                    let i = ((y * W + x) * 4) as usize;
+                    &pixels[i..i + 4]
+                };
+                for (x, y) in [(0, 0), (W - 1, H - 1), (X - 148, Y - 3), (X + 2, Y + 147)] {
+                    assert_eq!(pixel(x, y), palette.rgba(BLACK));
+                }
+                for (x, y) in [
+                    (X - 8, Y - 1),
+                    (X + 6, Y - 1),
+                    (X - 100, Y - 100),
+                    (X + 100, Y + 100),
+                ] {
+                    assert_eq!(pixel(x, y)[3], 0);
+                }
+                let r = if large { 2 } else { 1 };
+                for x in X - r..X + r {
+                    for y in Y - r..Y + r {
+                        assert_eq!(pixel(x, y), palette.rgba(BONE));
+                    }
+                }
+            }
+        }
+    }
+}

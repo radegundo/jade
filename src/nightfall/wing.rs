@@ -1,184 +1,294 @@
-//! Left glove, in millimetres. Each finger has two driven sections and a
-//! fixed last bend. All joints are local to the same wrist as the sleeve.
+//! Heron Line folding shield. All four moving meshes use the original
+//! near-camera rig. Measurements are millimetres. Nothing drives aim or hits.
 use super::{geo::*, *};
 
-// Open, the back of the hand faces the player. The thumb reaches to the
-// right. Axes are arranged from the thumb tip to the little finger tip.
-struct Digit {
-    root: [f32; 3],
-    lengths: [f32; 2],
-    radius: f32,
-    angles: [f32; 2],
-}
-const DIGITS: [Digit; 5] = [
-    Digit {
-        root: [32., 19., -3.],
-        lengths: [32., 31.],
-        radius: 14.,
-        angles: [28., -7.],
-    },
-    Digit {
-        root: [36., 62., -1.],
-        lengths: [36., 37.],
-        radius: 11.6,
-        angles: [68., 74.],
-    },
-    Digit {
-        root: [11., 68., 1.],
-        lengths: [39., 44.],
-        radius: 12.,
-        angles: [85., 91.],
-    },
-    Digit {
-        root: [-15., 65., 0.],
-        lengths: [36., 39.],
-        radius: 11.5,
-        angles: [101., 108.],
-    },
-    Digit {
-        root: [-38., 56., -4.],
-        lengths: [29., 30.],
-        radius: 10.1,
-        angles: [119., 127.],
-    },
-];
-pub(super) const N: usize = DIGITS.len() * 2;
+pub(super) const N: usize = 2;
+const RAKE: f32 = 0.07;
 
-// A six-sided section viewed along -Y. The wide upper face carries the
-// principal value. Cut the other five planes into light and shadow.
-fn section(x: f32, y: f32, z: f32, w: f32, d: f32) -> [Vec3; 6] {
-    [
-        [-0.62, 1.],
-        [0.46, 1.],
-        [1., 0.28],
-        [0.86, -0.79],
-        [-0.57, -1.],
-        [-1., -0.13],
-    ]
-    .map(|[a, b]| Vec3::new(x + a * w, y, z + b * d))
+// Closed rings run from the back to the front of a forging. Left and right
+// plates are mirror images, so walk the left rim in the opposite direction.
+fn forge<const M: usize>(
+    g: &mut Geo,
+    rings: &[[Vec3; M]],
+    bands: &[[Ink; M]],
+    back: Ink,
+    front: Ink,
+) {
+    let base = rings[0];
+    let mirrored = (base[1].x - base[0].x) * (base[2].y - base[0].y)
+        < (base[1].y - base[0].y) * (base[2].x - base[0].x);
+    shell(g, rings, bands, back, front, mirrored);
 }
 
-fn skin(g: &mut Geo, rings: &[[Vec3; 6]], tones: &[[Ink; 6]], cap: Ink) {
-    debug_assert_eq!(rings.len(), tones.len() + 1);
-    let mut bottom = rings[0];
-    bottom.reverse();
-    g.face(&bottom, BLACK);
-    for (pair, band) in rings.windows(2).zip(tones) {
+fn shell<const M: usize>(
+    g: &mut Geo,
+    rings: &[[Vec3; M]],
+    bands: &[[Ink; M]],
+    back: Ink,
+    front: Ink,
+    mirrored: bool,
+) {
+    debug_assert_eq!(rings.len(), bands.len() + 1);
+    let mut base = rings[0];
+    if !mirrored {
+        base.reverse();
+    }
+    g.face(&base, back);
+    for (pair, band) in rings.windows(2).zip(bands) {
         for (i, &ink) in band.iter().enumerate() {
-            let j = (i + 1) % 6;
-            g.face(&[pair[0][i], pair[0][j], pair[1][j], pair[1][i]], ink);
+            let j = (i + 1) % M;
+            let mut face = [pair[0][i], pair[0][j], pair[1][j], pair[1][i]];
+            if mirrored {
+                face.reverse();
+            }
+            g.face(&face, ink);
         }
     }
-    g.face(rings.last().unwrap(), cap);
+    let mut cap = *rings.last().unwrap();
+    if mirrored {
+        cap.reverse();
+    }
+    g.face(&cap, front);
 }
 
-const LEATHER: [Ink; 6] = [BLACK, SHADE, BLACK, BLACK, BLACK, DECK];
+// Each outline vertex has its own inner cut so the steel band keeps its
+// weight around both the sharp keel and the long, nearly vertical sides.
+fn plate(g: &mut Geo, profile: [[f32; 4]; 6], silver: [Ink; 6], z: f32) {
+    let path = |cut: f32, depth: f32| {
+        profile.map(|[x, y, a, b]| Vec3::new(x + (a - x) * cut, y + (b - y) * cut, z + depth))
+    };
+    forge(
+        g,
+        &[
+            path(1., -12.),
+            path(0., -7.),
+            path(0., 6.),
+            path(0.51, 11.),
+            path(0.81, 11.),
+            path(1., 7.),
+        ],
+        &[
+            [MIST, DECK, SHADE, MIST, DECK, SHADE],
+            [BLACK, DUSK, BLACK, DUSK, BLACK, DUSK],
+            silver,
+            [SHADE, DUSK, SHADE, SHADE, DUSK, SHADE],
+            [BLACK; 6],
+        ],
+        DECK,
+        WINE,
+    );
+}
+
+fn stamp<const M: usize>(g: &mut Geo, path: [[f32; 2]; M], bottom: f32, top: f32, ink: Ink) {
+    let ring = |z| path.map(|[x, y]| Vec3::new(x, y, z));
+    let (reverse, face) = if top < 0. { (ink, BLACK) } else { (BLACK, ink) };
+    forge(g, &[ring(bottom), ring(top)], &[[DUSK; M]], reverse, face);
+}
 
 pub(super) fn gauntlet() -> Geo {
     let mut g = Geo::default();
-    // A broad, tapered bone strip faces the sky. The underside stays dark.
-    // The wrist swells briefly at the binding, then narrows into the heel.
-    skin(
+    plate(
         &mut g,
-        &[
-            section(-157., -134., 77., 86., 50.),
-            section(-23., -29., 11., 52., 34.),
-            section(-21., -25., 10., 55., 38.),
-            section(-9., -9., 4., 49., 33.),
-            section(-4., -5., 2., 41., 25.),
-            section(0., 8., 0., 37., 20.),
-            section(1., 36., -1., 51., 20.),
-            section(0., 57., -2., 52., 15.),
-            section(4., 68., -3., 37., 12.),
+        [
+            [0., -109., 0., -85.],
+            [53., -68., 42., -55.],
+            [42., 88., 32., 73.],
+            [0., 106., 0., 85.],
+            [-42., 88., -32., 73.],
+            [-53., -68., -42., -55.],
         ],
+        [MIST, DECK, EDGE, MOON, MIST, EDGE],
+        0.,
+    );
+    // A dark spine takes the blow on the reverse. The lower rail continues
+    // under the shield, keeping the folded plates clear of the forearm.
+    stamp(
+        &mut g,
+        [
+            [0., -91.],
+            [25., -63.],
+            [20., 60.],
+            [0., 85.],
+            [-20., 60.],
+            [-25., -63.],
+        ],
+        -18.,
+        -10.,
+        SHADE,
+    );
+    // The core of the arm runs along +Y. Use transverse sections in X,Z.
+    let tube = |x: f32, y: f32, z: f32, w: f32, d: f32| {
+        [
+            [-0.65, 1.],
+            [0.67, 1.],
+            [1., 0.14],
+            [0.52, -1.],
+            [-0.71, -1.],
+            [-1., -0.05],
+        ]
+        .map(|[a, b]| Vec3::new(x + w * a, y - w * a * 0.20, z + d * b))
+    };
+    let rings = [
+        tube(-161., -207., -34., 70., 44.),
+        tube(-72., -117., -49., 42., 26.),
+        tube(-66., -110., -49., 46., 28.),
+        tube(-41., -82., -53., 37., 26.),
+        tube(0., -12., -31., 27., 20.),
+    ];
+    shell(
+        &mut g,
+        &rings,
         &[
-            [BONE, WINE, BLACK, BLACK, BLACK, MOON],
-            [BLACK, DUSK, BLACK, BLACK, BLACK, SHADE],
-            [WINE, BLACK, BLACK, BLACK, WINE, LIVERY],
-            [LIVERY, WINE, BLACK, BLACK, WINE, WINE],
-            LEATHER,
-            [BLACK, SHADE, BLACK, BLACK, DUSK, DUSK],
-            LEATHER,
-            [DUSK, BLACK, BLACK, BLACK, BLACK, DECK],
+            [SHADE, BLACK, BLACK, SHADE, DUSK, MOON],
+            [BLACK, DUSK, BLACK, DUSK, DUSK, BLACK],
+            [WINE, BLACK, DUSK, WINE, BLACK, LIVERY],
+            [BLACK, DUSK, BLACK, DUSK, BLACK, SHADE],
         ],
         BLACK,
+        BLACK,
+        false,
     );
+    // Each wing turns on a raked through-pin. Its steel shoulders bridge
+    // the joint when the panel folds away from the enamelled face.
+    for sign in [-1., 1.] {
+        let pin = |y: f32, r: f32| {
+            [
+                [-0.52, 1.],
+                [0.52, 1.],
+                [1., 0.],
+                [0.52, -1.],
+                [-0.52, -1.],
+                [-1., 0.],
+            ]
+            .map(|[a, b]| Vec3::new(sign * (48. - y * RAKE.tan()) + a * r, y, -10. + b * r))
+        };
+        shell(
+            &mut g,
+            &[pin(-64., 9.), pin(-46., 9.), pin(54., 9.), pin(75., 9.)],
+            &[
+                [DUSK, DECK, MIST, EDGE, DECK, DUSK],
+                [BLACK, DUSK, SHADE, DUSK, SHADE, BLACK],
+                [DUSK, DECK, MIST, EDGE, DECK, DUSK],
+            ],
+            BLACK,
+            MIST,
+            false,
+        );
+    }
     g
 }
 
-/// A single low ridge over the metacarpals. The leather folds against the
-/// back of the hand as the wrist turns in on a dash.
+/// The original centre carriage now carries the moon and a barred feather.
+/// They are inlaid into the enamel, with their own cut sides and end caps.
 pub(super) fn knuckles() -> Geo {
     let mut g = Geo::default();
-    skin(
+    let moon = |r: f32, z: f32| {
+        [
+            [-0.42, -1.],
+            [0.42, -1.],
+            [1., -0.42],
+            [1., 0.42],
+            [0.42, 1.],
+            [-0.42, 1.],
+            [-1., 0.42],
+            [-1., -0.42],
+        ]
+        .map(|[x, y]| Vec3::new(r * x, 52. + r * y, z))
+    };
+    forge(
         &mut g,
+        &[moon(19., 5.), moon(19., 11.), moon(16., 15.)],
         &[
-            section(-8., -35., 2., 10., 6.),
-            section(0., -6., 4., 42., 8.),
-            section(1., 5., 2., 41., 7.),
-            section(4., 10., -4., 33., 5.),
-        ],
-        &[
-            [DUSK, BLACK, BLACK, BLACK, BLACK, BLACK],
-            [BLACK, BLACK, BLACK, BLACK, BLACK, DUSK],
-            [DECK, SHADE, BLACK, BLACK, BLACK, SHADE],
+            [BLACK; 8],
+            [DUSK, BLACK, SHADE, EDGE, MOON, EDGE, DUSK, BLACK],
         ],
         BLACK,
+        SUN,
+    );
+    // One barred flight feather. The dark gap down the centre makes the
+    // shaft readable even when the shield rocks away from the viewer.
+    stamp(
+        &mut g,
+        [[-29., -7.], [-13., 11.], [22., 29.], [3., -1.]],
+        5.,
+        12.,
+        BONE,
+    );
+    stamp(
+        &mut g,
+        [[-31., -27.], [-27., -14.], [-1., -8.], [-12., -26.]],
+        5.,
+        12.,
+        BONE,
+    );
+    stamp(
+        &mut g,
+        [[-31., -44.], [-31., -34.], [-15., -32.], [-23., -43.]],
+        5.,
+        12.,
+        MOON,
+    );
+    stamp(
+        &mut g,
+        [[3., -16.], [29., 25.], [29., 3.], [16., -12.]],
+        5.,
+        12.,
+        MOON,
+    );
+    stamp(
+        &mut g,
+        [[-15., -44.], [0., -23.], [16., -18.], [2., -36.]],
+        5.,
+        12.,
+        EDGE,
+    );
+    stamp(
+        &mut g,
+        [[-32., -61.], [-14., -31.], [-18., -48.], [-28., -64.]],
+        5.,
+        12.,
+        MOON,
     );
     g
 }
 
 pub(super) fn clench(brace: f32) -> Transform {
-    Transform::from_xyz(0., 51., 12.).with_rotation(Quat::from_rotation_x(0.16 * brace))
-}
-
-// The rig calls these children leaves. The thumb's distal axis points
-// below its proximal axis. All four other fingertips point above theirs.
-fn joint(i: usize) -> (&'static Digit, bool) {
-    (&DIGITS[i / 2], if i < 2 { i == 0 } else { i % 2 == 1 })
+    Transform::from_xyz(0., 0., -2. * brace)
 }
 
 pub(super) fn leaf(i: usize) -> Geo {
     let mut g = Geo::default();
-    let (digit, tip) = joint(i);
-    let r = digit.radius;
-    let [base, end] = digit.lengths;
-    if tip {
-        // A blunt, downturned end with a narrow crest of reflected red.
-        skin(
-            &mut g,
-            &[
-                section(0., -0.43 * r, -0.5, 0.76 * r, 0.69 * r),
-                section(0., 0.31 * r, 0., r, r),
-                section(0., 0.57 * end, -0.07 * r, 0.92 * r, 0.95 * r),
-                section(0., end, -0.44 * r, 0.83 * r, 0.54 * r),
-            ],
-            &[
-                [BLACK; 6],
-                [WINE, BLACK, BLACK, BLACK, BLACK, SHADE],
-                [LIVERY, WINE, BLACK, BLACK, BLACK, WINE],
-            ],
-            BLACK,
-        );
-    } else {
-        skin(
-            &mut g,
-            &[
-                section(0., -0.7 * r, 0., 0.89 * r, 0.89 * r),
-                section(0., 0.23 * base, 0., r, 1.08 * r),
-                section(0., base - 0.18 * r, 0., 0.91 * r, r),
-                section(0., base + 0.42 * r, 0., 0.76 * r, 0.65 * r),
-            ],
-            &[
-                [DUSK, BLACK, BLACK, BLACK, BLACK, DECK],
-                LEATHER,
-                [BLACK; 6],
-            ],
-            BLACK,
-        );
-    }
-    // Local +X always points down a bone, including during the curl.
-    g.rotate(Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2));
+    let s = if i == 0 { 1. } else { -1. };
+    let edge = if i == 0 { EDGE } else { MOON };
+    plate(
+        &mut g,
+        [
+            [1., -69., 6., -47.],
+            [22., -51., 12., -41.],
+            [46., -7., 32., -3.],
+            [55., 58., 39., 49.],
+            [43., 72., 34., 58.],
+            [1., 90., 6., 69.],
+        ]
+        .map(|[x, y, a, b]| [x, s * y, a, s * b]),
+        [MIST, MIST, edge, MOON, edge, DECK],
+        10.,
+    );
+    // Stagger the two inset railway stripes. They unfold with each plate.
+    stamp(
+        &mut g,
+        [[6., s * 38.], [38., s * 23.], [36., s * 10.], [6., s * 23.]],
+        15.,
+        19.,
+        MIST,
+    );
+    stamp(
+        &mut g,
+        [[6., s * 12.], [30., s], [24., -s * 11.], [6., -s * 3.]],
+        15.,
+        19.,
+        EDGE,
+    );
     g
 }
 
@@ -191,7 +301,7 @@ fn travel(f: &Fight) -> (f32, f32) {
         return (open, 1.);
     };
     // A bolt can be caught on the very tick the button goes down. The
-    // held image must already show the entire palm open. Take up
+    // held image must already show both side plates locked. Take up
     // the missing travel once, then let the recoil run in real time.
     let impact = f.age - hit;
     (open.max(0.088 + impact), impact)
@@ -217,20 +327,18 @@ pub(super) fn wrist(f: &Fight, calm: bool, brace: f32) -> Option<Transform> {
     if calm || (a >= 0.49 && brace <= 0.) || (f.ended() && !finishing) {
         return None;
     }
-    // Lead with the heel. The hand comes up partly curled, flattens against
-    // the bolt, yields towards the eye and follows the return into depth.
-    let lift = ease((a + 0.012) / 0.075) * tail((a - 0.192).max(0.), 0.216);
-    let wind = ease(a / 0.019) * tail((a - 0.019).max(0.), 0.047);
-    let snap = ease(t / 0.035) * tail((t - 0.035).max(0.), 0.083);
-    let push = ease((t - 0.061) / 0.045) * tail((t - 0.112).max(0.), 0.126);
-    let roll = -0.43 + 0.31 * lift + 0.37 * brace + 0.21 * snap - 0.09 * push;
+    let lift = ease((a + 0.005) / 0.069) * tail((a - 0.195).max(0.), 0.20);
+    let wind = ease(a / 0.025) * tail((a - 0.025).max(0.), 0.044);
+    let snap = ease(t / 0.038) * tail((t - 0.038).max(0.), 0.080);
+    let push = ease((t - 0.066) / 0.046) * tail((t - 0.115).max(0.), 0.115);
+    let roll = -0.56 + 0.45 * lift + 0.33 * brace + 0.21 * snap - 0.12 * push;
     let pos = Vec3::new(
-        -250. + 59. * brace + 93. * lift - 16. * wind - 17. * snap + 19. * push,
-        -266. + 104. * brace + 201. * lift + 36. * wind - 11. * snap + 12. * push,
-        -370. - 38. * brace - 18. * lift + 47. * wind + 29. * snap - 51. * push,
+        -266. + 66. * brace + 84. * lift - 21. * wind - 22. * snap + 12. * push,
+        -295. + 149. * brace + 266. * lift + 23. * wind - 6. * snap + 15. * push,
+        -382. - 38. * brace - 78. * lift + 29. * wind + 34. * snap - 48. * push,
     );
-    let pitch = 0.06 - 0.43 * lift - 0.34 * brace - 0.13 * snap - 0.11 * push;
-    let yaw = 0.2 - 0.12 * lift - 0.52 * brace + 0.23 * wind + 0.15 * push;
+    let pitch = 0.20 - 0.29 * lift - 0.34 * brace - 0.10 * snap - 0.16 * push;
+    let yaw = 0.45 - 0.24 * lift - 0.19 * brace + 0.33 * wind + 0.18 * snap;
     Some(
         Transform::from_translation(pos * 0.00018)
             .with_scale(Vec3::splat(0.00018))
@@ -240,89 +348,69 @@ pub(super) fn wrist(f: &Fight, calm: bool, brace: f32) -> Option<Transform> {
 
 pub(super) fn spread(f: &Fight, i: usize, brace: f32) -> Transform {
     let (a, t) = travel(f);
-    let (digit, tip) = joint(i);
-    let finger = i / 2;
-    // The middle finger leads the block. The little finger starts the
-    // recovery. Keep the two sections on one hinge throughout both arcs.
-    let lag = (finger as f32 - 2.).abs() * 0.005;
-    let close_at = 0.213 - 0.011 * finger as f32;
-    let open = ease((a + 0.004 - lag) / 0.066) * tail(a - close_at, 0.119) * (1. - brace);
-    let shock = ease((t - lag) / 0.04) * tail((t - 0.04).max(0.), 0.092);
-    let fold = 1. - open;
-    // The thumb opposes the four knuckles, closing across the index
-    // instead of hooking down and leaving a gap under the fist.
-    let closed = if finger == 0 { [68., 109.] } else { [90.; 2] };
-    let angles = [0, 1].map(|j| {
-        let start = digit.angles[j];
-        (start + (closed[j] - start) * fold).to_radians()
-    });
-    let curl = if finger == 0 {
-        1.16
+    let lag = i as f32 * 0.006;
+    let deploy = ease((a - 0.012 - lag) / 0.056) * tail(a - 0.195 - lag, 0.115);
+    let hit = ease((t - lag) / 0.035) * tail((t - 0.035).max(0.), 0.07);
+    let fold = 1.18 * (1. - deploy) + 0.085 - 0.23 * brace + 0.29 * hit;
+    let (axis, rake) = if i == 0 {
+        (48., RAKE)
     } else {
-        0.98 + finger as f32 * 0.052
+        (-48., std::f32::consts::PI - RAKE)
     };
-    let bend = 0.035 + curl * fold + 0.13 * shock;
-    let base = Quat::from_rotation_z(angles[0]) * Quat::from_rotation_y(bend);
-    let root = Vec3::from_array(digit.root);
-    if tip {
-        let joint = root + base * (Vec3::X * digit.lengths[0]);
-        let hook = if finger == 0 { -0.42 } else { 0.99 };
-        let turn = Quat::from_rotation_z(angles[1])
-            * Quat::from_rotation_y(bend + 0.29 + hook * fold + 0.14 * shock);
-        Transform::from_translation(joint).with_rotation(turn)
-    } else {
-        Transform::from_translation(root).with_rotation(base)
-    }
+    Transform::from_xyz(axis, 0., -10.)
+        .with_rotation(Quat::from_rotation_z(rake) * Quat::from_rotation_y(fold))
 }
 
 #[cfg(test)]
-mod glove_tests {
+mod shield_tests {
     use super::*;
 
     #[test]
-    fn both_halves_share_one_joint_through_the_whole_counter() {
+    fn both_plates_stay_on_their_pins_and_lock_before_the_window_ends() {
         let mut f = Fight::default();
         f.guard.raised_at = Some(0.);
-        for tick in 0..50 {
-            f.age = tick as f32 * DT;
-            for brace in [0., 0.5, 1.] {
-                for (finger, digit) in DIGITS.iter().enumerate() {
-                    let i = finger * 2;
-                    let j = if finger == 0 { i + 1 } else { i };
-                    let base = spread(&f, j, brace);
-                    let tip = spread(&f, j ^ 1, brace);
-                    let end = base.transform_point(Vec3::X * digit.lengths[0]);
-                    assert!(end.distance(tip.translation) < 0.001);
+        for i in 0..N {
+            let mount = spread(&f, i, 0.).translation;
+            for tick in 0..50 {
+                f.age = tick as f32 * DT;
+                let panel = spread(&f, i, 0.);
+                let out = panel.rotation * Vec3::X;
+                assert_eq!(mount, panel.translation);
+                if (9..i32::from(counter::OPEN)).contains(&tick) {
+                    assert!(out.x.abs() > 0.98 && out.z.abs() < 0.1);
+                }
+                if tick == 0 || tick >= 40 {
+                    assert!(out.z < -0.9);
                 }
             }
         }
     }
 
     #[test]
-    fn open_glove_has_four_separate_fingers_and_an_opposing_thumb() {
+    fn full_shield_leaves_the_sight_clear_and_low_motion_hides_it() {
         let mut f = Fight::default();
         f.guard.raised_at = Some(0.);
-        // At 120 Hz the hand is already spread by the ninth tick.
-        // Project each tip in pixels relative to the 320 x 180 sight.
+        f.age = 0.1;
+        let grip = wrist(&f, false, 0.).unwrap();
         let focal = 90. / (PerspectiveProjection::default().fov * 0.5).tan();
-        for tick in 9..counter::OPEN {
-            f.age = f32::from(tick) * DT;
-            let grip = wrist(&f, false, 0.).unwrap();
-            let tip = |i: usize| {
-                let t = spread(&f, i, 0.);
-                let end = Vec3::X * DIGITS[i / 2].lengths[1];
-                let p = grip.transform_point(t.transform_point(end));
-                p.xy() * (focal / -p.z)
-            };
-            let [index, middle, ring, little] = [3, 5, 7, 9].map(tip);
-            let thumb = tip(0);
-            assert!(thumb.x < -24. && thumb.x > index.x);
-            assert!(thumb.y < index.y - 20.);
-            assert!(index.x > middle.x + 12.);
-            assert!(middle.x > ring.x + 12.);
-            assert!(ring.x > little.x + 12.);
-            assert!(middle.y > index.y && middle.y > ring.y && ring.y > little.y);
-        }
+        let outer = |i| {
+            let rail = spread(&f, i, 0.);
+            let p = grip.transform_point(rail.transform_point(Vec3::X * 55.));
+            p.x * focal / -p.z
+        };
+        let (right, left) = (outer(0), outer(1));
+        assert!(right < -28. && left > -160. && right - left > 80.);
+        let moon = grip.transform_point(clench(0.).transform_point(Vec3::new(0., 52., 15.)));
+        assert!(moon.y > 0.);
+        assert!(wrist(&f, true, 0.).is_none());
+        f.guard.raised_at = None;
+        f.dash_age = 0.145;
+        let brace = recovery(&f, &Options::default());
+        let dash = wrist(&f, false, brace).unwrap();
+        let moon = dash.transform_point(clench(brace).transform_point(Vec3::new(0., 52., 15.)));
+        let y = 90. + moon.y * focal / moon.z;
+        assert!((105.0..154.0).contains(&y));
+        assert!(wrist(&f, true, brace).is_none());
     }
 }
 

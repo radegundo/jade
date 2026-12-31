@@ -1,0 +1,62 @@
+# Nightfall Preview
+
+Build from the repository root with the same dependencies as the [regular game](../README.md#play).
+
+```sh
+cargo run --release --locked --features preview -- --nightfall-menu
+```
+
+By default, progress and settings go to the `preview087` slot. Omit `--features preview` to play the regular game. Both builds respect explicit save path overrides.
+
+**V** at the title reduces motion. Combat has rapid flashes. **F2** opens controls, captions, and the audio mixer. **F3** opens Practice.
+
+## Try a hunt
+
+From the title, press **F3**, then **1** and **Enter** to face Stilt’s crew. Fire to start. Try letting Stilt set its foot, then dash sideways as the bill comes down.
+
+In Practice, **↑ ↓** select a station. **← →** change the lead enemy and its two wingmen. Pick **Classic** for the campaign enemies or **Hunt / Original** to let them roam. **Tab** toggles limited ammo. Practice runs leave campaign records alone.
+
+| Key | Crew | Members in rotation |
+| --- | --- | --- |
+| 1 | Pursuit | 01 Stilt · 02 Spur · 03 Toll · 04 Shears |
+| 2 | Air | 05 Wick · 06 Needle · 07 Shroud · 08 Chime |
+| 3 | Heavy machinery | 09 Surveyor · 10 Welder · 11 Switchman · 12 Pile Driver |
+| 4 | Support and boss | 13 Tender · 14 Lattice · 15 Magpie · 16 Turntable |
+
+## Stay alive
+
+- **E** or the **rear thumb button** raises the shield. Face a close bolt and tap to return it. Each successful parry restores 20 health up to 100.
+- **Space** dashes. Hold through landing to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity.
+- **F** sends a hook from the left wrist with any weapon. Aim at an enemy or the scenery to pull yourself forward. A successful enemy latch briefly slows the action.
+- **R** reloads. **LOAD** shows progress and **READY** confirms the magazine seated. **R LOAD** means you still have spare rounds. **EMPTY** means you need a close dodge or a crate. Practice starts with unlimited reserves. In limited mode, gold-striped supply crates feed your current weapon and the hungriest other gun. Look for five crates per station. They return after 18 seconds.
+- **Backspace** retries. **F5** opens controls. Select an action and press Enter, then a key or mouse button. Enter confirms a swap. Escape cancels.
+
+## Fire and switch
+
+Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the last gun. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current gun. Escape cancels.
+
+| Slot | Gun | Right click |
+| --- | --- | --- |
+| 1 | Kestrel | Fan up to three rounds |
+| 2 | Grapnel | Fire both barrels through a narrow choke |
+| 3 | Riveter | Spend three rounds to pin a target |
+| 4 | Furnace | Detonate the oldest live rocket |
+| 5 | Dynamo | Clear nearby incoming bolts |
+| 6 | Sawbill | Redirect a flying disc toward the sight |
+| 7 | Trestle | Brace for a closer sight picture |
+| 8 | Bellows | Kick backward to make space |
+
+## Break a volley
+
+In **Steam Siding**, press **2** then **→** three times for Chime. Start the fight and listen for three impacts. On the second run, equip the Riveter in slot **3**. Pin Chime with right click just after its first shot. The other two stay in the gun, but the first can still hit you.
+
+When a machine sees you, nearby allies may turn toward your last position. Break sight and take another route. They have to find you again to aim.
+
+## Test the build
+
+```sh
+cargo test --locked --features preview
+cargo clippy --locked --features preview --all-targets -- -D warnings
+```
+
+[Recordings and score](../audio/CREDITS.md) · [Enemy cues](../audio/hunt/CREDITS.md)

@@ -2,6 +2,7 @@
 
 <p align="center">
   <a href="#play">Play</a> ·
+  <a href="docs/Preview.md">Preview</a> ·
   <a href="docs/Nightfall.md">Controls and stations</a> ·
   <a href="https://github.com/radegundo/jade-ed">Map editor</a> ·
   <a href="#releases">Releases</a>
@@ -26,6 +27,16 @@ cargo run --release --locked -- --nightfall-menu
 Choose **New run**. Move with **WASD**, aim with the mouse and fire with **left click**. Press **Q** to switch guns. Tap **Space** to dash or hold it with a direction through landing to slide.
 
 Combat has rapid flashes and camera movement. Press **V** at the title for **Low Motion**. Open **F2 → View** to adjust individual effects.
+
+## Preview
+
+Try all eight weapons against 16 machines in Practice. Catch a bolt to recover health or dash through danger to earn ammunition. The Preview uses a separate save slot by default.
+
+```sh
+cargo run --release --locked --features preview -- --nightfall-menu
+```
+
+Press **F3**, then **1** and **Enter** to meet Stilt. Hold **Q** to choose a weapon. See [the field guide](docs/Preview.md) for all four crews, weapon abilities, and key bindings.
 
 ## Combat and editing
 

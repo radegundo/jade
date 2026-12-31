@@ -32,7 +32,7 @@ In Practice, **↑ ↓** select a station. **← →** change the lead enemy and
 - **Weapon jumps** cost health, even with unlimited ammunition. Face the floor and fire Grapnel (2) for a low kick costing 6 health. Blast the floor or a wall nearby with Furnace (4) for a higher jump costing 20. A remote detonation works within reach. Cover blocks the blast. Both can kill you.
 - **F** sends a hook from the left wrist with any weapon. Aim at an enemy or the scenery to pull yourself forward. An enemy latch briefly slows the action. The six brass marks at the wrist refill in 0.85 seconds after a pull ends, or 0.33 seconds after a miss. A click means the hook is ready. Changing weapons keeps the wait.
 - **R** reloads. **LOAD** shows progress and **READY** confirms the magazine seated. **R LOAD** means you still have spare rounds. **EMPTY** means you need a close dodge or a crate. Practice starts with unlimited reserves. In limited mode, gold-striped supply crates feed your current weapon and the hungriest other gun. Look for five crates per station. They return after 18 seconds.
-- **Backspace** retries. **F5** opens controls. Select an action and press Enter, then a key or mouse button. Enter confirms a swap. Escape cancels.
+- **Backspace** retries. **F5** opens controls. Select an action and press Enter, then a key or mouse button. Enter confirms a swap. Escape cancels. Once you remap an action, Preview keeps its controls in `desk-movement.json` so you can switch back to an older build without changing its bindings.
 
 ## Fire and switch
 

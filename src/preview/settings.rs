@@ -312,6 +312,9 @@ impl Default for Prefs {
     }
 }
 impl Prefs {
+    pub(super) fn stores_movement(&self) -> bool {
+        self.movement.is_some()
+    }
     fn explicit(&self) -> [Option<u8>; ACTIONS.len()] {
         let mut keys = [None; ACTIONS.len()];
         keys[..self.keys.len()].copy_from_slice(&self.keys.map(Some));
@@ -437,7 +440,7 @@ impl Prefs {
         }
         debug_assert!(self.valid());
     }
-    fn swap_keys(&mut self, row: usize, other: usize) {
+    pub(super) fn swap_keys(&mut self, row: usize, other: usize) {
         self.change(row, self.key(ACTIONS[other]), Some(other));
     }
     fn owner(&self, key: u8) -> Option<usize> {

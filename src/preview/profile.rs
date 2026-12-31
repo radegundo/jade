@@ -193,7 +193,11 @@ pub(crate) struct Book {
     pub content_changed: bool,
     prefs: settings::Prefs,
     original_prefs: Option<Vec<u8>>,
+    movement_desk: bool,
 }
+// Older Previews refuse unknown fields. Keep their desk readable and
+// isolated once a remap stores the extra movement actions.
+const MOVEMENT_DESK: &str = "desk-movement.json";
 impl Book {
     pub(super) fn open(enabled: bool) -> Self {
         if !enabled {
@@ -234,6 +238,7 @@ impl Book {
             content_changed: false,
             prefs: default(),
             original_prefs: None,
+            movement_desk: false,
         };
         if let Some(p) = &b.file {
             match read_existing(p) {
@@ -267,7 +272,14 @@ impl Book {
             }
         }
         if let Some(path) = &b.file {
-            match read_existing(&path.with_file_name("desk.json")) {
+            let candidate = match read_existing(&path.with_file_name(MOVEMENT_DESK)) {
+                Ok(None) => read_existing(&path.with_file_name("desk.json")),
+                newer => {
+                    b.movement_desk = true;
+                    newer
+                }
+            };
+            match candidate {
                 Ok(Some(bytes)) => {
                     if let Ok(p) = serde_json::from_slice::<settings::Prefs>(&bytes)
                         && p.valid()
@@ -299,9 +311,17 @@ impl Book {
         let Some(file) = &self.file else {
             return;
         };
-        let path = file.with_file_name("desk.json");
+        let fork = !self.movement_desk && prefs.stores_movement();
+        let movement = self.movement_desk || fork;
+        let path = file.with_file_name(if movement { MOVEMENT_DESK } else { "desk.json" });
+        let expected = if fork {
+            None
+        } else {
+            self.original_prefs.as_deref()
+        };
         let bytes = serde_json::to_vec_pretty(&prefs).expect("serializable desk");
-        if atomic(&path, self.original_prefs.as_deref(), &bytes).is_ok() {
+        if atomic(&path, expected, &bytes).is_ok() {
+            self.movement_desk = movement;
             self.original_prefs = Some(bytes);
         } else {
             self.prefs_error = true;
@@ -397,10 +417,12 @@ pub(crate) fn check_slot(directory: &Path) -> Result<(), &'static str> {
     if let Some(raw) = read("nightfall.last-good.json")? {
         Page::parse(&raw).ok_or("Unsupported or damaged last good save.")?;
     }
-    if let Some(raw) = read("desk.json")?
-        && !serde_json::from_slice::<settings::Prefs>(&raw).is_ok_and(|prefs| prefs.valid())
-    {
-        return Err("Unsupported or damaged desk settings.");
+    for desk in ["desk.json", MOVEMENT_DESK] {
+        if let Some(raw) = read(desk)?
+            && !serde_json::from_slice::<settings::Prefs>(&raw).is_ok_and(|prefs| prefs.valid())
+        {
+            return Err("Unsupported or damaged desk settings.");
+        }
     }
     Ok(())
 }
@@ -652,6 +674,60 @@ mod tests {
         let b = Book::load(Some(file.clone()));
         assert_eq!(b.best(2), Some(7.5));
         assert_eq!(b.personal_best(), Some(31.25));
+        fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+    #[test]
+    fn remapped_footwork_and_the_previous_preview_can_share_one_slot() {
+        use settings::Action::{Dash, Jump};
+        let file = test_file("floor-keys");
+        let dir = file.parent().unwrap();
+        let old = dir.join("desk.json");
+        let new = dir.join(MOVEMENT_DESK);
+        let mut b = Book::load(Some(file.clone()));
+        let mut previous = b.prefs;
+        previous.sensitivity = 69;
+        b.save_prefs(previous);
+        let bytes = fs::read(&old).unwrap();
+        let mut remap = previous;
+        remap.swap_keys(Jump as usize, Dash as usize);
+        b.save_prefs(remap);
+        assert!(b.movement_desk && !b.prefs_error);
+        assert_eq!(fs::read(&old).unwrap(), bytes);
+        let frozen = fs::read(&new).unwrap();
+        assert_ne!(bytes, frozen);
+        previous.sensitivity = 58;
+        fs::write(&old, serde_json::to_vec_pretty(&previous).unwrap()).unwrap();
+        let mut loaded = Book::load(Some(file.clone()));
+        assert_eq!(loaded.prefs, remap);
+        assert_eq!(loaded.prefs.label(Jump), "LSHIFT");
+        loaded.save_prefs(default());
+        let again = Book::load(Some(file.clone()));
+        assert_eq!(again.prefs, settings::Prefs::default());
+        assert_eq!(
+            fs::read(&old).unwrap(),
+            serde_json::to_vec_pretty(&previous).unwrap()
+        );
+        fs::write(&new, b"invalid").unwrap();
+        let mut broken = Book::load(Some(file.clone()));
+        assert!(broken.prefs_error && !broken.error);
+        broken.save_prefs(remap);
+        assert_eq!(fs::read(&new).unwrap(), b"invalid");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn two_first_remaps_do_not_overwrite_each_other() {
+        use settings::Action::{Jump, Slide};
+        let file = test_file("two-first-remaps");
+        let mut a = Book::load(Some(file.clone()));
+        let mut b = Book::load(Some(file.clone()));
+        let mut remap = a.prefs;
+        remap.swap_keys(Jump as usize, Slide as usize);
+        a.save_prefs(remap);
+        let mut second = remap;
+        second.sensitivity = 38;
+        b.save_prefs(second);
+        assert!(b.prefs_error && !a.prefs_error);
+        assert_eq!(Book::load(Some(file.clone())).prefs, remap);
         fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
     #[test]

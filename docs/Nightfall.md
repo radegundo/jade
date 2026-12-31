@@ -1,72 +1,82 @@
-# Nightfall • The Heron Line
+# Nightfall · The Heron Line
 
-Three stations. One departing train. The station stays quiet until your first shot. Read the sight lines, choose your route and start the fight when ready.
+[Build Jade](../README.md#play) · [Controls](#controls) · [Stations](#stations) · [Saves and maps](#saves-and-maps) · [Edit the Kestrel](#edit-the-kestrel)
 
-## Play
+From the repository root, run `cargo run --release --locked -- --nightfall-menu`. Choose **New run** to start at Boiler Floor. Take a walk before firing. Your first shot wakes the station.
 
-Run from the root of this checkout. See the [Jade build requirements](../README.md#take-a-walk) for Rust and Linux graphics dependencies.
+Combat includes rapid flashes, recoil and camera movement. Press **V** at the title for **Low Motion**. **F2** opens settings, **F3** opens practice and **F4** shows credits.
 
-```sh
-cargo build --locked --release
-JADE_NIGHTFALL_SLOT=sprint085 ./target/release/jade --nightfall-menu
-```
-
-Choose **New run**. **F3** opens practice and **F4** shows credits. For a short session without opening a campaign slot, use `./target/release/jade --nightfall nf_gallery`. Use `nightfall` for Boiler Floor, `nf_platform` for Last Platform or `nf_siding` for Steam Siding. Use a fresh slot to keep your earlier best times in their original ruleset. Running Jade without flags still opens the original level picker.
-
-**Light and motion.** Combat includes rapid contrast changes, recoil and bursts of debris. Press **V** at the title for low motion. Open **F2** for individual effects, display, input and mix options. **M** mutes the game.
+## Controls
 
 | Key | Action |
 | --- | --- |
-| Mouse and WASD | Aim and move |
-| Left mouse | Fire or hold for repeat fire |
-| F or right mouse | Catch one incoming bolt and return it |
+| WASD and mouse | Move and aim |
+| Left click | Fire. Hold for repeat fire |
+| F or right click | Catch one bolt and send it back |
 | 1 / 2 / Q | Kestrel / Kiln / switch weapon |
 | Space | Tap to dash. Hold with a direction through landing to slide |
-| Esc / R | Pause / restart the current fight |
-| Enter | Board after the room is clear |
+| Esc / R | Pause / restart the fight |
+| Enter | Board once the station is clear |
 | T | Return to the title from pause or results in episode mode |
+| M | Mute or unmute |
 
-## Speed and visibility
+The two feathers show your dashes. A dash covers 11.5 units in 125 ms. Hold through landing to slide another 4.5 units in 300 ms on a clear straight. You can steer through a right angle. Release either the direction or **Space** to brake.
 
-Hold a direction to run at 30 map units per second. Tap **Space** for an 11.5-unit dash over 125 ms. The two feathers refill in 875 ms, or immediately after a clean counter. The Kestrel shoots 7.5 rounds per second while held. To slide, hold the dash button and a direction through landing. Steer up to a right angle around a corner. Release either input to brake. A full slide buys another 4.5 units over 300 ms on a clear straight.
+### Learn the counter
 
-Under **F2 → View**, switch **Dash Lens** off to stop the camera banking and changing its field of view. **Motion Blur** controls the streaks on moving objects and the camera. The sight and status stay sharp. **Station Light** adds pools of light, bloom and a dithered colour pass. Turn it off for flat colours.
+Open **F3 → Signal Drill**. Turn towards the eye that lights up. When the marks beside your sight close, tap **F** once. Release before the next bolt. Land three returns to finish the drill. Press **R** to retry or **Esc**, then **T**, to leave.
 
-**Flashes** controls the brief impact frames and light bursts. **V** switches to Low Motion, which also removes the impact hold and camera roll. You can still slide, counter and hear the catch. Your individual settings return when you turn Low Motion off.
+![An open red shield and a RETURN cue on Boiler Floor](catch.jpg)
 
-## Steam Siding
+Listen for the steel snap and low blast as the shield opens. A second strike comes from the machine if the bolt hits. The bolt retraces its path, so cover can stop it and a moving guard can dodge it. A catch refills your dash either way. The results show catches and hits separately.
 
-Choose **F3 → Steam Siding** at the title. Go straight along the railway or follow the pale arrows through the north loop. The first shot starts the pressure cycle. A ratchet warns you for 0.9 seconds before the valve opens. Clear the marked grate until the steam subsides. A blast costs 20 hull once per opening and cannot be countered. The longer path behind the grate stays safe.
+Change the binding under **F2 → Keys → Counter**. A custom binding replaces both defaults.
 
-Clear the machines and reach the eastern exit. Practice leaves your campaign checkpoint alone. Use **R** to restart the yard or **Esc**, then **T**, to return to the title.
+### Light and motion
 
-## Learn the counter
+Under **F2 → View**, choose **Ink → Red Moon** for the red moon and cool grey platforms. With **Station Light** on, the [scene shader](../src/nightfall/print.wgsl) uses 24 colours and groups a 1920 × 1080 view into a 320 × 180 grid. Switch **Station Light** off for flatter lighting. Try **Ash**, **Midnight**, **Oxblood** or **Amber** for a different palette.
 
-Open **F3 → Signal Drill** at the title. Turn toward the eye that wakes up. The two small wings beside the sight close as its shot approaches. Tap **F** once at that signal. Send three bolts home to clear the drill. The pad holds you in place, keeps the guns safe and absorbs missed shots. Press **R** to retry, or **Esc** then **T** to leave. A completed drill also accepts **Enter** for an immediate rematch.
+**Dash Lens** controls camera banking and field of view. **Motion Blur** controls streaks. **Flashes** controls light bursts and impact frames. In full motion a catch can hold the picture for up to 45 ms while the bolt keeps flying. Turning quickly breaks the hold. **Low Motion** removes the hold and camera roll. Switch it off to restore your individual settings.
 
-A catch has two sounds. The latch snaps as you catch the bolt. The heavier clang comes when it strikes a machine. In full motion, the fan opens on contact and the image holds for up to 45 ms. The bolt keeps flying. Turning quickly breaks the hold.
+## Stations
 
-![The open guard catches an incoming bolt on Boiler Floor](catch.jpg)
+| Station | Route | Map |
+| --- | --- | --- |
+| Boiler Floor | Listen for three metal clicks. Strafe before the bolt leaves. Break a machine within 15 units to recover up to 20 hull. | `nightfall` |
+| Gallery | Take the high relay to restore a dash and wake the guard or slip underneath. Both routes meet at the train. | `nf_gallery` |
+| Last Platform | Your first shot starts a 38-second clock. Clear the machines and board. **More Time** extends the limit to 58 seconds. | `nf_platform` |
 
-In a fight, a catch refills your dash. The bolt travels back along its actual path. Cover or another machine can intercept it and a moving guard can dodge it. A miss takes longer to recover from. Release the control before trying again. The ticket shows catches over attempts and the separate tally of returns that hit a machine.
+For a single fight without opening a campaign slot, run `./target/release/jade --nightfall nf_gallery` after building. Substitute any map name from the table.
 
-Use **F2 → Keys → Counter** to change the binding. A custom binding replaces both defaults. An older setup keeps any action already using F or right mouse. Check the key shown in the menu before starting. Low motion keeps the sight cue and a compact return dart.
+### Steam Siding
 
-## Read the room
+Choose **F3 → Steam Siding** or run `./target/release/jade --nightfall nf_siding`. Follow the railway east or take the pale arrows around the north loop. Your first shot starts the pressure cycle. When the ratchet clicks, you have 0.9 seconds to clear the grate. Steam costs 20 hull per opening. The shield can’t stop it. Practice leaves your campaign checkpoint alone.
 
-- **Boiler Floor.** The sentry braces. Three metal catches mark its charge. Strafe away before the bolt leaves. Break a machine within 15 units to recover up to 20 hull.
-- **Gallery.** A moving guard gives two pairs of wrench clicks. Take the high relay to restore a dash and wake the guard or slip underneath. Both routes meet at the train.
-- **Last Platform.** First fire starts the 38-second clock. Clear the machines and board. The More Time option extends the limit to 58 seconds.
-
-To audition the mix, press **F2**, then **Up** for Test Mix. From Left Right, press **Left** one, two or three times to select Last Riff, Gallery Riff or Boiler Riff. **Enter** plays the selection. See the [source credits](../audio/CREDITS.md) for recording details, music attribution and licensing. Compiled samples come from `audio/bank`. Building and playing require no recording downloads. The offline audio recipe uses a separate field library.
+To hear the station music, press **F2**, then **Up** for **Test Mix**. From **Left Right**, press **Left** once for Last Riff, twice for Gallery Riff or three times for Boiler Riff. **Enter** plays the selection. The [sound credits](../audio/CREDITS.md) list the music and recordings. The game ships with the samples it needs in `audio/bank`.
 
 ## Saves and maps
 
-On Linux the menu stores progress under `$XDG_DATA_HOME/jade-nightfall/<slot>/`, normally `~/.local/share/jade-nightfall/<slot>/`. The default slot is `main`. Give a test slot a different name. An absolute `JADE_NIGHTFALL_HOME` selects a directory directly. Keep the six stock files unchanged for campaign play. Test edited pairs separately in [Jade-ed](https://github.com/radegundo/jade-ed/blob/main/docs/Encounters.md).
+On Linux, progress lives in `$XDG_DATA_HOME/jade-nightfall/<slot>/`, normally `~/.local/share/jade-nightfall/<slot>/`. The default slot is `main`. To keep another run separate, launch with `JADE_NIGHTFALL_SLOT=second ./target/release/jade --nightfall-menu`. An absolute `JADE_NIGHTFALL_HOME` overrides the save directory.
 
-Each encounter has `assets/maps/NAME.json` and `assets/encounters/NAME.json`. Check the pair before running it.
+Keep the campaign files intact. Open a copy in [Jade-ed’s encounter workshop](https://github.com/radegundo/jade-ed/blob/main/docs/Encounters.md). Press **F6** to choose colours. Slots **1–5** shade the masonry and **6–8** colour reflected light. **Apply** updates the draft. **Save pair** keeps the change. Custom colours need a version 3 encounter file and a matching game.
+
+Keep `assets/maps/NAME.json` and `assets/encounters/NAME.json` from the same revision. To check a pair before playing it, run the following from the game root.
 
 ```sh
 ./target/release/jade --check-encounter nf_gallery
-cargo test --locked --release
+./target/release/jade --nightfall nf_gallery
 ```
+
+## Edit the Kestrel
+
+This step is optional. Jade builds with the [mesh data](../src/nightfall/models/lock.rs) already in the repository. To change the drum or hammer, edit [lock.sculta](../src/nightfall/models/lock.sculta) in millimetres. Keep the five part names intact.
+
+With Python 3 and Sculta 0.6.0 on your path, run the [bake script](../src/nightfall/models/bake.py) from the game root. The first command rewrites `lock.rs`. The second checks that it matches the scene without changing it.
+
+```sh
+python3 src/nightfall/models/bake.py
+python3 src/nightfall/models/bake.py --check
+cargo test --release --locked
+```
+
+Use `--sculta /path/to/sculta` on either Python command to select another executable. Rebuild and fire the Kestrel to check the moving parts.

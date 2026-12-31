@@ -928,41 +928,145 @@ pub(super) fn portal_leaf(s: f32) -> Geo {
     g.slab([x, 0.63, 0.18], [2.98, 0.36, 0.06], 0., WINE);
     g
 }
-/// Heavy door pillars separate the lit pairs at speed. The brightest lamp
-/// sits over the opening itself, independent of the window rhythm.
-pub(super) fn coach() -> Geo {
-    let mut g = Geo::default();
-    g.slab([0., 2.55, -1.34], [29., 6.6, 2.68], 0.44, BLACK);
-    g.slab([0., 5.73, -1.26], [28.55, 0.62, 2.88], 0.21, SHADE);
-    g.slab([0., 2.32, 0.044], [28.43, 0.49, 0.08], 0., WINE);
-    g.slab([0., 2.46, 0.10], [28.4, 0.12, 0.05], 0., LIVERY);
-    g.slab([0., 0.46, 0.06], [28.5, 0.32, 0.20], 0., SHADE);
-    for bay in -2..=2 {
-        let centre = bay as f32 * 5.57;
-        for side in [-1., 1.] {
-            let at = centre + side * 1.05;
-            let col = match (bay, side < 0.) {
-                (-2, false) | (1, true) => PATINA,
-                (0, true) | (2, false) => LIGHT,
-                _ => HONEY,
-            };
-            g.slab([at, 3.86, 0.07], [1.76, 1.75, 0.10], 0., col);
-            if bay == -1 || bay == 2 {
-                g.slab([at, 3.06, 0.16], [1.76, 0.34, 0.04], 0., PATINA);
-            }
+// Keep the boarding edge at z = 0. The roof crown, rear window band
+// and axle boxes carry the section through the whole width of the car.
+const CAR_DEPTH: f32 = 10.96;
+
+fn roof(g: &mut Geo, length: f32) {
+    let mut arc = Geo::default();
+    arc.plate(
+        &[
+            [-5.58, 5.48],
+            [5.58, 5.48],
+            [5.58, 5.77],
+            [4.63, 6.19],
+            [3.23, 6.37],
+            [-3.23, 6.37],
+            [-4.63, 6.19],
+            [-5.58, 5.77],
+        ],
+        0.,
+        length,
+        SHADE,
+    );
+    for side in [-1., 1.] {
+        arc.slab(
+            [side * 5.49, 5.65, 0.],
+            [0.31, 0.12, length - 0.18],
+            0.,
+            DECK,
+        );
+        arc.slab(
+            [side * 3.1, 6.34, 0.],
+            [0.31, 0.12, length - 0.22],
+            0.,
+            DUSK,
+        );
+    }
+    g.mount(
+        arc,
+        Vec3::new(0., 0., -CAR_DEPTH * 0.5),
+        Quat::from_rotation_y(FRAC_PI_2),
+        1.,
+    );
+}
+
+fn carriage_end(g: &mut Geo, end: f32) {
+    let mut wall = Geo::default();
+    wall.slab([0., 2.05, 0.04], [4.16, 5.94, 0.32], 0.42, DUSK);
+    wall.slab([0., 2.08, 0.21], [3.3, 5.04, 0.15], 0., BLACK);
+    wall.slab([0., 3.05, 0.3], [2.25, 1.56, 0.09], 0., PATINA);
+    wall.slab([0., -0.59, 0.17], [7.34, 0.50, 0.43], 0., SHADE);
+    for side in [-1., 1.] {
+        let at = side * 3.74;
+        wall.slab([at, 3.55, 0.06], [1.84, 2.1, 0.23], 0., DUSK);
+        wall.slab([at, 3.64, 0.18], [1.37, 1.47, 0.13], 0., BRONZE);
+        wall.wheel([at, 1.45, 0.09], 0.44, 0., 0.35, 8, SHADE);
+        wall.wheel([at, 1.45, 0.28], 0.29, 0., 0.13, 8, LIVERY);
+    }
+    g.mount(
+        wall,
+        Vec3::new(end * 14.43, 0., -CAR_DEPTH * 0.5),
+        Quat::from_rotation_y(end * FRAC_PI_2),
+        1.,
+    );
+}
+
+fn bogie(g: &mut Geo, x: f32) {
+    g.slab([x, -0.83, -CAR_DEPTH * 0.5], [6.26, 1.21, 8.48], 0., DUSK);
+    for side in [-1., 1.] {
+        let z = -CAR_DEPTH * 0.5 + side * 4.18;
+        for offset in [-1.77, 1.77] {
+            g.wheel([x + offset, -1.34, z], 1.22, 0., 0.84, 10, BLACK);
+            g.wheel(
+                [x + offset, -1.34, z + side * 0.44],
+                0.61,
+                0.,
+                0.19,
+                8,
+                SHADE,
+            );
         }
-        g.slab([centre - 2.37, 2.95, 0.08], [0.32, 4.45, 0.12], 0., DUSK);
+        g.slab([x, -1.37, z + side * 0.54], [4.39, 0.43, 0.27], 0., DUSK);
+    }
+}
+
+fn carriage(end: f32) -> Geo {
+    let mut g = Geo::default();
+    let z = -CAR_DEPTH * 0.5;
+    g.slab([0., 2.55, z], [29., 6.6, CAR_DEPTH], 0.44, BLACK);
+    if end == 0. {
+        roof(&mut g, 28.96);
+    }
+    g.slab([0., -0.52, z], [28.73, 0.97, 10.48], 0., BLACK);
+    g.slab([0., -1.11, z], [10.3, 1.05, 7.77], 0., SHADE);
+    for side in [-1., 1.] {
+        if end == 0. || side == end {
+            carriage_end(&mut g, side);
+        }
+        bogie(&mut g, side * 9.39);
+        let edge = |offset| z + side * (CAR_DEPTH * 0.5 + offset);
+        g.slab([0., 2.32, edge(0.03)], [28.43, 0.49, 0.12], 0., WINE);
+        g.slab([0., 2.46, edge(0.10)], [28.4, 0.12, 0.05], 0., LIVERY);
+        g.slab([0., 0.46, edge(0.06)], [28.5, 0.32, 0.20], 0., SHADE);
+        for bay in -2..=2 {
+            let centre = bay as f32 * 5.57;
+            for hand in [-1., 1.] {
+                let at = centre + hand * 1.05;
+                let col = match (bay, hand < 0.) {
+                    (-2, false) | (1, true) => PATINA,
+                    (0, true) | (2, false) if side > 0. => LIGHT,
+                    _ if side < 0. => BRONZE,
+                    _ => HONEY,
+                };
+                g.slab([at, 3.86, edge(0.045)], [1.76, 1.75, 0.15], 0., col);
+                if bay == -1 || bay == 2 {
+                    g.slab([at, 3.06, edge(0.129)], [1.75, 0.34, 0.06], 0., PATINA);
+                }
+            }
+            g.slab(
+                [centre - 2.37, 2.95, edge(0.05)],
+                [0.32, 4.45, 0.16],
+                0.,
+                DUSK,
+            );
+        }
     }
     for x in [-12.1, 12.1] {
         g.mount(
             badge(BRONZE),
-            Vec3::new(x, 1.45, 0.17),
+            Vec3::new(x, 1.45, 0.024),
             Quat::IDENTITY,
             1.33,
         );
     }
     g
 }
+
+pub(super) fn coach() -> Geo {
+    carriage(0.)
+}
+
 /// Lamps share one pair of lenses on either side of the enamel bird.
 pub(super) fn platform_lamps(row: usize, lit: bool) -> Geo {
     let mut g = Geo::default();
@@ -990,7 +1094,7 @@ fn compartment(g: &mut Geo) {
     for s in [-1., 1.] {
         g.slab([s * 3.31, 2.28, -5.22], [0.21, 4.56, 10.61], 0., PATINA);
         g.slab([s * 3.135, 3.01, -5.27], [0.16, 1.76, 10.19], 0., BLACK);
-        g.slab([s * 2.82, 4.14, -5.19], [1.19, 0.39, 10.41], 0., BLACK);
+        g.slab([s * 2.78, 4.14, -5.19], [1.19, 0.39, 10.41], 0., BLACK);
         g.slab([s * 2.41, 3.98, -5.19], [0.31, 0.19, 10.38], 0., BRONZE);
         g.slab([s * 3.09, 2.34, 0.13], [0.34, 4.56, 0.27], 0., BLACK);
         g.slab([s * 2.86, 2.36, 0.21], [0.12, 4.32, 0.10], 0., HONEY);
@@ -1032,7 +1136,12 @@ fn compartment(g: &mut Geo) {
 pub(super) fn platform() -> Geo {
     let mut g = Geo::default();
     for s in [-1., 1.] {
-        g.mount(coach(), Vec3::new(s * 17.82, 0., 0.), Quat::IDENTITY, 1.);
+        g.mount(
+            carriage(s),
+            Vec3::new(s * 17.82, 0., 0.),
+            Quat::IDENTITY,
+            1.,
+        );
         g.slab([s * 3.45, 2.37, 0.17], [0.21, 4.83, 0.39], 0., EDGE);
     }
     g.slab([0., 5.26, -0.46], [7.38, 1.27, 1.44], 0.01, BLACK);
@@ -1045,6 +1154,13 @@ pub(super) fn platform() -> Geo {
     for i in 0..3 {
         g.mount(platform_lamps(i, false), Vec3::ZERO, Quat::IDENTITY, 1.);
     }
+    roof(&mut g, 64.60);
+    g.slab([0., 5.11, -5.51], [6.85, 0.91, 10.85], 0., BLACK);
+    g.slab([0., -0.44, -5.47], [6.94, 0.88, 10.72], 0., DUSK);
+    g.slab([0., 2.32, -10.88], [6.92, 6.61, 0.47], 0., BLACK);
+    g.slab([0., 2.42, -11.15], [6.91, 0.37, 0.15], 0., WINE);
+    g.slab([0., 3.73, -11.16], [3.52, 1.88, 0.17], 0., PATINA);
+    g.slab([0., 3.77, -11.27], [0.21, 2.07, 0.13], 0., BLACK);
     compartment(&mut g);
     g.slab([0., 0.09, 0.73], [7.3, 0.16, 2.08], 0., BLACK);
     g.slab([0., 0.18, 1.54], [7.2, 0.03, 0.12], 0., LIGHT);
@@ -1075,6 +1191,27 @@ mod tests {
         );
         for s in [-1., 1.] {
             assert!(jacket(s).pos.iter().all(|v| v[0] * s >= 14.));
+        }
+    }
+
+    #[test]
+    fn carriage_section_meets_the_aisle_at_both_ends() {
+        let single = coach();
+        let both = platform();
+        assert!(single.pos.iter().all(|v| v[0].abs() < 14.9));
+        for shell in [&single, &both] {
+            shell.verify();
+            let roof = shell.pos.iter().filter(|v| v[1] > 6.2).collect::<Vec<_>>();
+            assert!(roof.iter().any(|v| v[2] < -8.5));
+            assert!(roof.iter().any(|v| v[2] > -2.5));
+            assert!(shell.pos.iter().any(|v| v[1] < -2.4));
+            assert!(shell.pos.iter().any(|v| v[2] < -CAR_DEPTH && v[1] > 2.));
+        }
+        // The two wings of the express have end markers only on the outside.
+        for side in [-1., 1.] {
+            let car = carriage(side);
+            assert!(car.pos.iter().all(|v| v[0] * side >= -14.51));
+            assert!(car.pos.iter().any(|v| v[0] * side > 14.68));
         }
     }
 

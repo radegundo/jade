@@ -8,6 +8,34 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+type Inks = [u32; 8];
+// Only omission selects the game's stock. Explicit null and partial palettes fail.
+fn read_pigments<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Inks>, D::Error> {
+    let palette = Inks::deserialize(d)?;
+    validate_pigments(&palette).map_err(serde::de::Error::custom)?;
+    Ok(Some(palette))
+}
+
+fn luma(rgb: u32) -> u32 {
+    let [_, r, g, b] = rgb.to_be_bytes();
+    2126 * u32::from(r) + 7152 * u32::from(g) + 722 * u32::from(b)
+}
+
+fn validate_pigments(palette: &Inks) -> Result<(), String> {
+    for (i, &rgb) in palette.iter().enumerate() {
+        if rgb > 0xffffff {
+            return Err(format!("Swatch {} needs six hex digits.", i + 1));
+        }
+        if let Some(j) = palette[..i].iter().position(|&other| other == rgb) {
+            return Err(format!("Swatches {} and {} must differ.", j + 1, i + 1));
+        }
+        if i != 0 && i != 5 && luma(palette[i - 1]) >= luma(rgb) {
+            return Err(format!("Swatch {} must be lighter than {}.", i + 1, i));
+        }
+    }
+    Ok(())
+}
+
 pub(super) const CHAPTERS: [&str; 3] = ["nightfall", "nf_gallery", "nf_platform"];
 #[derive(Copy, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -76,6 +104,12 @@ pub(super) struct Sheet {
         skip_serializing_if = "Option::is_none"
     )]
     pub vent: Option<vent::Vent>,
+    #[serde(
+        default,
+        deserialize_with = "read_pigments",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pigments: Option<Inks>,
 }
 impl Default for Sheet {
     fn default() -> Self {
@@ -103,10 +137,15 @@ impl Sheet {
         Ok(sheet)
     }
     pub(super) fn validate(&self, name: &str, map: &Map) -> Result<(), String> {
-        if self.version != (if self.vent.is_some() { 2 } else { 1 })
-            || name != self.map
-            || !save::valid_name(name)
-        {
+        let rev = if let Some(chips) = self.pigments {
+            validate_pigments(&chips)?;
+            3
+        } else if self.vent.is_some() {
+            2
+        } else {
+            1
+        };
+        if self.version != rev || name != self.map || !save::valid_name(name) {
             return Err("Map name or encounter version does not match".into());
         }
         if self.title.is_empty()
@@ -441,6 +480,42 @@ pub(super) fn travel(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn coloured_levels_need_their_own_version_with_or_without_a_vent() {
+        let chips = [
+            0x0b0c13, 0x151b26, 0x293443, 0x485565, 0x8996a1, 0x553535, 0xb77253, 0x92ecff,
+        ];
+        for name in ["nightfall", "nf_siding"] {
+            let (m, f) = level(name, 0.).unwrap();
+            let mut s = f.route.sheet;
+            let old = s.version;
+            assert!(
+                s.pigments.is_none() && !serde_json::to_string(&s).unwrap().contains("pigments")
+            );
+            s.version = 3;
+            assert!(s.validate(name, &m).is_err());
+            s.pigments = Some(chips);
+            let mut restored: Sheet =
+                serde_json::from_slice(&serde_json::to_vec(&s).unwrap()).unwrap();
+            restored.validate(name, &m).unwrap();
+            assert_eq!(restored.pigments, Some(chips));
+            restored.version = old;
+            assert!(restored.validate(name, &m).is_err());
+            let mut raw = serde_json::to_value(&s).unwrap();
+            for wrong in [
+                serde_json::Value::Null,
+                serde_json::json!([1, 2]),
+                serde_json::json!([0, 1, 2, 3, 4, 5, 6, 6]),
+                serde_json::json!([0, 1, 3, 2, 4, 5, 6, 7]),
+                serde_json::json!([0, 1, 2, 3, 4, 7, 6, 5]),
+                serde_json::json!([0, 1, 2, 3, 4, 5, 6, 16777216]),
+            ] {
+                raw["pigments"] = wrong;
+                assert!(serde_json::from_value::<Sheet>(raw.clone()).is_err());
+            }
+        }
+    }
+
     #[test]
     fn all_companions_are_loadable_and_restorable() {
         for (k, name) in CHAPTERS.iter().enumerate() {

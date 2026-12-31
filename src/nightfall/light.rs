@@ -66,6 +66,9 @@ impl Stock {
                 .map(|idx| p[idx])
             }
         };
+        Self::with_inks(chips, edition)
+    }
+    fn with_inks(chips: [u32; 8], edition: usize) -> Self {
         Self {
             coarse: Vec4::X * f32::from(edition == press::DEFAULT),
             ramp: chips.map(|c| {
@@ -90,6 +93,7 @@ pub(super) struct PrintLight {
     stock: Stock,
     room: Option<usize>,
     edition: usize,
+    pigments: Option<[u32; 8]>,
 }
 impl Material for PrintLight {
     fn fragment_shader() -> ShaderRef {
@@ -129,6 +133,7 @@ impl PrintLight {
             field: images.add(image),
             stock: Stock::new(room, press::DEFAULT),
             room,
+            pigments: None,
             edition: press::DEFAULT,
         }
     }
@@ -200,12 +205,18 @@ pub(super) fn update(
         };
         let mut next = expose(&f, &opt, camera.translation, mat.frame.bounds);
         next.moon = mat.frame.moon;
-        if (mat.frame != next || mat.edition != opt.edition)
+        let inks = f.route.sheet.pigments;
+        let change = mat.edition != opt.edition || mat.pigments != inks;
+        if (mat.frame != next || change)
             && let Some(mut mat) = materials.get_mut(&h.0)
         {
             mat.frame = next;
-            if mat.edition != opt.edition {
-                mat.stock = Stock::new(mat.room, opt.edition);
+            if change {
+                mat.stock = match inks {
+                    Some(chips) => Stock::with_inks(chips, opt.edition),
+                    None => Stock::new(mat.room, opt.edition),
+                };
+                mat.pigments = inks;
                 mat.edition = opt.edition;
             }
         }
@@ -214,6 +225,22 @@ pub(super) fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn all_eight_authored_swatches_survive_the_linear_round_trip() {
+        let chips = [
+            0x0b0c13, 0x151b26, 0x293443, 0x485565, 0x8996a1, 0x553535, 0xb77253, 0x92ecff,
+        ];
+        for edition in 0..press::EDITIONS.len() {
+            let stock = Stock::with_inks(chips, edition);
+            for (p, code) in stock.ramp.iter().zip(chips) {
+                let col = Color::linear_rgb(p.x, p.y, p.z).to_srgba();
+                let [r, g, b, _] = col.to_u8_array();
+                assert_eq!(u32::from_be_bytes([0, r, g, b]), code);
+            }
+            assert_eq!(stock.coarse.x, f32::from(edition == press::DEFAULT));
+        }
+    }
+
     #[test]
     fn masonry_has_five_ordered_steps_and_keeps_alternate_inks() {
         let rooms = [None, Some(0), Some(1), Some(2), Some(3)];

@@ -165,8 +165,7 @@ impl Fight {
         if self.guard.open == OPEN {
             self.guard.raised_at = Some(self.age);
             // The folding shield gets the left hand if a parry interrupts a pull.
-            self.rack.line = None;
-            self.rack.hook_requested = false;
+            self.rack.release();
         }
         let Some(i) = self.incoming(map, eye, aim) else {
             if self.guard.open == OPEN {

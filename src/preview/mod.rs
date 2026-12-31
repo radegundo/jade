@@ -373,7 +373,11 @@ impl Fight {
         self.age += DT;
         self.fire_age += DT;
         self.chamber();
+        let cooling = self.rack.hook_cool > 0.;
         self.rack.tick();
+        if cooling && self.rack.hook_cool == 0. && !self.ended() {
+            self.cues.push(Cue::HookReady);
+        }
         for ticks in &mut self.shell_ticks {
             *ticks = ticks.saturating_add(1);
         }

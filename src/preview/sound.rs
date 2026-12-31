@@ -36,6 +36,7 @@ pub(super) enum Cue {
     Load(usize),
     Winch,
     CatchLine,
+    HookReady,
     Blast,
     Eject,
     Seat,
@@ -580,6 +581,7 @@ impl Director {
                             p.add(Latch, tick.saturating_add(4), 0.15, 0.55, 0);
                         }
                     }
+                    Cue::HookReady => p.add(Latch, tick, -0.36, 0.42, 0),
                     Cue::Loaded => p.add(Latch, tick, 0.18, 0.95, 0),
                     Cue::Dry => {
                         p.add(Select, tick, 0.34, 1.36, 0);

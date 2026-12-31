@@ -480,7 +480,24 @@ impl Draw<'_> {
                 format!("{} {:.1}", k(key), t)
             }
         };
-        let hook = status(Hook, "HOOK", f.rack.hook_cool);
+        let hook = if f.rack.casting() {
+            format!("{} LINE", k(Hook))
+        } else {
+            status(Hook, "HOOK", f.rack.hook_cool)
+        };
+        // The small brass ratchet follows the left wrist. It disappears
+        // once the normal HOOK label and the latch confirm readiness.
+        if f.rack.casting() || f.rack.hook_cool > 0. {
+            let filled = (f.rack.spool() * 30.).round() as i32;
+            self.rect(170, 298, 39, 7, BLACK);
+            for j in 0..6 {
+                let x = 172 + 6 * j;
+                self.rect(x, 300, 5, 3, DUSK);
+                if filled > 5 * j {
+                    self.rect(x, 300, (filled - 5 * j).min(5), 3, press::HONEY);
+                }
+            }
+        }
         let ability = status(Ability, rack::MOVES[i], s.alt_cool[i]);
         let x = 622 - 8 * (ability.len() + hook.len()) as i32 - 18;
         self.rect(x - 7, 304, 639 - x, 19, BLACK);

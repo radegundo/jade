@@ -38,6 +38,7 @@ pub(super) struct Rack {
     pub previous: Option<usize>,
     pub hook_requested: bool,
     pub hook_cool: f32,
+    pub hook_span: f32,
     pub line: Option<Line>,
     pub projectiles: Vec<Payload>,
     pub trails: Vec<Trail>,
@@ -73,24 +74,54 @@ pub(super) struct Line {
     pub at: Vec3,
     pub catch: Option<usize>,
     pub age: f32,
+    pulled: bool,
     launch: f32,
     home: Option<(Vec3, f32)>,
 }
-impl Line {
-    fn reel(&mut self) {
-        if self.home.is_none() {
-            self.home = Some((self.at, self.age));
+const PULL_WAIT: f32 = 102. * DT;
+const MISS_WAIT: f32 = 39. * DT;
+
+impl Rack {
+    fn cool(&mut self, time: f32) {
+        self.hook_span = time;
+        self.hook_cool = time;
+    }
+    // A long pull cannot spend the cooldown in flight. All exits, including
+    // parry and weapon swaps, cross the same boundary exactly once.
+    fn finish(&mut self, line: &mut Line) {
+        if line.home.is_none() {
+            line.home = Some((line.at, line.age));
+            self.cool(if line.pulled { PULL_WAIT } else { MISS_WAIT });
         }
     }
-}
-impl Rack {
-    pub(super) fn clear(&mut self) {
-        self.line = None;
+    pub(super) fn release(&mut self) {
+        if let Some(mut line) = self.line.take() {
+            self.finish(&mut line);
+        }
         self.hook_requested = false;
+    }
+    pub(super) fn casting(&self) -> bool {
+        self.line.is_some_and(|l| l.home.is_none())
+    }
+    pub(super) fn spool(&self) -> f32 {
+        if self.casting() {
+            0.
+        } else if self.hook_cool <= 0. {
+            1.
+        } else {
+            sat(1. - self.hook_cool / self.hook_span.max(DT))
+        }
+    }
+    pub(super) fn clear(&mut self) {
+        self.release();
         self.projectiles.clear();
     }
     pub(super) fn tick(&mut self) {
-        self.hook_cool = (self.hook_cool - DT).max(0.);
+        self.hook_cool = if self.hook_cool <= DT + 1e-5 {
+            0.
+        } else {
+            self.hook_cool - DT
+        };
         self.trails.retain_mut(|r| {
             r.time += DT;
             r.time < r.life
@@ -154,8 +185,9 @@ impl Fight {
         self.rack.draw = next;
         self.want = next == 1;
         self.rack.hook_requested = false;
-        if let Some(line) = &mut self.rack.line {
-            line.reel();
+        if let Some(mut line) = self.rack.line.take() {
+            self.rack.finish(&mut line);
+            self.rack.line = Some(line);
         }
         // Rapid notches retarget the current descent. During a draw, reverse
         // from the current wrist height instead of popping back to the sight.
@@ -193,7 +225,7 @@ impl Fight {
             let mut attach = hit.map(|(i, _)| i);
             let mut solid = wall || hit.is_some();
             if trace::surface(map, eye, muzzle).is_some() {
-                self.rack.hook_cool = 0.16;
+                self.rack.cool(20. * DT);
                 return;
             }
             if let Some(t) = trace::surface(map, muzzle, end) {
@@ -203,6 +235,7 @@ impl Fight {
             }
             let distance = end.distance(muzzle);
             let mut shoot = Line {
+                pulled: false,
                 end,
                 at: muzzle,
                 catch: attach,
@@ -213,7 +246,6 @@ impl Fight {
             if !solid || end.xy().distance(*p) < 2.5 {
                 shoot.launch = -shoot.launch;
             }
-            self.rack.hook_cool = if shoot.launch > 0. { 0.93 } else { 0.36 };
             self.rack.line = Some(shoot);
             self.cues.push(Cue::Winch);
         }
@@ -227,7 +259,7 @@ impl Fight {
             if self.active(i) {
                 line.end = self.centers[i]
             } else {
-                line.reel();
+                self.rack.finish(&mut line);
             }
         }
         let travel = line.launch.abs();
@@ -241,7 +273,7 @@ impl Fight {
             let next = muzzle.lerp(line.end, line.age / travel);
             if let Some(t) = trace::surface(map, line.at, next) {
                 line.at = line.at.lerp(next, t);
-                line.reel()
+                self.rack.finish(&mut line)
             } else {
                 line.at = next;
             }
@@ -258,8 +290,9 @@ impl Fight {
                 || trace::surface(map, eye, stop).is_some()
                 || trace::surface(map, muzzle, stop).is_some()
             {
-                line.reel();
+                self.rack.finish(&mut line);
             } else {
+                line.pulled = true;
                 if prev < travel {
                     if line.catch.is_some() {
                         self.supply.flash(supply::Flash::Latch, 0);
@@ -273,7 +306,7 @@ impl Fight {
                 let stride = (len - gap).min(76. * DT);
                 *p = self.walk(map, *p, d.normalize_or_zero() * stride);
                 if old.distance(*p) < stride * 0.25 || len - gap <= stride + 0.01 {
-                    line.reel();
+                    self.rack.finish(&mut line);
                 }
             }
         }

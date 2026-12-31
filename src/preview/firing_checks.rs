@@ -537,3 +537,78 @@ fn retry_mid_swap_discards_a_live_rocket_and_forgets_the_queued_slot() {
     assert_eq!(f.fire, 0.);
     assert!(!f.cues.contains(&Cue::Blast));
 }
+
+#[test]
+fn the_wrist_timer_starts_on_release_and_clicks_once_per_pull() {
+    let map = boiler();
+    for x in [52., 73., 88., 92.] {
+        let mut p = SPAWN;
+        let mut f = launch(&map, &mut p, eye(x, 50.));
+        assert!(f.rack.casting());
+        let mut active = 0;
+        while f.rack.casting() {
+            assert_eq!(f.rack.spool(), 0.);
+            assert_eq!(f.rack.hook_cool, 0.);
+            f.tick(&map, &mut p, forward());
+            active += 1;
+            assert!(active < 120);
+        }
+        let ticks = if x == 52. || x == 92. { 39 } else { 102 };
+        assert_eq!(f.rack.hook_cool, ticks as f32 * DT);
+        assert_eq!(f.rack.spool(), 0.);
+        let mut prev = 0.;
+        for n in 1..=ticks {
+            if n == 14 {
+                f.choose_slot(BELLOWS);
+            }
+            f.rack.hook_requested = n < ticks;
+            f.tick(&map, &mut p, forward());
+            assert!(f.rack.spool() > prev);
+            assert!(!f.rack.casting());
+            prev = f.rack.spool();
+        }
+        assert_eq!(f.rack.spool(), 1.);
+        assert_eq!(f.cues.iter().filter(|x| **x == Cue::HookReady).count(), 1);
+        assert_eq!(f.cues.iter().filter(|x| **x == Cue::Winch).count(), 1);
+        // A short miss can finish before the weapon finishes drawing.
+        // The wrist is ready, but a holstered gun must still block a new cast.
+        if f.swap_age < tool::LOCK {
+            f.rack.hook_requested = true;
+            f.tick(&map, &mut p, forward());
+            assert!(!f.rack.casting());
+            for _ in 0..40 {
+                f.tick(&map, &mut p, forward());
+            }
+        }
+        assert_eq!(f.cues.iter().filter(|x| **x == Cue::HookReady).count(), 1);
+        f.rack.hook_requested = true;
+        f.tick(&map, &mut p, forward());
+        assert_eq!(f.cues.iter().filter(|x| **x == Cue::Winch).count(), 2);
+    }
+}
+#[test]
+fn swapping_or_parrying_mid_pull_cannot_bypass_the_latch() {
+    let map = boiler();
+    for swap in [false, true] {
+        let mut p = SPAWN;
+        let mut f = launch(&map, &mut p, eye(88., 50.));
+        for _ in 0..36 {
+            f.tick(&map, &mut p, forward());
+        }
+        assert!(p.x > SPAWN.x && f.rack.casting());
+        if swap {
+            f.choose_slot(KESTREL);
+        } else {
+            f.guard.input(true, true);
+        }
+        f.tick(&map, &mut p, forward());
+        assert!(!f.rack.casting());
+        assert!(f.rack.hook_cool > 0.83);
+        let release = p;
+        for _ in 0..8 {
+            f.tick(&map, &mut p, forward());
+        }
+        assert_eq!(p, release);
+        assert!(f.rack.hook_cool < 0.80);
+    }
+}

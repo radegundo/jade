@@ -127,18 +127,21 @@ pub(super) fn camera() -> impl Bundle {
     )
 }
 
-// Time along the edge, remaining hull pressure, weight, and the active
-// symbol. Don't animate a layer behind a pause or the settings panels.
+// Never animate signal paint behind a pause or the settings panels.
+pub(super) fn animated(f: &Fight, opt: &Options, active: bool) -> bool {
+    active
+        && f.started
+        && !f.paused
+        && !f.ended()
+        && !opt.calm
+        && opt.prefs.flashes
+        && opt.prefs.ink_shading
+        && opt.edition == press::DEFAULT
+}
+
+// Time along the edge, remaining hull pressure, weight and the active symbol.
 fn margin(f: &Fight, opt: &Options, active: bool) -> Vec4 {
-    if !active
-        || f.paused
-        || !f.started
-        || f.ended()
-        || opt.calm
-        || !opt.prefs.flashes
-        || !opt.prefs.ink_shading
-        || opt.edition != press::DEFAULT
-    {
+    if !animated(f, opt, active) {
         return Vec4::ZERO;
     }
     let pressure = sat((60. - f.hull as f32) / 60.);

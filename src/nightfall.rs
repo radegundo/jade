@@ -18,6 +18,7 @@ mod hud;
 mod impact;
 mod light;
 mod metal;
+mod player;
 mod press;
 mod print;
 mod profile;
@@ -585,6 +586,7 @@ pub fn install(app: &mut App) {
     light::register(app);
     print::register(app);
     silhouette::register(app);
+    player::register(app);
     let mut controls = crate::input::Controls::default();
     controls.minimap = false;
     app.insert_resource(controls)
@@ -596,6 +598,7 @@ pub fn install(app: &mut App) {
             (
                 press::setup,
                 silhouette::prepare,
+                player::prepare,
                 (rig::setup, hud::setup, sound::setup, vfx::setup),
             )
                 .chain(),

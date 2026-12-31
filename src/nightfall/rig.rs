@@ -49,6 +49,7 @@ pub(super) fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     press: Res<PrintAtlas>,
     coats: Res<silhouette::Coats>,
+    gear: Res<player::Gear>,
     f: Res<Fight>,
 ) {
     let mat = press.mat.clone();
@@ -78,7 +79,7 @@ pub(super) fn setup(
             ChildOf(cam),
             Part::Weapon,
             root,
-            opaque(meshes.add(housing().mesh())),
+            gear.tool(housing(), &mut meshes),
         ))
         .id();
     for (part, shape) in [
@@ -90,29 +91,34 @@ pub(super) fn setup(
         (Part::Rail(1.), rail(1.)),
         (Part::Dial, dial()),
         (Part::Hand, hand()),
-        (Part::Flash, flash()),
     ] {
-        cmds.spawn((ChildOf(weapon), part, opaque(meshes.add(shape.mesh()))));
+        cmds.spawn((ChildOf(weapon), part, gear.tool(shape, &mut meshes)));
     }
+    // The muzzle and the spent shells keep ordinary ink.
+    cmds.spawn((
+        ChildOf(weapon),
+        Part::Flash,
+        opaque(meshes.add(flash().mesh())),
+    ));
     let guard = cmds
         .spawn((
             ChildOf(cam),
             Part::Gauntlet,
             Transform::IDENTITY,
             Visibility::Hidden,
-            opaque(meshes.add(wing::gauntlet().mesh())),
+            gear.guard(wing::gauntlet(), &mut meshes),
         ))
         .id();
     cmds.spawn((
         ChildOf(guard),
         Part::Knuckles,
-        opaque(meshes.add(wing::knuckles().mesh())),
+        gear.guard(wing::knuckles(), &mut meshes),
     ));
     for i in 0..wing::N {
         cmds.spawn((
             ChildOf(guard),
             Part::Vane(i),
-            opaque(meshes.add(wing::leaf(i).mesh())),
+            gear.guard(wing::leaf(i), &mut meshes),
         ));
     }
     let shell = meshes.add(casing().mesh());

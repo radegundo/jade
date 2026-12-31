@@ -110,6 +110,23 @@ pub(super) struct Sheet {
         skip_serializing_if = "Option::is_none"
     )]
     pub pigments: Option<Inks>,
+    // A v4 sheet can mix any three machines. The legacy anchors still own
+    // position, health, wake gate and first shot when a map is retried.
+    #[serde(
+        default,
+        deserialize_with = "read_lineup",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lineup: Option<[u8; 3]>,
+}
+fn read_lineup<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<[u8; 3]>, D::Error> {
+    let ids = <[u8; 3]>::deserialize(d)?;
+    if !ids.iter().all(|id| (1..=hunt::COUNT).contains(id)) {
+        return Err(serde::de::Error::custom(
+            "Machine numbers must be 1 through 16",
+        ));
+    }
+    Ok(Some(ids))
 }
 impl Default for Sheet {
     fn default() -> Self {
@@ -137,8 +154,15 @@ impl Sheet {
         Ok(sheet)
     }
     pub(super) fn validate(&self, name: &str, map: &Map) -> Result<(), String> {
-        let rev = if let Some(chips) = self.pigments {
+        if let Some(chips) = self.pigments {
             validate_pigments(&chips)?;
+        }
+        let rev = if let Some(ids) = self.lineup {
+            if !ids.iter().all(|id| (1..=hunt::COUNT).contains(id)) {
+                return Err("Invalid machine number in lineup".into());
+            }
+            4
+        } else if self.pigments.is_some() {
             3
         } else if self.vent.is_some() {
             2
@@ -324,6 +348,9 @@ impl Fight {
         f.supply.set_crates(map, &sheet.map);
         f.route.sheet = sheet;
         f.route.prior = prior;
+        if let Some(ids) = f.route.sheet.lineup {
+            f.set_hunt(map, ids[0] + 1);
+        }
         f
     }
     pub(super) fn assisted(&self) -> bool {
@@ -481,6 +508,53 @@ pub(super) fn travel(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn workshop_lineup_survives_retry_and_preserves_authored_gates_and_health() {
+        for name in ["nightfall", "nf_gallery", "nf_platform", "nf_siding"] {
+            let (m, f) = level(name, 0.).unwrap();
+            let mut s = f.route.sheet;
+            let legacy = serde_json::to_value(&s).unwrap();
+            assert!(legacy.get("lineup").is_none());
+            s.version = 4;
+            assert!(s.validate(name, &m).is_err());
+            for ids in [[1, 8, 9], [16, 16, 2], [13, 14, 15]] {
+                s.lineup = Some(ids);
+                s.actors[0].health = 2;
+                let b = serde_json::to_string(&s).unwrap();
+                let parsed: Sheet = serde_json::from_str(&b).unwrap();
+                parsed.validate(name, &m).unwrap();
+                let mut fight = Fight::load_sheet(parsed, &m, 0.);
+                for retry in [false, true] {
+                    if retry {
+                        fight.hp[0] = 0;
+                        fight.retry(&m, default());
+                    }
+                    assert_eq!(fight.hunt.id, ids);
+                    for i in 0..3 {
+                        assert_eq!(fight.hp[i], s.actors[i].health);
+                        assert_eq!(fight.centers[i].xy(), s.actors[i].at);
+                        assert_eq!(fight.timers[i], s.actors[i].first);
+                        assert_eq!(fight.sleeping(i), s.actors[i].wake.is_some());
+                    }
+                }
+            }
+            s.version = legacy["version"].as_u64().unwrap() as u8;
+            assert!(s.validate(name, &m).is_err());
+            for raw in [
+                "null",
+                "[1,2]",
+                "[0,2,3]",
+                "[17,2,3]",
+                "[1,2,3,4]",
+                "[1,2,1.5]",
+            ] {
+                let mut invalid = legacy.clone();
+                invalid["version"] = serde_json::json!(4);
+                invalid["lineup"] = serde_json::from_str(raw).unwrap();
+                assert!(serde_json::from_value::<Sheet>(invalid).is_err());
+            }
+        }
+    }
     #[test]
     fn coloured_levels_need_their_own_version_with_or_without_a_vent() {
         let chips = [

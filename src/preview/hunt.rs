@@ -215,7 +215,9 @@ impl Fight {
             ..default()
         };
         for i in 0..3 {
-            let id = if mode == 1 {
+            let id = if let Some(ids) = self.route.sheet.lineup {
+                ids[i]
+            } else if mode == 1 {
                 0
             } else {
                 1 + ((mode - 2) / 4) * 4 + ((mode - 2 + i as u8) % 4)
@@ -226,6 +228,7 @@ impl Fight {
             if id > 0 {
                 self.centers[i].z = ground + specimens::height(id);
                 self.hp[i] = match id {
+                    _ if self.route.sheet.lineup.is_some() => self.route.sheet.actors[i].health,
                     1 => 4,
                     2 => 3,
                     3 => 6,

@@ -52,6 +52,12 @@ In **Steam Siding**, press **2** then **→** three times for Chime. Start the f
 
 When a machine sees you, nearby allies may turn toward your last position. Break sight and take another route. They have to find you again to aim.
 
+## Make a mixed crew
+
+In [Jade-ed](https://github.com/radegundo/jade-ed), open the encounter workshop and enable **Preview machines**. Choose one machine for each of the three guards, save a new pair, and point Playtest at the Preview executable. For a first run, put Stilt in front, Chime on the flank, and Surveyor behind a wake gate.
+
+Version 4 adds a top-level three-number field, for example `"lineup": [1, 8, 9]`. Numbers match the crew table above. Each machine uses its own movement and the slot's authored position, health, gate and delay. Remove the lineup in the editor to save a regular encounter again.
+
 ## Test the build
 
 ```sh

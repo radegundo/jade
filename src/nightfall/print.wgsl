@@ -4,6 +4,7 @@ struct Plate {
     settings: vec4<f32>,
     contact: vec4<f32>,
     ink: array<vec4<f32>,256>,
+    night: array<vec4<f32>,24>,
 }
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> plate: Plate;
@@ -47,6 +48,29 @@ fn develop(linear: vec3<f32>, pixel: vec2<u32>) -> vec3<f32> {
     return pick(236u,20u,v,r);
 }
 
+// A short ramp, with checker transitions only at its cut points. Do this
+// after the lamps, motion and muzzle light so the fog stays on the same grid.
+fn night_exposure(linear: vec3<f32>, cell: vec2<u32>) -> vec3<f32> {
+    let c=clamp(linear,vec3<f32>(0.0),vec3<f32>(1.0));
+    let rgb=select(c*12.92,1.055*pow(c,vec3<f32>(1.0/2.4))-0.055,c>vec3<f32>(0.0031308));
+    let v=max(rgb.r,max(rgb.g,rgb.b));
+    let h=rgb/max(0.001,v);
+    let at=v*255.0+(rank(cell)-0.5)*11.0;
+    var ink=0u;
+    if at<20.0 {return plate.night[0].rgb;}
+    if h.g<0.49 && h.b<0.56 && h.r>0.94 {
+        ink=16u+u32(at>=66.0)+u32(at>=111.0)+u32(at>=151.0)+u32(at>=192.0)+u32(at>=234.0);
+    } else if h.r>0.96 && h.b<0.76 && h.g>h.b+0.07 {
+        ink=8u+u32(at>=52.0)+u32(at>=85.0)+u32(at>=127.0)+u32(at>=170.0)+u32(at>=205.0)+u32(at>=233.0);
+        if at>=219.0 && h.b<0.45 && h.g>0.62 {ink=22u;}
+    } else if at>=201.0 && h.r>=0.95 {
+        ink=select(15u,23u,at>249.0 && h.b>0.91);
+    } else {
+        ink=1u+u32(at>=39.0)+u32(at>=60.0)+u32(at>=84.0)+u32(at>=115.0)+u32(at>=147.0)+u32(at>=180.0);
+    }
+    return plate.night[ink].rgb;
+}
+
 // A broken line follows the incoming edge. The points are all in
 // screen heights so the speed marks do not stretch on an ultrawide view.
 fn align(q:vec2<f32>,axis:vec2<f32>)->vec2<f32> {
@@ -79,11 +103,11 @@ fn strike(shot:vec3<f32>,q:vec2<f32>,pixel:vec2<u32>)->vec3<f32>{
     let p=q-plate.contact.xy;
     let d=length(p);
     let grey=dot(shot,vec3<f32>(0.24,0.68,0.08));
-    let black=plate.ink[2u].rgb;
-    let white=plate.ink[255u].rgb;
-    let shadow=plate.ink[155u].rgb;
-    let red=plate.ink[163u].rgb;
-    let brass=plate.ink[218u].rgb;
+    let black=select(plate.ink[2u].rgb,plate.night[0u].rgb,plate.settings.z>0.0);
+    let white=select(plate.ink[255u].rgb,plate.night[15u].rgb,plate.settings.z>0.0);
+    let shadow=select(plate.ink[155u].rgb,plate.night[17u].rgb,plate.settings.z>0.0);
+    let red=select(plate.ink[163u].rgb,plate.night[21u].rgb,plate.settings.z>0.0);
+    let brass=select(plate.ink[218u].rgb,plate.night[22u].rgb,plate.settings.z>0.0);
     let r=rank(pixel>>vec2<u32>(1u));
     let axis=vec2<f32>(0.862,0.507);
     let blade=align(p,axis);
@@ -178,14 +202,23 @@ fn strike(shot:vec3<f32>,q:vec2<f32>,pixel:vec2<u32>)->vec3<f32>{
 }
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    let p=vec2<u32>(in.position.xy);
-    let frame=textureLoad(source,vec2<i32>(p),0);
+    let size=textureDimensions(source);
+    let night=plate.settings.z>0.0;
+    // One point sample per square. At 720p each square is 4x4, at 1080p
+    // it is 6x6. Clamp the last partial square on non-standard windows.
+    let stride=select(1u,max(1u,(size.y+90u)/180u),night);
+    let cell=vec2<u32>(in.position.xy)/stride;
+    let centre=min(cell*stride+stride/2u,size-1u);
+    let frame=textureLoad(source,vec2<i32>(centre),0);
     var c=frame.rgb;
-    if plate.settings.x>0.0 { c=develop(c,p); }
+    if plate.settings.x>0.0 {
+        if night {c=night_exposure(c,cell);}
+        else {c=develop(c,cell);}
+    }
     if plate.settings.y>0.0 {
-        let size=vec2<f32>(textureDimensions(source));
-        let screen=(floor(in.position.xy/2.0)*2.0+1.0-0.5*size)*vec2<f32>(1.0,-1.0)/size.y;
-        c=strike(c,screen,p);
+        let q=select(floor(in.position.xy/2.0)*2.0+1.0,vec2<f32>(centre),night);
+        let screen=(q-0.5*vec2<f32>(size))*vec2<f32>(1.0,-1.0)/f32(size.y);
+        c=strike(c,screen,cell<<vec2<u32>(u32(night)));
     }
     return vec4<f32>(c,frame.a);
 }

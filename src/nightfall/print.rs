@@ -77,11 +77,29 @@ fn swatches() -> [Vec4; 256] {
     ink
 }
 
+// The Red Moon print is restricted to these chips, including its impact frames.
+// The eight cold steps run from near ink to mist. Reserve the warmest two
+// yellows for the eye and the flash. Black and bone carry the silhouettes.
+const NIGHT: [u32; 24] = [
+    0x0b0a10, 0x19171e, 0x252631, 0x353948, 0x484f62, 0x5d6a82, 0x788aa6, 0x9caec2, 0x241719,
+    0x452a24, 0x6a4833, 0x96663f, 0xba8a56, 0xdfb57b, 0xf2d59f, 0xffedc9, 0x320a16, 0x5c0c1b,
+    0x861622, 0xad2128, 0xd1362d, 0xff4730, 0xffbc39, 0xfffae5,
+];
+
+fn night_inks() -> [Vec4; 24] {
+    NIGHT.map(|code| {
+        let [_, r, g, b] = code.to_be_bytes();
+        let col = Color::srgb_u8(r, g, b).to_linear();
+        Vec4::new(col.red, col.green, col.blue, 1.)
+    })
+}
+
 #[derive(Component, Clone, ExtractComponent, ShaderType)]
 pub(super) struct Plate {
     settings: Vec4,
     contact: Vec4,
     ink: [Vec4; 256],
+    night: [Vec4; 24],
 }
 
 pub(super) fn camera() -> impl Bundle {
@@ -90,6 +108,7 @@ pub(super) fn camera() -> impl Bundle {
             settings: Vec4::ZERO,
             contact: Vec4::ZERO,
             ink: swatches(),
+            night: night_inks(),
         },
         Bloom {
             intensity: 0.,
@@ -124,6 +143,7 @@ pub(super) fn expose(
     plate.contact = state.frame(&f, &opt, active, cam, scale);
     plate.settings.x = if light { 1. } else { 0. };
     plate.settings.y = state.kind();
+    plate.settings.z = f32::from(opt.edition == press::DEFAULT);
     bloom.intensity = if light { 0.095 } else { 0. };
 }
 
@@ -204,7 +224,7 @@ fn apply(
     {
         cache.stamp = 0.;
     }
-    if (plate.settings.x == 0. && plate.settings.y == 0.)
+    if (plate.settings.x == 0. && plate.settings.y == 0. && plate.settings.z == 0.)
         || screen.main_texture_format() != TextureFormat::Rgba16Float
     {
         return;
@@ -286,5 +306,28 @@ mod tests {
         assert_eq!(keys.len(), 256);
         assert_eq!(w[0], Vec4::W);
         assert_eq!(w[47], Vec4::ONE);
+    }
+
+    #[test]
+    fn night_inks_separate_the_eye_from_the_sky_and_the_coat_from_the_flare() {
+        let chips = night_inks();
+        assert_eq!(
+            NIGHT
+                .into_iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            24
+        );
+        let y = |k: usize| chips[k].truncate().dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        for ramp in [0..8, 8..16, 16..22] {
+            for i in ramp.start + 1..ramp.end {
+                assert!(y(i) > y(i - 1));
+            }
+        }
+        assert!((y(22) + 0.05) / (y(2) + 0.05) > 8.);
+        assert!((y(15) + 0.05) / (y(17) + 0.05) > 10.);
+        assert!(
+            chips[6].z > chips[6].x && chips[12].x > chips[12].z && chips[19].x > chips[19].y * 4.
+        );
     }
 }

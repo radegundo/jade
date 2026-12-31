@@ -870,157 +870,294 @@ pub(super) fn band(ink: Ink) -> Geo {
 }
 pub(super) fn flywheel() -> Geo {
     let mut g = Geo::default();
-    g.wheel([0., 0., 0.], 1.90, 1.68, 0.12, 16, BLACK);
+    // The local negative Z face looks out from the boiler. Keep the rim
+    // unbroken, with a bright edge and a dark return into the six vents.
+    let rim = |k: usize, r: f32, z: f32| {
+        let v = Vec2::from_angle(TAU * (k % 12) as f32 / 12.);
+        (v * r).extend(z)
+    };
+    for k in 0..12 {
+        let ring = |i| {
+            [
+                rim(i, 1.90, 0.088),
+                rim(i, 1.90, -0.096),
+                rim(i, 1.68, -0.096),
+                rim(i, 1.68, 0.088),
+            ]
+        };
+        let a = ring(k);
+        let b = ring(k + 1);
+        for (i, c) in [DUSK, DECK, BLACK, SHADE].into_iter().enumerate() {
+            let j = (i + 1) % 4;
+            g.face(&[a[i], a[j], b[j], b[i]], c);
+        }
+    }
     for k in 0..6 {
         let axis = Vec2::from_angle(k as f32 * TAU / 6.);
-        g.poly(
-            &[
-                (axis * 0.21).to_array(),
-                (axis * 1.82).to_array(),
-                (axis * 1.36 + axis.perp() * 0.63).to_array(),
-            ],
-            0.,
-            BLACK,
-        );
+        // Pitch the paddles across their chord. Both tips bite the rim
+        // and the broad heel continues behind the hub.
+        let paddle = |u: f32, v: f32, z: f32| (axis * u + axis.perp() * v).extend(z + v * 0.14);
+        let a = paddle(0.26, -0.085, -0.07);
+        let b = paddle(1.76, -0.13, -0.07);
+        let c = paddle(1.59, 0.62, -0.07);
+        let d = paddle(0.33, 0.16, -0.07);
+        let h = Vec3::Z * 0.065;
+        g.face(&[d, c, b, a], SHADE);
+        g.face(&[a + h, b + h, c + h, d + h], DUSK);
+        g.face(&[a, b, b + h, a + h], DECK);
+        g.face(&[b, c, c + h, b + h], BLACK);
+        g.face(&[c, d, d + h, c + h], BLACK);
+        g.face(&[d, a, a + h, d + h], DUSK);
     }
-    g.wheel([0., 0., 0.], 0.46, 0., 0.2, 12, EDGE);
+    // Local +Z points into the wall after the quarter turn. The spindle
+    // reaches past its face at Y 16.06 throughout the spin.
+    g.wheel([0., 0., 0.17], 0.235, 0., 0.38, 8, BLACK);
+    g.wheel([0., 0., -0.01], 0.48, 0., 0.28, 8, DUSK);
+    g.wheel([0., 0., -0.17], 0.34, 0., 0.09, 6, EDGE);
+    g.wheel([0., 0., -0.215], 0.17, 0., 0.088, 6, PATINA);
     g.rotate(Quat::from_rotation_x(FRAC_PI_2));
     g
 }
 
+// A convex casting with separate face, edge and back inks. Reflecting a
+// bracket also reverses its cut, so put the front vertices back in order.
+fn relay_cast<const N: usize>(g: &mut Geo, xy: [[f32; 2]; N], z: [f32; 2], ink: [Ink; 3]) {
+    let mut face = xy.map(|[x, y]| Vec3::new(x, y, z[1]));
+    if (face[1] - face[0]).cross(face[2] - face[0]).z < 0. {
+        face.reverse();
+    }
+    let mut back = face.map(|v| Vec3::new(v.x, v.y, z[0]));
+    for i in 0..N {
+        let j = (i + 1) % N;
+        g.face(&[back[i], back[j], face[j], face[i]], ink[1]);
+    }
+    g.face(&face, ink[0]);
+    back.reverse();
+    g.face(&back, ink[2]);
+}
+
 pub(super) fn gate() -> Geo {
     let mut g = Geo::default();
+    // The columns have a heavy foot and a thinner recessed web. All of
+    // the side lights sit in this ironwork, clear of the crossing.
     for s in [-1., 1.] {
-        g.slab([5.11 * s, 3.18, 0.], [0.61, 6.35, 0.63], 0., BLACK);
-        g.slab([5.11 * s, 2.52, 0.34], [0.34, 4.76, 0.09], 0., DECK);
-        g.slab([4.90 * s, 2.51, 0.42], [0.072, 4.68, 0.05], 0., LIGHT);
-        g.plate(
-            &[
+        relay_cast(
+            &mut g,
+            [
+                [4.91 * s, 0.005],
+                [5.385 * s, 0.005],
+                [5.385 * s, 6.32],
+                [4.955 * s, 6.32],
+            ],
+            [-0.315, 0.315],
+            [BLACK, DUSK, SHADE],
+        );
+        relay_cast(
+            &mut g,
+            [
+                [4.81 * s, 0.008],
+                [5.41 * s, 0.008],
+                [5.41 * s, 1.20],
+                [4.85 * s, 0.89],
+            ],
+            [-0.365, 0.37],
+            [SHADE, BLACK, DUSK],
+        );
+        g.slab([5.13 * s, 2.77, 0.328], [0.32, 4.35, 0.111], 0., DECK);
+        g.slab([4.99 * s, 2.60, 0.39], [0.108, 4.53, 0.094], 0., MOON);
+        g.slab([5.18 * s, 2.90, -0.32], [0.145, 4.60, 0.081], 0., DUSK);
+        // Swing the shoulder diagonally from the column into the girder.
+        relay_cast(
+            &mut g,
+            [
                 [s * 5.45, 4.85],
                 [s * 4.74, 4.85],
                 [s * 3.47, 6.16],
                 [s * 5.45, 6.16],
             ],
-            0.04,
-            0.78,
-            BLACK,
+            [-0.355, 0.43],
+            [BLACK, SHADE, DUSK],
         );
         for j in 0..3 {
-            let x = 5.1 - 0.44 * j as f32;
-            g.poly(
-                &[
-                    [s * (5.10 - 0.13 * j as f32), 4.97],
-                    [s * (x - 0.26), 6.12],
-                    [s * x, 6.12],
+            let x = 5.24 - 0.38 * j as f32;
+            relay_cast(
+                &mut g,
+                [
+                    [s * (5.17 - 0.155 * j as f32), 5.00],
+                    [s * (x - 0.22), 6.08],
+                    [s * x, 6.08],
                 ],
-                0.45,
-                LIGHT,
+                [0.39, 0.46],
+                [LIGHT, DECK, BLACK],
             );
         }
+        // The narrow reverse brace belongs to the stationary structure.
+        relay_cast(
+            &mut g,
+            [
+                [5.26 * s, 5.02],
+                [4.98 * s, 5.02],
+                [3.96 * s, 6.07],
+                [4.62 * s, 6.07],
+            ],
+            [-0.392, -0.31],
+            [DUSK, BLACK, SHADE],
+        );
     }
-    g.slab([0., 6.36, 0.], [10.95, 0.68, 0.78], 0., BLACK);
-    // Blank casing and the dark reverse stay put when the sign turns over.
-    g.slab([0., 6.10, 0.42], [5.28, 1.30, 0.12], 0.13, BLACK);
-    g.slab([0., 6.10, 0.49], [4.99, 0.95, 0.03], 0.08, SHADE);
-    for s in [-1., 1.] {
-        g.slab([s * 4.86, 2.44, 0.49], [0.29, 1.36, 0.09], 0.05, BLACK);
-        for j in 0..3 {
-            g.slab(
-                [s * 4.86, 2.04 + 0.38 * j as f32, 0.55],
-                [0.20, 0.22, 0.02],
-                0.,
-                SHADE,
-            );
-        }
-    }
+    relay_cast(
+        &mut g,
+        [
+            [-5.475, 6.02],
+            [5.475, 6.02],
+            [5.475, 6.56],
+            [5.27, 6.70],
+            [-5.27, 6.70],
+            [-5.475, 6.56],
+        ],
+        [-0.39, 0.39],
+        [DUSK, SHADE, BLACK],
+    );
+    // The fixed socket remains after the active face folds away. The
+    // short reverse stripe shows the back of the relay, never a live cue.
+    relay_cast(
+        &mut g,
+        [
+            [-2.49, 5.45],
+            [2.49, 5.45],
+            [2.65, 5.61],
+            [2.65, 6.72],
+            [-2.65, 6.72],
+            [-2.65, 5.61],
+        ],
+        [-0.36, 0.47],
+        [BLACK, BLACK, DUSK],
+    );
+    g.slab([0., 6.10, 0.466], [4.88, 0.90, 0.06], 0., SHADE);
+    g.slab([0., 6.20, -0.394], [4.08, 0.145, 0.052], 0., SHADE);
+    // A flush channel under the illuminated threshold. Its crown stays
+    // below the existing floor lights, even on a narrow editor gate.
+    g.slab([0., 0.018, 0.], [10.05, 0.060, 0.38], 0., DUSK);
     g
 }
-/// Folded feather and a split iris. The pair is legible even with the red ink removed.
+
+/// Split lids flank a raised ivory lens. Both the suspended wake mark
+/// and the miniature on the board use this same shield-shaped casting.
 pub(super) fn signal_eye() -> Geo {
     let mut g = Geo::default();
-    g.poly(
-        &[
-            [-0.87, 0.],
-            [-0.21, 0.44],
-            [0.22, 0.44],
-            [0.87, 0.],
-            [0.22, -0.44],
-            [-0.21, -0.44],
-        ],
-        0.,
-        BLACK,
-    );
+    let face = [
+        [-0.87, 0.],
+        [-0.21, -0.44],
+        [0.22, -0.44],
+        [0.87, 0.],
+        [0.22, 0.44],
+        [-0.21, 0.44],
+    ]
+    .map(|[x, y]| Vec3::new(x, y, 0.018));
+    g.face(&face, BLACK);
+    let rim = face.map(|v| Vec3::new(v.x, v.y, -0.064));
+    let boss = Vec3::new(0., -0.04, -0.135);
+    for (i, ink) in [DUSK, BLACK, DUSK, SHADE, DECK, SHADE]
+        .into_iter()
+        .enumerate()
+    {
+        let j = (i + 1) % 6;
+        g.face(&[rim[i], rim[j], face[j], face[i]], SHADE);
+        g.face(&[rim[j], rim[i], boss], ink);
+    }
     for s in [-1., 1.] {
         for h in [-1., 1.] {
-            g.poly(
-                &[
-                    [h * 0.70, 0.],
-                    [h * 0.15, s * 0.34],
-                    [0., s * 0.34],
-                    [0., s * 0.23],
-                    [h * 0.45, 0.],
+            relay_cast(
+                &mut g,
+                [
+                    [h * 0.72, s * 0.029],
+                    [h * 0.17, s * 0.354],
+                    [h * 0.018, s * 0.354],
+                    [h * 0.018, s * 0.239],
+                    [h * 0.422, s * 0.029],
                 ],
-                0.02,
-                SIGNAL,
+                [0.008, 0.056],
+                [SIGNAL, BRONZE, BLACK],
             );
         }
     }
-    g.poly(
-        &[[-0.18, 0.], [0., 0.22], [0.18, 0.], [0., -0.22]],
-        0.04,
-        BONE,
+    relay_cast(
+        &mut g,
+        [[-0.19, 0.], [0., 0.22], [0.19, 0.], [0., -0.22]],
+        [0.006, 0.078],
+        [BONE, MOON, DUSK],
     );
     g
 }
+
 pub(super) fn relay_plate(wakes: bool) -> Geo {
     let mut g = Geo::default();
-    g.slab([0., 6.1, 0.536], [5.11, 1.12, 0.034], 0.08, DUSK);
+    // The sign retracts across its own socket. Keep the tell-tales on
+    // the sign itself so nothing slides through the opening at eye height.
+    relay_cast(
+        &mut g,
+        [
+            [-2.44, 5.54],
+            [2.44, 5.54],
+            [2.55, 5.65],
+            [2.55, 6.55],
+            [2.44, 6.66],
+            [-2.44, 6.66],
+            [-2.55, 6.55],
+            [-2.55, 5.65],
+        ],
+        [0.29, 0.568],
+        [DUSK, DECK, BLACK],
+    );
     for s in [-1., 1.] {
-        g.slab([0., 6.1 + 0.54 * s, 0.575], [4.97, 0.058, 0.025], 0., MOON);
+        g.slab(
+            [0., 6.10 + s * 0.504, 0.576],
+            [4.89, 0.079, 0.044],
+            0.,
+            MOON,
+        );
         for j in 0..3 {
             g.slab(
-                [s * 4.86, 2.04 + 0.38 * j as f32, 0.59],
-                [0.20, 0.22, 0.028],
+                [s * 2.365, 5.86 + j as f32 * 0.24, 0.575],
+                [0.137, 0.142, 0.039],
                 0.,
-                if j == 2 && wakes { SIGNAL } else { LIGHT },
+                if j == 2 && wakes { SIGNAL } else { EDGE },
             );
         }
     }
+    // Two folded feather cuts and a single addition mark read as a
+    // dash refill. Leave room on the right for the guard warning.
     for i in 0..2 {
-        let x = (if wakes { -1.79 } else { -0.57 }) + i as f32 * 0.53;
-        g.poly(
-            &[
-                [x - 0.16, 5.75],
-                [x - 0.23, 6.12],
-                [x + 0.21, 6.47],
-                [x + 0.25, 6.15],
+        let x = (if wakes { -1.75 } else { -0.83 }) + i as f32 * 0.61;
+        relay_cast(
+            &mut g,
+            [
+                [x - 0.25, 5.735],
+                [x - 0.24, 6.08],
+                [x + 0.245, 6.47],
+                [x + 0.235, 6.12],
             ],
-            0.58,
-            BONE,
-        );
-        g.bar(
-            [x - 0.23, 5.69, 0.60],
-            [x + 0.13, 6.30, 0.60],
-            0.063,
-            0.016,
-            BONE,
+            [0.56, 0.618],
+            [BONE, DECK, BLACK],
         );
     }
-    let plus = if wakes { -0.17 } else { 0.52 };
-    g.slab([plus, 6.12, 0.58], [0.56, 0.13, 0.012], 0., MOON);
-    g.slab([plus, 6.12, 0.606], [0.13, 0.56, 0.012], 0., MOON);
+    let plus = if wakes { -0.23 } else { 0.70 };
+    g.slab([plus, 6.10, 0.575], [0.615, 0.148, 0.062], 0., MOON);
+    g.slab([plus, 6.10, 0.58], [0.148, 0.615, 0.076], 0., MOON);
     if wakes {
         g.mount(
             signal_eye(),
-            Vec3::new(1.25, 6.10, 0.63),
+            Vec3::new(1.13, 6.10, 0.623),
             Quat::IDENTITY,
-            1.12,
+            1.,
         );
     }
+    // These thirteen inserts retract along the ground in the permanent
+    // channel. Preserve the three amber wake bars and the original height.
+    g.slab([0., 0.044, 0.], [8.79, 0.020, 0.402], 0., BLACK);
     for k in -6..=6 {
         g.slab(
             [k as f32 * 0.68, 0.035, 0.],
-            [0.46, 0.052, 0.43],
+            [0.47, 0.052, 0.76],
             0.,
             if wakes && k % 4 == 0 { SIGNAL } else { LIGHT },
         );

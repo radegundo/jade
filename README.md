@@ -34,6 +34,8 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 
 ## Preview controls
 
+A thin red line follows each active machine. Watch the top of the screen when the firing stops. Turn until the white chevron meets the centre notch, then follow it around cover. A triangle warns of a gate that wakes a guard. A train marks the platform. Hold **F1** for directions in words.
+
 | Action | Default control |
 | --- | --- |
 | Move and aim | WASD and mouse |

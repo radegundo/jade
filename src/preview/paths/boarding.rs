@@ -5,7 +5,7 @@ impl Paths {
     // The enemy graph leaves 1.36 units around walls. A player can stand
     // much closer than that. Step *a copy* through real collision to check
     // the short connection from the edge of a room to a safe waypoint.
-    fn footpath(map: &Map, p: Vec2, q: Vec2) -> bool {
+    pub(in crate::nightfall) fn footpath(map: &Map, p: Vec2, q: Vec2) -> bool {
         let n = (q.distance(p) / 0.25).ceil().max(1.) as usize;
         if n > 720 {
             return false;

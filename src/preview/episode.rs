@@ -75,7 +75,7 @@ impl Gate {
     pub(super) fn center(self) -> Vec2 {
         Vec2::new(self.x, (self.from_y + self.to_y) * 0.5)
     }
-    fn crossed(self, a: Vec2, b: Vec2) -> bool {
+    pub(super) fn crossed(self, a: Vec2, b: Vec2) -> bool {
         a.x <= self.x
             && b.x > self.x
             && course::crossing(

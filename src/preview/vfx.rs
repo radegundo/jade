@@ -580,7 +580,7 @@ pub(super) fn animate(
         }
     }
 }
-fn camera_fov(f: &Fight, opt: &Options) -> f32 {
+pub(super) fn camera_fov(f: &Fight, opt: &Options) -> f32 {
     let base = PerspectiveProjection::default().fov;
     if f.scoped() {
         2. * ((0.5 * base).tan() / f.optic_power(opt)).atan()

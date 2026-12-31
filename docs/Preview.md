@@ -23,6 +23,22 @@ In Practice, **↑ ↓** select a station. **← →** change the lead enemy and
 | 3 | Heavy machinery | 09 Surveyor · 10 Welder · 11 Switchman · 12 Pile Driver |
 | 4 | Support and boss | 13 Tender · 14 Lattice · 15 Magpie · 16 Turntable |
 
+## Find the train
+
+The red edge follows live, awake machines. It stops at cover. A sleeping guard gets its edge when it wakes.
+
+The top strip turns with you. The fixed notch is straight ahead. When the crew is down, a white mark points along a walkable route.
+
+| Mark | Move |
+| --- | --- |
+| Chevron | Turn until it sits under the notch. Walk forward to the next turn. |
+| Side arrow | Keep turning that way. The turn lies outside your view. |
+| Bent arrow | Turn around. |
+| Triangle beside the mark | Crossing the next gate will wake a guard. Watch the gate or find a way around. |
+| Train | Approach the platform to board. |
+
+Hold **F1** to read the directions. If a guard wakes, the route mark returns when the fight ends. Gallery, Last Platform and Steam Siding have trains. Boiler Floor finishes as soon as the crew is down.
+
 ## Stay alive
 
 - **E** or the **rear thumb button** raises the shield. Face a close bolt and tap to return it. Each successful parry restores 20 health up to 100.

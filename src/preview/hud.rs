@@ -1,6 +1,8 @@
 //! One nearest-sampled, transparent 640 x 360 overlay. The centre mark always
 //! brackets the same two middle pixels. Only the four outer hit ticks travel.
 use super::*;
+#[path = "compass.rs"]
+mod compass;
 #[path = "desk.rs"]
 mod desk;
 #[path = "dial.rs"]
@@ -1044,7 +1046,7 @@ impl Draw<'_> {
             }
         }
     }
-    fn route(&mut self, f: &Fight, player: &Transform, pref: &settings::Prefs) {
+    fn route(&mut self, f: &Fight, player: &Transform, pref: &settings::Prefs, words: bool) {
         let s = &f.route.sheet;
         if f.drill {
             let Some(i) = (0..3).find(|&i| f.active(i)) else {
@@ -1098,6 +1100,7 @@ impl Draw<'_> {
             self.print(570, 14, &clock, 1, if time < 7.0 { SIGNAL } else { BONE });
         }
         let approach = gate_hint(f, player);
+        let y = if f.ready_to_leave() { 28 } else { 18 };
         if let Some(v) = s.vent
             && v.proximity(player.translation.xy()) > 0.
         {
@@ -1108,9 +1111,9 @@ impl Draw<'_> {
                 vent::Phase::Blast => ("STEAM  /  KEEP CLEAR", BONE),
                 vent::Phase::Cooling => ("COOLING  /  CROSS NOW", BONE),
             };
-            self.label(18, notice, ink);
+            self.label(y, notice, ink);
         } else if let Some((bearing, wakes)) = approach
-            && pref.tutorial
+            && words
             && f.age > 0.38
         {
             let text = if !wakes {
@@ -1120,15 +1123,18 @@ impl Draw<'_> {
             } else {
                 format!("DASH REFILL  /  WAKES GUARD {bearing}")
             };
-            self.label(18, &text, if wakes { SIGNAL } else { BONE });
+            self.label(y, &text, if wakes { SIGNAL } else { BONE });
         } else if f.ready_to_leave() {
-            if let Some(q) = s.exit {
-                let text = if f.boarding_blocked() {
-                    format!("TRAIN {}  /  FIND A GAP", bearing(player, q.extend(0.)))
-                } else {
-                    boarding_label(player, f.boarding_hint().unwrap_or(q), q)
-                };
-                self.label(18, &text, BONE);
+            if words && let Some(q) = s.exit {
+                if let Some(turn) = f.boarding_hint() {
+                    self.label(y, &boarding_label(player, turn, q), BONE);
+                } else if f.boarding_blocked() {
+                    self.label(
+                        y,
+                        &format!("TRAIN {}  /  FIND A GAP", bearing(player, q.extend(0.))),
+                        BONE,
+                    );
+                }
             }
         } else if f.route.pulse.iter().copied().any(|a| a < 1.10) {
             self.label(
@@ -1153,6 +1159,8 @@ impl Draw<'_> {
             );
         } else if !f.started && pref.tutorial && f.age > 0.38 {
             match s.ordinal() {
+                Some(1 | 2) if !words => {}
+                None if s.map == drill::SIDING && !words => {}
                 Some(1) => self.label(18, "LOWER PASSAGE  /  COVERED ROUTE", BONE),
                 None if s.map == drill::SIDING => {
                     self.label(18, "NORTH SPUR ON LEFT  /  BOARD AT FAR END", BONE)
@@ -1413,7 +1421,7 @@ impl Draw<'_> {
                 self.centered(
                     197,
                     &format!(
-                        "V  MOTION {}    M  SOUND {}",
+                        "V MOTION {}   M SOUND {}   HOLD F1 ROUTE",
                         if opt.calm { "LOW" } else { "FULL" },
                         opt.audio_status(silent)
                     ),
@@ -1587,8 +1595,8 @@ impl Draw<'_> {
     }
 }
 pub(super) fn paint(
-    p: Res<Panel>,
-    mut images: ResMut<Assets<Image>>,
+    (p, mut images): (Res<Panel>, ResMut<Assets<Image>>),
+    keys: Res<ButtonInput<KeyCode>>,
     f: Res<Fight>,
     opt: Res<Options>,
     book: Res<profile::Book>,
@@ -1659,14 +1667,17 @@ pub(super) fn paint(
             d.large_sight(&opt);
         }
         d.guard_sight(&f, &opt);
-        d.route(&f, &player, &opt.prefs);
+        if !f.drill {
+            d.compass(&f, &player, vfx::camera_fov(&f, &opt));
+        }
+        d.route(&f, &player, &opt.prefs, keys.pressed(KeyCode::F1));
         if !f.drill {
             let slot = f.weapon_slot();
             d.equipped(slot, &opt.prefs);
             d.ammunition(&f, &opt);
         }
         if opt.prefs.captions || opt.needs_captions(audio.silent()) {
-            d.captions(&f, &player, 42);
+            d.captions(&f, &player, 52);
         }
     }
     d.shutter(&f, opt.calm);
@@ -1931,7 +1942,7 @@ mod tests {
                 let pos = grate.at + x * Vec2::X;
                 let player = Transform::from_translation(pos.extend(1.6));
                 let mut pixels = vec![0; reference.len()];
-                Draw(&mut pixels, EDITIONS[0], false).route(&f, &player, &opt.prefs);
+                Draw(&mut pixels, EDITIONS[0], false).route(&f, &player, &opt.prefs, false);
                 let matches = (14..30).all(|y| {
                     let row = y * W as usize * 4;
                     let span = row + 100 * 4..row + 540 * 4;

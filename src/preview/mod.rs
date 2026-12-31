@@ -438,6 +438,7 @@ impl Fight {
         if self.hunt.mode != 0 {
             self.hunt_move(map, eye, c.front);
         } else {
+            self.update_boarding(map, *p);
             for i in 0..3 {
                 if self.active(i) {
                     if self.supply.pin[i] <= 0. {

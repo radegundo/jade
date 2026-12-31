@@ -296,24 +296,28 @@ impl Fight {
             *p = self.walk(map, *p, delta.normalize_or_zero() * step);
         }
     }
-    pub(super) fn hunt_move(&mut self, map: &Map, eye: Vec3, front: Vec2) {
-        let Some(paths) = self.hunt.paths.as_ref() else {
-            return;
-        };
+    pub(super) fn update_boarding(&mut self, map: &Map, from: Vec2) {
         // Board guidance only reads player position and static walkable
         // geometry. A fresh fight, route swap or waking guard clears it.
         if self.ready_to_leave()
             && let Some(exit) = self.route.sheet.exit
         {
-            let from = eye.xy();
+            // Classic has no enemy graph. Build one only for its last walk.
+            let paths = self
+                .hunt
+                .paths
+                .get_or_insert_with(|| paths::Paths::new(map));
             let tick = self.combat_ticks;
             if self.hunt.board.is_none_or(|b| {
                 b.exit != exit
                     || from.distance_squared(b.origin) > 16.
                     || from != b.origin
                         && (tick.saturating_sub(b.tick) >= 12
-                            || b.turn
-                                .is_some_and(|q| q != exit && from.distance_squared(q) < 1.))
+                            || b.turn.is_none_or(|q| {
+                                (q != exit && from.distance_squared(q) < 1.)
+                                    || (!paths.clear(from, q)
+                                        && !paths::Paths::footpath(map, from, q))
+                            }))
             }) {
                 self.hunt.board = Some(Boarding {
                     origin: from,
@@ -325,6 +329,13 @@ impl Fight {
         } else {
             self.hunt.board = None;
         }
+    }
+
+    pub(super) fn hunt_move(&mut self, map: &Map, eye: Vec3, front: Vec2) {
+        self.update_boarding(map, eye.xy());
+        let Some(paths) = self.hunt.paths.as_ref() else {
+            return;
+        };
         self.hunt.passes = traffic::reserve(self, paths);
         let heard = self.serial != self.hunt.noise;
         self.hunt.noise = self.serial;

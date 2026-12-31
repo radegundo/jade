@@ -639,7 +639,7 @@ impl Fight {
                     self.supply.alt_cool[i] = 0.27;
                     return;
                 }
-                6 => {
+                6 if self.supply.loading == 0 => {
                     self.supply.braced = if self.supply.braced > 0. { 0. } else { 3. };
                     self.cues.push(Cue::Swap);
                     self.supply.alt_cool[i] = 0.14;

@@ -14,6 +14,8 @@ pub(super) enum Part {
     Group(usize),
     Cartridge(f32, bool),
     Magazine,
+    ReloadPalm,
+    Charge(usize, bool),
     ReloadLink(usize),
     #[cfg(test)]
     Jacket(f32),
@@ -113,6 +115,22 @@ pub(super) fn setup(
         Visibility::Hidden,
         gear.tool(works::feeder(), &mut meshes),
     ));
+    cmds.spawn((
+        ChildOf(weapon),
+        Part::ReloadPalm,
+        Visibility::Hidden,
+        gear.tool(works::palm(), &mut meshes),
+    ));
+    for slot in (0..8).filter(|&i| i != 1) {
+        for spent in [false, true] {
+            cmds.spawn((
+                ChildOf(weapon),
+                Part::Charge(slot, spent),
+                Visibility::Hidden,
+                gear.tool(reload::charge(slot, spent), &mut meshes),
+            ));
+        }
+    }
     for link in 0..2 {
         cmds.spawn((
             ChildOf(cam),
@@ -458,18 +476,8 @@ pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose 
     // side plane at low resolution, but the flash stays over the live ray.
     present_bore(&mut p.transform);
     works::present(f, opt, &mut p);
-    if f.supply.loading > 0 && !opt.calm {
-        let u = f.supply.phase(f.weapon_slot());
-        let open = ease(u / 0.29) * tail((u - 0.64).max(0.), 0.36);
-        let seat = ease((u - 0.53) / 0.07) * tail((u - 0.60).max(0.), 0.12);
-        p.transform.translation +=
-            Vec3::new(-0.067 * open, -0.047 * open + 0.026 * seat, 0.038 * open);
-        p.transform.rotation *= Quat::from_euler(
-            EulerRot::YXZ,
-            0.24 * open,
-            0.18 * open - 0.15 * seat,
-            -0.77 * open,
-        );
+    if let Some(stroke) = reload::Stroke::current(f, opt) {
+        stroke.wrist(&mut p.transform);
     }
     let swap = f.lower();
     if swap > 0. && !opt.calm {
@@ -872,13 +880,24 @@ pub(super) fn animate(
     let calm = opt.calm;
     let front = (player.rotation * Vec3::X).xy();
     let wp = display_pose(&f, &opt, front);
-    let loading = f.rack.line.is_none()
-        && f.weapon_slot() == 1
-        && (0.201..0.473).contains(&f.mechanism_age())
-        && !calm
-        && opt.prefs.kick;
-    let arm = loading.then(|| works::arm(f.mechanism_age(), wp.transform));
-    let brace = wing::recovery(&f, &opt);
+    let stroke = reload::Stroke::current(&f, &opt);
+    let slot = f.weapon_slot();
+    let fork = stroke.map_or(0., |s| s.fork());
+    let free = f.rack.line.is_none() && wing::wrist(&f, calm, 0.).is_none();
+    let loading = free && slot == 1 && (0.201..0.473).contains(&fork);
+    let grip = stroke
+        .filter(|s| slot != 1 && free && s.holding())
+        .map(|s| s.grip(wp.transform));
+    let arm = if loading {
+        Some(works::arm(fork, wp.transform))
+    } else {
+        grip.map(|p| works::arm_at(p, wp.transform))
+    };
+    let brace = if arm.is_some() {
+        0.
+    } else {
+        wing::recovery(&f, &opt)
+    };
     let scoped = f.scoped();
     let eye = player.translation.xy().extend(view.eye_height);
     let near = |i: usize| eye.distance_squared(f.centers[i]) < 2.6 * 2.6;
@@ -914,36 +933,50 @@ pub(super) fn animate(
             Part::Group(j) => {
                 let group = &works::GROUPS[j];
                 visible = f.weapon_slot() == group.slot && group.name != "hook";
-                if visible {
-                    group.sample(if calm || !opt.prefs.kick {
+                if !visible {
+                    Transform::IDENTITY
+                } else if let Some(stroke) = stroke {
+                    stroke.part(group)
+                } else {
+                    group.sample(if calm || !opt.prefs.kick || slot == 1 {
                         0.
                     } else {
                         f.mechanism_age()
                     })
-                } else {
-                    Transform::IDENTITY
                 }
             }
             Part::ReloadLink(i) => {
-                visible = loading;
+                visible = arm.is_some();
                 arm.map_or(Transform::IDENTITY, |links| links[i])
             }
             Part::Magazine => {
                 visible = loading;
                 if visible {
-                    works::loader(f.mechanism_age(), wp.transform)
+                    works::loader(fork, wp.transform)
                 } else {
                     Transform::IDENTITY
                 }
             }
-            Part::Cartridge(side, spent) => {
-                let age = if calm || !opt.prefs.kick {
-                    0.
+            Part::ReloadPalm => {
+                visible = grip.is_some();
+                grip.unwrap_or_default()
+            }
+            Part::Charge(index, spent) => {
+                let charge = if index != slot {
+                    None
+                } else if spent {
+                    stroke.and_then(|s| s.eject(wp.transform))
                 } else {
-                    f.mechanism_age()
+                    stroke
+                        .filter(|s| s.inserting())
+                        .map(|s| s.feed(wp.transform))
                 };
-                let shell = if f.weapon_slot() == 1 {
-                    works::shell(side, spent, age, wp.transform)
+                visible = charge.is_some();
+                charge.unwrap_or_default()
+            }
+            Part::Cartridge(side, spent) => {
+                let shell = if slot == 1 {
+                    works::shell(side, spent, fork, wp.transform)
                 } else {
                     None
                 };
@@ -1106,7 +1139,8 @@ pub(super) fn animate(
                 // An eight-sided drum finishes with the next face in register.
                 let turn = ease((f.mechanism_age() - 0.017) / 0.101);
                 let spin = wp.action * std::f32::consts::FRAC_PI_4 * turn;
-                pose(Vec3::new(0., -19., 0.), Quat::from_rotation_z(spin), 1.)
+                let seated = pose(Vec3::new(0., -19., 0.), Quat::from_rotation_z(spin), 1.);
+                stroke.map_or(seated, |s| s.drum(seated))
             }
             Part::Flash => {
                 let a = if f.fired_kiln {

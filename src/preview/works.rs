@@ -306,6 +306,11 @@ pub(super) fn feeder() -> Geo {
     }
     m.slab([0., 0., 19.], [78., 23., 13.], 4., SHADE);
     m.slab([-22., 0., 27.], [81., 16., 12.], 3., WINE);
+    m.mount(palm(), Vec3::ZERO, Quat::IDENTITY, 1.);
+    m
+}
+pub(super) fn palm() -> Geo {
+    let mut m = Geo::default();
     // Three knuckles grip the loader. The wrist pin is the end of the forearm.
     m.slab([-61., -3., 26.], [50., 33., 29.], 6., DUSK);
     m.bar([-76., -9., 31.], [-49., 6., 31.], 24., 22., SHADE);
@@ -390,7 +395,10 @@ pub(super) fn arm_mesh(upper: bool) -> Geo {
 /// Solve in metres before moving both links into the same first-person
 /// projection as the gun. Never stretch a link to chase a moving socket.
 pub(super) fn arm(t: f32, gun: Transform) -> [Transform; 2] {
-    let a = gun.transform_point(loader(t, gun).transform_point(PIN));
+    arm_at(loader(t, gun), gun)
+}
+pub(super) fn arm_at(hand: Transform, gun: Transform) -> [Transform; 2] {
+    let a = gun.transform_point(hand.transform_point(PIN));
     let b = Vec3::new(-0.165, -0.241, -0.128);
     let d = b - a;
     let axis = d.normalize_or(Vec3::NEG_Y);

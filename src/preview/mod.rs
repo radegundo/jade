@@ -36,6 +36,7 @@ mod press;
 mod print;
 mod profile;
 mod rack;
+mod reload;
 mod rig;
 mod screen;
 mod settings;

@@ -551,14 +551,30 @@ impl Director {
                         p.add(Flyby, tick, 0.15, 0.84, 0)
                     }
                     Cue::CatchLine => p.add(Latch, tick, 0.04, 0.9, 0),
-                    // Real recorded catches. Magazine travel moves down and back
-                    // up the right side. Rewards resolve across both channels.
+                    // Handle and contact noises come from the same recordings as
+                    // the action. Leave the low-frequency impact for the shot.
                     Cue::Eject => {
-                        p.add(Switch, tick, 0.31, 0.90, 0);
-                        p.add(Skid, tick.saturating_add(5), 0.43, 0.70, 0);
+                        let slide = [Ratchet, Switch, Skid, Valve, Glide, Ratchet, Switch, Valve]
+                            [f.weapon_slot()];
+                        p.add(Switch, tick, 0.24, 0.71, 0);
+                        p.add(slide, tick.saturating_add(5), 0.09, 0.60, 0);
                     }
-                    Cue::Seat => p.add(Ratchet, tick, 0.28, 0.91, 0),
-                    Cue::Loaded => p.add(Latch, tick, 0.18, 1.07, 0),
+                    Cue::Seat => {
+                        let slot = f.weapon_slot();
+                        let seat =
+                            [Latch, Ratchet, Select, Doors, Switch, Plate, Ratchet, Valve][slot];
+                        p.add(
+                            seat,
+                            tick,
+                            -0.08,
+                            if matches!(slot, 3 | 5) { 0.42 } else { 0.83 },
+                            slot,
+                        );
+                        if matches!(slot, 1 | 2 | 6) {
+                            p.add(Latch, tick.saturating_add(4), 0.15, 0.55, 0);
+                        }
+                    }
+                    Cue::Loaded => p.add(Latch, tick, 0.18, 0.95, 0),
                     Cue::Dry => {
                         p.add(Select, tick, 0.34, 1.36, 0);
                         p.add(Select, tick.saturating_add(8), 0.29, 0.96, 0);

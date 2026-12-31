@@ -1,0 +1,501 @@
+//! All distances on the receiver are millimetres. The left arm solves in
+//! camera space, so the latch follows the gun even during a dash or a turn.
+use super::{geo::*, *};
+use std::f32::consts::{FRAC_PI_2, TAU};
+
+/// Map the fixed simulation clock to a common mechanical lock point. The
+/// last 16 ticks are always the seat sound, the follow-through and recovery.
+#[derive(Clone, Copy)]
+pub(super) struct Stroke {
+    slot: usize,
+    u: f32,
+    open: f32,
+    catch: f32,
+}
+
+impl Stroke {
+    pub fn current(f: &Fight, opt: &Options) -> Option<Self> {
+        if f.supply.loading == 0 || opt.calm || f.ended() {
+            return None;
+        }
+        let slot = f.weapon_slot();
+        let left = f.supply.loading as f32;
+        let u = if left > 16. {
+            0.72 * (1. - (left - 16.) / (supply::LOAD[slot] as f32 - 16.))
+        } else {
+            1. - 0.28 * left / 16.
+        };
+        Some(Self::new(slot, u))
+    }
+
+    fn new(slot: usize, u: f32) -> Self {
+        Self {
+            slot,
+            u,
+            open: ease(u / 0.28) * tail(u - 0.72, 0.24),
+            catch: ease((u - 0.65) / 0.07) * tail(u - 0.72, 0.12),
+        }
+    }
+
+    /// The socket closes before the wrist returns. Pitch, yaw, and roll have
+    /// separate peaks so each movement reads even at the 640×360 art scale.
+    pub fn wrist(self, t: &mut Transform) {
+        let Self {
+            u,
+            slot,
+            open: o,
+            catch: k,
+        } = self;
+        let flick = ease(u / 0.16) * tail(u - 0.16, 0.16);
+        let lock = ease((u - 0.72) / 0.11) * tail(u - 0.83, 0.17);
+        let draw = ease((u - 0.10) / 0.31) * tail(u - 0.45, 0.27);
+        let (shift, angle) = match slot {
+            // Kestrel. Flick the cylinder out and snap it back under the thumb.
+            0 => (
+                [
+                    -49. * o + 16. * lock,
+                    27. * o + 18. * flick - 11. * k,
+                    34. * draw,
+                ],
+                [
+                    0.20 * o + 0.18 * flick - 0.11 * k,
+                    0.32 * o,
+                    -0.83 * o - 0.32 * flick + 0.21 * lock,
+                ],
+            ),
+            // Grapnel. Lift the stock as the fork falls, then throw it shut.
+            1 => (
+                [
+                    -60. * o,
+                    42. * o + 21. * flick - 18. * lock,
+                    -18. * draw + 19. * k,
+                ],
+                [
+                    0.22 * o + 0.17 * flick - 0.22 * lock,
+                    0.10 * o,
+                    -0.50 * o + 0.14 * lock,
+                ],
+            ),
+            // Riveter. Rotate the feed rail up to accept the strip from the left.
+            2 => (
+                [-20. * o, 23. * o - 8. * k, 26. * o - 13. * lock],
+                [0.06 * o, 0.42 * o - 0.14 * k, -1.03 * o + 0.12 * lock],
+            ),
+            // Furnace. Shoulder the tube, driving the rocket into the rear cap.
+            3 => (
+                [
+                    -65. * o,
+                    28. * o - 18. * flick,
+                    -31. * o - 29. * k + 12. * lock,
+                ],
+                [
+                    -0.08 * o + 0.12 * lock,
+                    -0.53 * o + 0.17 * k,
+                    0.24 * o - 0.12 * flick,
+                ],
+            ),
+            // Dynamo. Pivot the forks up to catch a quarter-turn contact.
+            4 => (
+                [-39. * o + 12. * k, 29. * o + 11. * draw, 41. * draw],
+                [
+                    0.26 * o - 0.12 * k,
+                    0.26 * o,
+                    -0.64 * o - 0.29 * draw + 0.10 * lock,
+                ],
+            ),
+            // Sawbill. Show the broad side of the wheel as it comes off the axle.
+            5 => (
+                [-29. * o, 12. * o + 14. * k, 45. * o - 19. * lock],
+                [0.08 * o, 0.71 * o - 0.11 * k, -0.28 * o - 0.22 * flick],
+            ),
+            // Trestle. Roll the magazine well into view, rack the side bolt.
+            6 => (
+                [-52. * o, 30. * o + 10. * k, 30. * o + 15. * lock],
+                [0.09 * o - 0.13 * lock, 0.31 * o, -1.20 * o + 0.19 * lock],
+            ),
+            // Bellows. Compress, breathe in, and lock the pressure lever.
+            _ => (
+                [
+                    -58. * o,
+                    29. * o - 23. * flick + 17. * draw,
+                    -41. * flick + 44. * draw - 32. * k,
+                ],
+                [
+                    0.10 * o - 0.18 * flick + 0.09 * draw,
+                    -0.21 * o,
+                    0.37 * o - 0.24 * k,
+                ],
+            ),
+        };
+        t.translation += Vec3::from_array(shift) * 0.001;
+        t.rotation *= Quat::from_euler(EulerRot::YXZ, angle[1], angle[0], angle[2]);
+    }
+
+    // Retiming keeps the fork, cups and both shell rims on a single clock.
+    pub fn fork(self) -> f32 {
+        if self.u < 0.72 {
+            0.348 * self.u / 0.72
+        } else {
+            0.348 + 0.252 * (self.u - 0.72) / 0.28
+        }
+    }
+
+    pub fn drum(self, mut drum: Transform) -> Transform {
+        let out = ease(self.u / 0.26) * tail(self.u - 0.75, 0.16);
+        drum.translation += Vec3::new(-76. * out, -5. * out, 13. * out);
+        drum.rotation *= Quat::from_rotation_z(TAU * ease((self.u - 0.12) / 0.35));
+        drum
+    }
+
+    /// Keep a hinge at its physical pivot, rather than revolving the whole
+    /// component around the origin of the player's hand.
+    pub fn part(self, g: &works::Group) -> Transform {
+        let Self {
+            slot,
+            u,
+            open: o,
+            catch: k,
+        } = self;
+        if slot == 1 {
+            return g.sample(self.fork());
+        }
+        let mut t = g.sample(0.);
+        let pivot =
+            |pos: Vec3, q: Quat| Transform::from_translation(pos - q * pos).with_rotation(q);
+        let side = if matches!(g.name, "port" | "portVent" | "left" | "leftTip" | "valveL") {
+            -1.
+        } else {
+            1.
+        };
+        let pull = ease((u - 0.12) / 0.21) * tail(u - 0.75, 0.12);
+        match (slot, g.name) {
+            (2, "feeder") => t.translation.x -= 19. * o,
+            (2, "hammer" | "ratchet" | "buffer") => t.translation.z += 32. * pull - 5. * k,
+            (3, "seal") => t = pivot(Vec3::new(22., 6., 78.), Quat::from_rotation_y(1.95 * o)),
+            (3, "collar") => {
+                t = pivot(
+                    Vec3::new(0., 11., 0.),
+                    Quat::from_rotation_z(-FRAC_PI_2 * pull),
+                )
+            }
+            (3, "port" | "starboard") => t.translation.x += side * 18. * o,
+            (4, "left" | "leftTip" | "right" | "rightTip") => {
+                t = pivot(
+                    Vec3::new(side * 24., 0., -141.),
+                    Quat::from_rotation_y(-side * 0.24 * o),
+                )
+            }
+            (4, "coil") => {
+                t = pivot(
+                    Vec3::Y,
+                    Quat::from_rotation_z(TAU * ease((u - 0.15) / 0.68)),
+                )
+            }
+            (5, "wheel") => {
+                t = pivot(
+                    Vec3::new(0., 3., -188.),
+                    Quat::from_rotation_x(TAU * ease(u / 0.80)),
+                );
+                t.translation.x -= 12. * o;
+            }
+            (5, "carriage") => t.translation.z += 48. * pull,
+            (5, "port" | "starboard") => t.translation.x += side * 21. * o,
+            (6, "port" | "portVent") => t.translation.z += 96. * pull,
+            (6, "starboard" | "starboardVent") => t.translation.z += 26. * k,
+            (6, "dial") => {
+                t = pivot(
+                    Vec3::new(-2., 73., -27.),
+                    Quat::from_rotation_y(FRAC_PI_2 * o),
+                )
+            }
+            (7, "valveL" | "valveR") => {
+                t = pivot(
+                    Vec3::new(side * 40., 69., -52.),
+                    Quat::from_rotation_z(side * 0.94 * o),
+                )
+            }
+            (7, "needle") => {
+                t = pivot(
+                    Vec3::new(-5., 39., 75.),
+                    Quat::from_rotation_z(1.24 * pull - 0.37 * k),
+                )
+            }
+            (7, _) if g.name.starts_with("pleat") || g.name == "horn" => {
+                let weight = match g.name {
+                    "pleat3" => 0.18,
+                    "pleat2" => 0.36,
+                    "pleat1" => 0.54,
+                    "pleat0" => 0.72,
+                    _ => 1.,
+                };
+                t.translation.z = weight * (45. * o - 83. * pull + 47. * k);
+            }
+            _ => {}
+        }
+        t
+    }
+
+    /// The last few centimetres are straight along the feed axis. A spent
+    /// packet peels away earlier, under gravity, with its own rotation.
+    pub fn holding(self) -> bool {
+        (0.26..0.94).contains(&self.u)
+    }
+    pub fn inserting(self) -> bool {
+        (0.26..0.73).contains(&self.u)
+    }
+    fn socket(self) -> (Vec3, Vec3) {
+        match self.slot {
+            0 => (Vec3::new(-76., -24., 45.), Vec3::Z),
+            2 => (Vec3::new(-53., -33., -123.), Vec3::NEG_X),
+            3 => (Vec3::new(0., 6., 79.), Vec3::Z),
+            4 => (Vec3::new(-45., 20., -100.), Vec3::NEG_X),
+            5 => (Vec3::new(-27., 3., -188.), Vec3::NEG_X),
+            6 => (Vec3::new(0., -41., -104.), Vec3::NEG_Y),
+            _ => (Vec3::new(0., 41., 78.), Vec3::Z),
+        }
+    }
+
+    pub fn eject(self, gun: Transform) -> Option<Transform> {
+        if !(0.24..0.54).contains(&self.u) || self.slot == 1 {
+            return None;
+        }
+        let a = (self.u - 0.24) / 0.30;
+        let (seat, out) = self.socket();
+        let flight = (a - 0.20).max(0.);
+        // A rolled receiver changes the initial impulse, never gravity.
+        let at = seat
+            + out * (a * 93.)
+            + gun.rotation.inverse()
+                * Vec3::new(
+                    -156. * flight,
+                    43. * flight - 730. * flight * flight,
+                    26. * flight,
+                );
+        Some(
+            Transform::from_translation(at).with_rotation(Quat::from_euler(
+                EulerRot::XYZ,
+                flight * 3.,
+                flight * 1.8,
+                -flight * 2.,
+            )),
+        )
+    }
+
+    pub fn grip(self, gun: Transform) -> Transform {
+        // Seat the thumb under the near rim. The charge can turn inside
+        // the gripper without sending the elbow over the sight.
+        let feed = self.feed(gun);
+        let back = gun.rotation.inverse();
+        let palm = back * Quat::from_euler(EulerRot::XYZ, -0.15, 0.12, 0.43 + 0.16 * self.catch);
+        let edge = match self.slot {
+            0 => Vec3::new(-15., -14., 6.),
+            2 => Vec3::new(-18., -1., 18.),
+            3 => Vec3::new(-13., -11., 5.),
+            4 => Vec3::new(-17., -3., 8.),
+            5 => Vec3::new(-10., -38., 12.),
+            6 => Vec3::new(-16., -27., 13.),
+            _ => Vec3::new(-20., -12., 10.),
+        };
+        let contact = feed.transform_point(edge);
+        let thumb = Vec3::new(-38., 14., 22.);
+        Transform::from_translation(contact - palm * thumb).with_rotation(palm)
+    }
+
+    pub fn feed(self, gun: Transform) -> Transform {
+        let (seat, out) = self.socket();
+        let u = self.u;
+        let retreat = ease((u - 0.74) / 0.20);
+        let bank = tail(u - 0.28, 0.28) + retreat;
+        let slide = tail(u - 0.55, 0.17) + ease((u - 0.73) / 0.10);
+        let close = seat + out * (slide * 82.);
+        let low = Vec3::new(-0.175, -0.314, -0.29);
+        let at = gun.transform_point(close).lerp(low, bank)
+            + Vec3::new(-0.054, 0.021, 0.) * (4. * bank * (1. - bank));
+        let twist = match self.slot {
+            0 => -0.72,
+            4 => FRAC_PI_2,
+            5 => -0.82,
+            7 => 0.93,
+            _ => 0.,
+        } * tail(u - 0.34, 0.38);
+        Transform::from_translation(gun.rotation.inverse() * (at - gun.translation) / gun.scale)
+            .with_rotation(
+                Quat::from_euler(EulerRot::XYZ, -0.26 * bank, 0.20 * bank, 0.41 * bank)
+                    * Quat::from_axis_angle(out, twist),
+            )
+    }
+}
+
+/// Attachments travel in receiver space. Keep the glove separate from the
+/// cassette so the fingers can come back empty after the locking click.
+pub(super) fn charge(slot: usize, spent: bool) -> Geo {
+    let mut m = Geo::default();
+    let bright = if spent { SHADE } else { HONEY };
+    let band = if spent { DUSK } else { LIVERY };
+    match slot {
+        0 => {
+            m.wheel([0., 0., 4.], 29., 8., 7., 12, DECK);
+            m.wheel([0., 0., 10.], 10., 0., 10., 8, WINE);
+            for j in 0..6 {
+                let x = Vec2::from_angle(TAU * j as f32 / 6.) * 19.;
+                m.wheel(
+                    [x.x, x.y, -14.],
+                    6.9,
+                    if spent { 5. } else { 0. },
+                    32.,
+                    8,
+                    BRONZE,
+                );
+                m.wheel([x.x, x.y, 8.], 7.7, 0., 4., 8, bright);
+                m.wheel([x.x, x.y, 11.], 3., 0., 2., 6, BLACK);
+            }
+        }
+        2 => {
+            m.slab([0., 0., 0.], [17., 43., 88.], 4., WINE);
+            for i in 0..6 {
+                let z = 13. * i as f32 - 33.;
+                m.slab([-11., 0., z], [7., 46., 8.], 1., BRONZE);
+                m.slab([-12., 19., z], [9., 10., 10.], 2., bright);
+            }
+            m.slab([-13., -18., 0.], [8., 11., 91.], 2., SHADE);
+        }
+        3 => {
+            m.wheel([0., 0., -33.], 18., 0., 78., 8, WINE);
+            m.wheel([0., 0., -66.], 19., 0., 11., 8, band);
+            m.wheel([0., 0., 2.], 20., 0., 14., 8, BRONZE);
+            m.wheel([0., 0., 10.], 15., 6., 4., 8, bright);
+        }
+        4 => {
+            m.slab([0., 0., 0.], [33., 44., 72.], 6., BLACK);
+            for z in [-22., -7., 8., 23.] {
+                m.slab([-17., 0., z], [11., 37., 9.], 3., bright);
+                m.slab([0., 21., z], [30., 6., 9.], 2., BRONZE);
+            }
+            m.slab([-19., 0., 0.], [11., 12., 76.], 3., WINE);
+        }
+        5 => {
+            let mut disc = Geo::default();
+            disc.wheel([0., 0., 0.], 63., 14., 10., 12, DECK);
+            disc.wheel([0., 0., 6.], 40., 24., 6., 12, band);
+            disc.wheel([0., 0., 7.], 25., 8., 9., 8, bright);
+            for j in 0..12 {
+                let q = Quat::from_rotation_z(TAU * j as f32 / 12.);
+                let mut tooth = Geo::default();
+                tooth.slab(
+                    [0., 63., 0.],
+                    [13., 14., 7.],
+                    2.,
+                    if spent { SHADE } else { BONE },
+                );
+                disc.mount(tooth, Vec3::ZERO, q, 1.);
+            }
+            m.mount(disc, Vec3::ZERO, Quat::from_rotation_y(-FRAC_PI_2), 1.);
+        }
+        6 => {
+            m.slab([0., -9., 0.], [41., 79., 65.], 5., DECK);
+            m.slab([0., -43., 0.], [48., 14., 72.], 3., WINE);
+            for i in [-1., 1.] {
+                m.slab([i * 21., -6., 0.], [4., 46., 12.], 1., BLACK);
+                m.wheel([i * 10., 34., 0.], 8., 0., 59., 8, bright);
+            }
+        }
+        7 => {
+            m.wheel([0., 0., -16.], 27., 0., 61., 10, SHADE);
+            for z in [-33., -19., -5., 9.] {
+                m.wheel([0., 0., z], 30., 0., 6., 10, BRONZE);
+            }
+            m.wheel([0., 0., 14.], 22., 0., 6., 8, band);
+            m.wheel([0., 0., 20.], 13., 4., 8., 8, bright);
+        }
+        _ => unreachable!(),
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn receivers_close_and_the_load_reaches_its_socket_on_the_sound_tick() {
+        for i in 0..8 {
+            let mut f = Fight {
+                age: 2.,
+                ..default()
+            };
+            f.rack.mounted = i;
+            f.burst = i == 1;
+            f.supply.loading = 16;
+            let opt = Options::default();
+            let stroke = Stroke::current(&f, &opt).unwrap();
+            assert!((stroke.u - 0.72).abs() < 1e-5);
+            let mut gun = rig::display_pose(&f, &opt, Vec2::X).transform;
+            if i == 1 {
+                assert!((stroke.fork() - 0.348).abs() < 0.0001);
+            } else {
+                for spent in [true, false] {
+                    charge(i, spent).verify();
+                }
+                let socket = stroke.socket().0;
+                let feed = stroke.feed(gun);
+                assert!(feed.translation.distance(socket) < 0.001, "slot {i}");
+                assert!(feed.rotation.angle_between(Quat::IDENTITY) < 0.001);
+            }
+            let copy = gun;
+            Stroke::new(i, 1.).wrist(&mut gun);
+            assert_eq!(gun, copy);
+            f.supply.cancel();
+            assert!(Stroke::current(&f, &opt).is_none());
+        }
+    }
+
+    #[test]
+    fn eight_different_loads_keep_the_camera_and_calm_view_still() {
+        let mut paths = Vec::new();
+        for i in 0..8 {
+            let mut f = Fight {
+                age: 2.,
+                ..default()
+            };
+            f.rack.mounted = i;
+            f.burst = i == 1;
+            let calm = Options {
+                calm: true,
+                ..default()
+            };
+            let idle = rig::display_pose(&f, &calm, Vec2::X).transform;
+            let muzzle = rig::weapon_pose(&f, false, Vec2::X).transform;
+            let mut sample = None;
+            for tick in (1..=supply::LOAD[i]).rev() {
+                f.supply.loading = tick;
+                assert_eq!(idle, rig::display_pose(&f, &calm, Vec2::X).transform);
+                assert_eq!(muzzle, rig::weapon_pose(&f, false, Vec2::X).transform);
+                let pose = rig::display_pose(&f, &Options::default(), Vec2::X).transform;
+                assert!(pose.translation.is_finite() && pose.rotation.is_normalized());
+                let stroke = Stroke::current(&f, &Options::default()).unwrap();
+                if stroke.holding() && i != 1 {
+                    let hand = stroke.grip(pose);
+                    let links = works::arm_at(hand, pose);
+                    assert!(
+                        links[0]
+                            .transform_point(Vec3::Z * 265.)
+                            .distance(links[1].translation)
+                            < 0.0001
+                    );
+                    assert!(
+                        links[1]
+                            .transform_point(Vec3::Z * 280.)
+                            .distance(Vec3::new(-0.165, -0.241, -0.128) * 0.18)
+                            < 0.0001,
+                        "overextension {i} {tick}"
+                    );
+                }
+                if tick == 24 {
+                    sample = Some(pose.translation);
+                }
+            }
+            let sample = sample.unwrap();
+            assert!(!paths.contains(&sample));
+            paths.push(sample);
+        }
+    }
+}

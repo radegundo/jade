@@ -1018,7 +1018,7 @@ pub(super) fn animate(
             }
             Part::Cartridge(side, spent) => {
                 let shell = if slot == 1 {
-                    works::shell(side, spent, fork, wp.transform)
+                    works::chamber(&f.supply, side, spent, fork, wp.transform)
                 } else {
                     None
                 };

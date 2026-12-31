@@ -121,20 +121,20 @@ pub(super) fn present(f: &Fight, opt: &Options, wp: &mut rig::WeaponPose) {
             )
         }
         1 => {
-            let break_open = arc(0.047, 0.187, 0.353, 0.54);
-            let toss = arc(0.164, 0.213, 0.232, 0.308);
-            let slam = arc(0.425, 0.502, 0.532, 0.615);
-            let seat = arc(0.525, 0.559, 0.566, 0.643);
+            // Keep the breech shut after firing. It hinges on R. A straight
+            // kick and a shorter counter-motion pull the stock back on target.
+            let lift = arc(0.0, 0.045, 0.066, 0.21);
+            let settle = arc(0.087, 0.194, 0.211, 0.35);
             (
                 Vec3::new(
-                    -0.036 * break_open + 0.009 * slam,
-                    -0.012 * primary + 0.047 * break_open + 0.017 * toss - 0.014 * seat,
-                    0.031 * primary - 0.029 * break_open + 0.016 * slam,
+                    -0.014 * lift + 0.005 * settle,
+                    0.022 * lift - 0.010 * settle,
+                    0.040 * primary - 0.014 * settle,
                 ),
                 Vec3::new(
-                    0.055 * primary + 0.18 * break_open + 0.11 * toss - 0.11 * slam + 0.044 * seat,
-                    0.115 * break_open - 0.039 * slam,
-                    -0.52 * break_open + 0.09 * slam - 0.085 * primary,
+                    0.14 * lift - 0.055 * settle,
+                    0.052 * lift - 0.017 * settle,
+                    -0.17 * lift + 0.073 * settle,
                 ),
             )
         }
@@ -270,7 +270,28 @@ fn seat(side: f32, t: f32) -> Transform {
     part.sample(t)
         .mul_transform(Transform::from_xyz(23. * side, 3., -25.))
 }
-pub(super) fn shell(side: f32, spent: bool, t: f32, gun: Transform) -> Option<Transform> {
+// The right chamber stays loaded after a single discharge. Keep its live
+// shell on the extractor while only the empty side meets the loading ram.
+pub(super) fn chamber(
+    s: &supply::Supply,
+    side: f32,
+    spent: bool,
+    t: f32,
+    gun: Transform,
+) -> Option<Transform> {
+    let index = u8::from(side < 0.);
+    if index < s.mag[1] {
+        return (!spent).then(|| seat(side, t));
+    }
+    if t < 0.225 {
+        return spent.then(|| seat(side, t));
+    }
+    if !spent && index >= s.mag[1] + s.refill(1) {
+        return None;
+    }
+    shell(side, spent, t, gun)
+}
+fn shell(side: f32, spent: bool, t: f32, gun: Transform) -> Option<Transform> {
     if spent {
         let age = t - 0.225;
         if !(0.0..0.242).contains(&age) {
@@ -421,6 +442,41 @@ pub(super) fn arm_at(hand: Transform, gun: Transform) -> [Transform; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn grapnel_keeps_live_shells_and_only_feeds_the_ones_we_have() {
+        let gun = Transform::IDENTITY;
+        for (loaded, reserve, limited, add) in [
+            (0, 2, true, 2),
+            (1, 1, true, 1),
+            (0, 1, true, 1),
+            (1, 0, false, 1),
+            (0, 0, false, 2),
+            (3, 2, true, 0),
+        ] {
+            let mut s = supply::Supply::default();
+            s.mag[1] = loaded;
+            s.reserve[1] = reserve;
+            s.limited = limited;
+            assert_eq!(s.refill(1), add);
+            let count = |spent, t| {
+                [-1., 1.]
+                    .into_iter()
+                    .filter(|&side| chamber(&s, side, spent, t, gun).is_some())
+                    .count() as u8
+            };
+            assert_eq!(count(true, 0.19), 2u8.saturating_sub(loaded));
+            assert_eq!(count(false, 0.19), loaded.min(2));
+            assert_eq!(count(true, 0.30), 2u8.saturating_sub(loaded));
+            assert_eq!(count(false, 0.30), loaded.min(2) + add);
+            assert_eq!(count(false, 0.43), loaded.min(2) + add);
+            if loaded == 1 {
+                for t in [0.19, 0.26, 0.32, 0.348, 0.40] {
+                    assert_eq!(chamber(&s, 1., false, t, gun), Some(seat(1., t)));
+                    assert!(chamber(&s, 1., true, t, gun).is_none());
+                }
+            }
+        }
+    }
     #[test]
     fn loader_locks_at_both_rims_and_arm_lengths_do_not_stretch() {
         for geo in [

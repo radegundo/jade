@@ -157,6 +157,15 @@ impl Supply {
                 .then_some(at.extend(floor))
         });
     }
+    // The animation and the transfer at the latch must count the same rounds.
+    pub(super) fn refill(&self, slot: usize) -> u8 {
+        let missing = CLIP[slot].saturating_sub(self.mag[slot]);
+        if self.limited {
+            missing.min(self.reserve[slot])
+        } else {
+            missing
+        }
+    }
     pub(super) fn phase(&self, slot: usize) -> f32 {
         if self.loading == 0 {
             0.
@@ -364,12 +373,7 @@ impl Fight {
                 self.cues.push(Cue::Seat);
             }
             if s.loading == 0 {
-                let left = CLIP[i].saturating_sub(s.mag[i]);
-                let n = if s.limited {
-                    left.min(s.reserve[i])
-                } else {
-                    left
-                };
+                let n = s.refill(i);
                 s.mag[i] += n;
                 if s.limited {
                     s.reserve[i] -= n;

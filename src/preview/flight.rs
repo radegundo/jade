@@ -156,6 +156,61 @@ impl Flight {
     }
 }
 impl Fight {
+    // Contact comes from the live projectile, including the remote fuse.
+    // Test cover from the air side of the impact: starting inside a wall
+    // would reject even a point-blank blast on the player's own side.
+    pub(super) fn furnace_jump(&mut self, map: &Map, eye: Vec3, center: Vec3) {
+        const RADIUS: f32 = 6.4;
+        let delta = eye - center;
+        let distance = delta.distance(Vec3::Z * 1.1);
+        if distance >= RADIUS || trace::surface(map, center, eye).is_some() {
+            return;
+        }
+        let strength = 1. - distance / RADIUS;
+        self.impulse(
+            map,
+            eye,
+            delta.xy(),
+            15. + 12. * strength,
+            9. + 15. * strength,
+            20,
+        );
+    }
+    // Only the centre ray of a real discharge can kick the player up.
+    // The reticle must hit floor nearby. A jamb, a body, the other two
+    // rays and the second shell of a choke shot cannot add an impulse.
+    pub(super) fn grapnel_jump(&mut self, map: &Map, eye: Vec3, aim: Vec3, point: Vec3) {
+        let level = trace::ground(map, point.xy());
+        if aim.z > -0.68 || eye.z - point.z > 2.65 || (point.z - level).abs() > 0.035 {
+            return;
+        }
+        self.impulse(map, eye, -aim.xy(), 20.5, 12., 6);
+    }
+    fn impulse(&mut self, map: &Map, eye: Vec3, away: Vec2, vertical: f32, thrust: f32, cost: i32) {
+        if self.drill || self.hull <= 0 {
+            return;
+        }
+        self.hull = (self.hull - cost).max(0);
+        self.taken = self.taken.saturating_add(1);
+        self.hit_dir = -away.normalize_or_zero();
+        self.damage = if cost < 10 { 0.16 } else { 0.32 };
+        self.cues.push(Cue::Pain);
+        if self.hull == 0 || Flight::clearance(map, eye.xy()) < 0.20 {
+            return;
+        }
+        self.slide.grip(false);
+        let f = &mut self.flight;
+        f.grace = 0;
+        f.lift = 0;
+        f.remaining = 0;
+        f.wall = Vec2::ZERO;
+        f.crouch = 0.;
+        f.spring = -1.;
+        f.up = (vertical + 0.20 * f.up.max(0.)).min(29.);
+        let kick = away.normalize_or_zero() * thrust + f.drift * f.extra * 0.35;
+        f.drift = kick.normalize_or_zero();
+        f.extra = kick.length().min(MAX_EXTRA);
+    }
     pub(super) fn player_eye(&self, map: &Map, p: Vec2, fallback: f32) -> Vec3 {
         p.extend(crate::map::combat_eye(p, map).map_or(fallback, |z| z + self.flight.offset()))
     }

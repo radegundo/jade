@@ -612,3 +612,128 @@ fn swapping_or_parrying_mid_pull_cannot_bypass_the_latch() {
         assert!(f.rack.hook_cool < 0.80);
     }
 }
+
+fn plunge() -> Control {
+    Control {
+        pitch: -1.55,
+        ..forward()
+    }
+}
+
+#[test]
+fn one_paid_shell_or_rocket_launches_on_contact_and_cannot_air_dash() {
+    let map = boiler();
+    let mut peaks = [0f32; 2];
+    for (j, slot) in [GRAPNEL, FURNACE].into_iter().enumerate() {
+        let mut f = armed(slot);
+        let mut p = SPAWN;
+        let mag = f.supply.mag[slot];
+        f.trigger = true;
+        f.tick(&map, &mut p, plunge());
+        assert_eq!(f.supply.mag[slot], mag - 1);
+        if slot == FURNACE {
+            assert_eq!(f.hull, 100);
+            assert_eq!(f.rack.projectiles.len(), 1);
+            assert!(!f.flight.airborne());
+        }
+        let cost = if slot == FURNACE { 20 } else { 6 };
+        for n in 0..165 {
+            f.jump = n == 15;
+            f.tick(&map, &mut p, forward());
+            peaks[j] = peaks[j].max(f.flight.height);
+            if n == 14 {
+                assert!(f.flight.airborne());
+            }
+        }
+        assert_eq!(f.hull, 100 - cost);
+        assert_eq!(f.taken, 1);
+        assert_eq!(f.cues.iter().filter(|x| **x == Cue::Pain).count(), 1);
+        assert!(!f.cues.contains(&Cue::Dash));
+        assert!(p.x < SPAWN.x - 4.);
+        assert!(!f.flight.airborne());
+        assert!(f.rack.projectiles.is_empty());
+    }
+    assert!(peaks[0] > 3.6 && peaks[1] > peaks[0] + 1.5, "{peaks:?}");
+}
+
+#[test]
+fn an_empty_or_level_grapnel_cannot_jump_and_the_choke_only_kicks_once() {
+    let map = boiler();
+    for (rounds, pressed, down, cost) in
+        [(0, true, true, 0), (2, false, false, 0), (2, true, true, 6)]
+    {
+        let mut f = armed(GRAPNEL);
+        f.supply.mag[GRAPNEL] = rounds;
+        f.supply.alt = pressed;
+        f.trigger = !pressed;
+        let mut p = SPAWN;
+        f.tick(&map, &mut p, if down { plunge() } else { forward() });
+        assert_eq!(f.hull, 100 - cost);
+        assert_eq!(f.flight.airborne(), cost > 0);
+        if cost > 0 {
+            assert_eq!(f.supply.mag[GRAPNEL], 0);
+        }
+    }
+}
+
+#[test]
+fn blast_requires_proximity_and_an_unblocked_line_from_the_impact() {
+    let map = boiler();
+    for (x, y, paid) in [
+        (56.1, 29., false),
+        (62., 29., false),
+        (55., 29., true),
+        (60., 50., false),
+    ] {
+        let mut f = armed(FURNACE);
+        let from = eye(55., 29.);
+        f.furnace_jump(&map, from, Vec3::new(x, y, 0.5));
+        assert_eq!(f.flight.airborne(), paid, "{x} {y}");
+        assert_eq!(f.hull, if paid { 80 } else { 100 });
+    }
+}
+#[test]
+fn lethal_recoil_clears_the_fight_once_and_retry_resets_the_player() {
+    let map = boiler();
+    for slot in [GRAPNEL, FURNACE] {
+        let mut p = SPAWN;
+        let mut f = armed(slot);
+        f.hull = if slot == GRAPNEL { 6 } else { 20 };
+        f.trigger = true;
+        for _ in 0..10 {
+            f.tick(&map, &mut p, plunge());
+        }
+        assert_eq!(f.stage(), Stage::Lost);
+        assert_eq!(f.hull, 0);
+        assert!(!f.cues.contains(&Cue::Clear));
+        assert_eq!(f.cues.iter().filter(|x| **x == Cue::Loss).count(), 1);
+        assert!(f.rack.projectiles.is_empty());
+        f.retry(&map, default());
+        assert_eq!((f.hull, f.flight.height), (100, 0.));
+    }
+}
+#[test]
+fn a_remote_fuse_and_bellows_respect_the_same_ground_rules() {
+    let map = boiler();
+    let mut f = armed(FURNACE);
+    let mut p = SPAWN;
+    f.trigger = true;
+    f.tick(&map, &mut p, forward());
+    assert_eq!(f.hull, 100);
+    f.supply.alt = true;
+    f.tick(&map, &mut p, forward());
+    assert!(f.flight.airborne() && f.rack.projectiles.is_empty());
+    assert_eq!(f.hull, 80);
+    let mut kick = armed(BELLOWS);
+    kick.flight.input(true, false, false);
+    kick.supply.alt = true;
+    kick.tick(&map, &mut p, forward());
+    assert_eq!(kick.dash, 0.);
+    assert_eq!(kick.supply.alt_cool[BELLOWS], 0.);
+    for _ in 0..90 {
+        kick.tick(&map, &mut p, forward());
+    }
+    kick.supply.alt = true;
+    kick.tick(&map, &mut p, forward());
+    assert!(kick.dash > 0. && kick.supply.alt_cool[BELLOWS] > 0.);
+}

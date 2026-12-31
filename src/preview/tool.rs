@@ -123,6 +123,9 @@ impl Fight {
             };
             if j == 0 {
                 self.aim_end = point;
+                if self.burst && victim.is_none() && wall && barrel_block.is_none() {
+                    self.grapnel_jump(map, p, aim, point);
+                }
                 self.streak = if self.burst { 0.142 } else { 0.108 };
             } else {
                 self.wings[j - 1] = point;

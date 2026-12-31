@@ -454,6 +454,14 @@ impl Fight {
         self.ordnance(map, eye);
         self.triggers(map, eye, c);
         self.trigger = false;
+        // A self-inflicted loss resolves before an incoming bolt. Defer
+        // clearing ordnance until the projectile iterator has completed.
+        if self.hull == 0 {
+            self.cues.push(Cue::Loss);
+            self.clear_projectiles();
+            self.sight_signal(map, eye, c.front.extend(c.pitch).normalize_or_zero());
+            return;
+        }
         self.counter(map, eye, c.front.extend(c.pitch).normalize_or_zero());
         self.settle_risk(eye);
         if !self.started {

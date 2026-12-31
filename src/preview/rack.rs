@@ -328,6 +328,7 @@ impl Fight {
         self.fx.burst(center, self.serial, fx::Kind::Shatter);
         self.rack.ring(center, dir, 6.8);
         self.cues.push(Cue::Blast);
+        self.furnace_jump(map, eye, center);
         let mut landed = false;
         for i in 0..3 {
             let to = self.centers[i];

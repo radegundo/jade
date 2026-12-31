@@ -204,198 +204,212 @@ pub(super) fn casing() -> Geo {
     g
 }
 
-/// A heron in profile. The outer wing crosses the folded neck. Three independently
-/// hinged quills per wing follow the shoulder with a small delay.
+/// Three independently hinged primaries follow the shoulder. The open
+/// gaps between their tips keep a banking silhouette legible at distance.
 pub(super) fn sentry() -> Geo {
     let mut g = Geo::default();
-    g.plate(
-        &[
-            [-1.28, -0.30],
-            [-0.59, 0.28],
-            [0.06, 0.13],
-            [0.36, -0.26],
-            [-0.44, -0.58],
-        ],
-        0.,
-        0.68,
-        BLACK,
-    );
-    g.facet(
+    // Two deep keels carry both shoulders. The long tail, chest and rising
+    // back share a single skin with the widest section around the hit centre.
+    heron_fold(
+        &mut g,
         [
-            [-1.28, -0.30, 0.34],
-            [-0.52, 0.23, 0.34],
-            [0.08, -0.26, 0.48],
-            [-0.53, -0.54, 0.34],
+            [-1.44, -0.46, -0.25],
+            [-0.62, 0.26, -0.12],
+            [-0.12, 0.30, 0.08],
+            [0.40, -0.08, 0.14],
+            [0.12, -0.50, 0.08],
+            [-0.57, -0.73, -0.09],
         ],
-        DUSK,
-    );
-    g.plate(
-        &[[-0.70, 0.57], [0.32, 0.08], [0.54, -0.23], [0.08, -0.37]],
-        0.06,
-        0.62,
+        [-0.19, -0.19, 0.88],
+        [-0.20, -0.20, -0.88],
+        [DUSK, SHADE, DUSK, BLACK, BLACK, BLACK],
         BLACK,
-    );
-    g.facet(
-        [
-            [-0.70, 0.57, 0.38],
-            [0.33, 0.08, 0.38],
-            [0.07, -0.13, 0.385],
-        ],
-        SHADE,
-    );
-    g.bar([-0.68, 0.565, 0.4], [0.19, 0.146, 0.4], 0.044, 0.02, MOON);
-    g.bar(
-        [-1.24, -0.26, 0.37],
-        [-0.92, 0.026, 0.37],
-        0.048,
-        0.025,
-        MOON,
     );
     g
 }
+
+// Splitting a cut around two ridges gives these parts actual volume, even
+// when a wing turns edge-on. Mirrored wings have the same outward normals.
+fn heron_fold<const N: usize>(
+    g: &mut Geo,
+    rim: [[f32; 3]; N],
+    near: [f32; 3],
+    far: [f32; 3],
+    inks: [Ink; N],
+    reverse: Ink,
+) {
+    let near = Vec3::from(near);
+    let far = Vec3::from(far);
+    let rim = rim.map(Vec3::from);
+    for (i, &a) in rim.iter().enumerate() {
+        let b = rim[(i + 1) % N];
+        let (a, b) = if (b - a).cross(near - a).dot(near - far) > 0. {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        g.face(&[a, b, near], inks[i]);
+        g.face(&[b, a, far], reverse);
+    }
+}
+
 pub(super) fn crown() -> Geo {
     let mut g = Geo::default();
-    g.plate(
-        &[
-            [-0.25, 0.84],
-            [0.76, 0.45],
-            [1.04, -0.16],
-            [0.07, 0.12],
-            [-0.32, 0.23],
+    // The throat folds back towards the breast, then turns sharply forward
+    // under the skull. Its lowest corner stays buried through the recoil.
+    heron_fold(
+        &mut g,
+        [
+            [-0.62, -0.35, 0.30],
+            [-0.38, 0.05, 0.38],
+            [-0.09, 0.55, 0.53],
+            [0.26, 0.46, 0.66],
+            [0.10, 0.14, 0.59],
+            [-0.16, -0.37, 0.39],
         ],
-        0.42,
-        0.82,
+        [-0.12, 0.08, 0.77],
+        [-0.18, 0.07, 0.04],
+        [BLACK, SHADE, DUSK, BLACK, BLACK, DUSK],
         BLACK,
     );
-    g.poly(
-        &[[-0.246, 0.80], [0.74, 0.41], [0.78, 0.36], [-0.24, 0.73]],
-        0.84,
-        MOON,
-    );
-    g.poly(
-        &[[-0.24, 0.80], [-0.30, 0.28], [-0.25, 0.27], [-0.18, 0.76]],
-        0.85,
-        EDGE,
-    );
-    // Slender chisel beak. The top plane leads the shot.
-    g.facet(
-        [[0.38, 0.19, 0.81], [0.93, 0.05, 0.37], [1.52, -0.82, 1.15]],
+    heron_fold(
+        &mut g,
+        [
+            [-0.27, 0.49, 0.51],
+            [0.13, 0.67, 0.53],
+            [0.46, 0.53, 0.67],
+            [0.58, 0.28, 0.73],
+            [0.32, 0.12, 0.64],
+            [0.03, 0.21, 0.54],
+        ],
+        [0.30, 0.34, 0.93],
+        [0.22, 0.40, 0.24],
+        [SHADE, DUSK, BLACK, BLACK, BLACK, DUSK],
         BLACK,
     );
-    g.facet(
-        [[0.36, 0.12, 0.83], [1.04, -0.13, 0.82], [1.52, -0.82, 1.15]],
-        BONE,
-    );
-    g.facet(
-        [[0.36, 0.12, 0.83], [1.52, -0.82, 1.15], [0.55, -0.21, 0.77]],
-        BLACK,
+    // Two ivory facets meet at a short chisel cut. The end retains enough
+    // height to keep the last lit pixel joined to the bill at low resolution.
+    heron_fold(
+        &mut g,
+        [
+            [0.44, 0.425, 0.65],
+            [1.84, -0.095, 1.20],
+            [1.95, -0.275, 1.24],
+            [0.46, 0.075, 0.70],
+            [0.32, 0.26, 0.65],
+        ],
+        [0.66, 0.19, 0.94],
+        [0.61, 0.19, 0.57],
+        [BONE, MOON, MOON, SHADE, SHADE],
+        LIGHT,
     );
     g
 }
+
 pub(super) fn shoulder(s: f32) -> Geo {
     let mut g = Geo::default();
-    g.plate(
-        &[
-            [0., 0.],
-            [0.14 * s, 0.49],
-            [s * 1.14, 0.95],
-            [s * 1.36, 0.40],
-            [s * 0.68, 0.04],
+    // From the breast up to the three wrist hinges. A narrow root leaves
+    // clear sky between each ascending wing and the sides of the head.
+    heron_fold(
+        &mut g,
+        [
+            [-0.27 * s, -0.11, 0.00],
+            [0.26 * s, 0.36, -0.10],
+            [1.19 * s, 1.12, -0.13],
+            [1.27 * s, 0.45, 0.03],
+            [0.66 * s, 0.10, 0.09],
+            [0.08 * s, -0.17, 0.07],
         ],
-        0.,
-        0.16,
-        BLACK,
-    );
-    g.poly(
-        &[
-            [0.03 * s, 0.018],
-            [s * 0.22, 0.36],
-            [1.26 * s, 0.49],
-            [0.61 * s, 0.10],
-        ],
-        0.082,
+        [0.89 * s, 0.55, 0.24],
+        [0.76 * s, 0.47, -0.37],
+        [DUSK, SHADE, DUSK, BLACK, BLACK, BLACK],
         DUSK,
     );
-    g.bar(
-        [s * 0.12, 0.48, 0.10],
-        [s * 1.13, 0.95, 0.1],
-        0.046,
-        0.019,
-        EDGE,
-    );
     g
 }
+
 pub(super) fn quill(s: f32, j: usize) -> Geo {
     let mut g = Geo::default();
-    let d = [1.11, 1.26, 1.03][j];
-    let end = [0.35, 0.04, -0.24][j];
-    let field = if j == 0 { MOON } else { EDGE };
-    g.plate(
-        &[
-            [-0.27 * s, -0.108],
-            [0., 0.115],
-            [s * d, end + 0.086],
-            [s * (d - 0.09), end - 0.119],
+    // A long leading primary, its shorter neighbour, then a short trailing
+    // vane. The wrist hides the roots even at maximum spread.
+    // The near wing has the broad triangular flag of the Heron Line mark.
+    // The foreshortened far wing tapers into a lower, narrower spear.
+    let near_wing = s < 0.;
+    let (length, rise, heel, sweep, cap) = if near_wing {
+        [
+            (1.87, 0.84, -0.36, -0.38, SHADE),
+            (1.03, 0.29, -0.24, -0.22, DUSK),
+            (0.73, 0.00, -0.20, -0.10, DUSK),
+        ][j]
+    } else {
+        [
+            (1.83, 0.35, -0.27, -0.13, SHADE),
+            (1.15, 0.11, -0.18, -0.08, DUSK),
+            (0.77, -0.04, -0.18, -0.06, DUSK),
+        ][j]
+    };
+    let trailing_corner = if j == 0 { 0.97 } else { 0.54 };
+    heron_fold(
+        &mut g,
+        [
+            [-0.27 * s, 0.06, -0.09],
+            [0.02 * s, 0.20, -0.09],
+            [length * s, rise, sweep],
+            [trailing_corner * s, heel + 0.07, 0.075],
+            [-0.12 * s, heel, 0.07],
         ],
-        0.,
-        0.094,
+        [0.22 * s, 0.08, 0.13],
+        [0.12 * s, 0.01, -0.20],
+        [DUSK, cap, BLACK, BLACK, DUSK],
         BLACK,
     );
-    g.poly(
-        &[
-            [0.20 * s, 0.056],
-            [s * d, end + 0.086],
-            [s * (d - 0.04), end + 0.027],
-        ],
-        0.049,
-        field,
-    );
     g
 }
+
 pub(super) fn talon(s: f32) -> Geo {
     let mut g = Geo::default();
-    let knee = [-0.46, -0.26, 0.];
-    let foot = [-0.33, -0.69, 0.];
-    g.bar([0., 0., 0.], knee, 0.142, 0.14, BLACK);
-    g.bar(knee, foot, 0.099, 0.109, BLACK);
-    g.bar(
-        [-0.48, -0.23, 0.08],
-        [-0.42, -0.45, 0.08],
-        0.032,
-        0.015,
-        EDGE,
+    // Two strokes of the silhouette, a bent hock and a trailing lance of a
+    // foot. Stagger the legs in both depth and length at the existing hips.
+    let knee = [-0.29 - s * 0.04, -0.41, 0.03 * s];
+    let ankle = [-0.50 - s * 0.075, -0.78 + s * 0.035, -0.10 * s];
+    let bend = knee[0];
+    heron_fold(
+        &mut g,
+        [
+            [-0.12, 0.10, 0.00],
+            [0.10, 0.04, 0.00],
+            [bend + 0.085, knee[1] - 0.04, knee[2]],
+            [bend - 0.088, knee[1] - 0.06, knee[2]],
+        ],
+        [-0.16, -0.18, 0.11],
+        [-0.14, -0.19, -0.13],
+        [DUSK, BLACK, BLACK, SHADE],
+        BLACK,
     );
-    for j in -1..=1 {
-        let v = j as f32;
-        let toe = [-0.32 + 0.13 * v, -0.79 + 0.028 * v * s, 0.];
-        g.bar(foot, toe, 0.075, 0.08, BLACK);
-        g.plate(
-            &[
-                [toe[0] - 0.046, toe[1]],
-                [toe[0] + 0.05, toe[1]],
-                [toe[0] - 0.09, toe[1] - 0.144],
-            ],
-            0.,
-            0.06,
-            BLACK,
-        );
-    }
+    heron_fold(
+        &mut g,
+        [
+            [bend - 0.085, knee[1] + 0.055, knee[2]],
+            [bend + 0.087, knee[1] + 0.050, knee[2]],
+            [ankle[0] + 0.03, ankle[1], ankle[2]],
+            [ankle[0] - 0.25, ankle[1] - 0.15, ankle[2]],
+        ],
+        [bend - 0.13, -0.60, 0.081 + knee[2]],
+        [bend - 0.13, -0.59, -0.086 + knee[2]],
+        [DUSK, BLACK, BLACK, DUSK],
+        BLACK,
+    );
     g
 }
+
 pub(super) fn eye() -> Geo {
     let mut g = Geo::default();
-    g.poly(
-        &[
-            [-0.28, 0.18],
-            [0.16, 0.016],
-            [0.275, -0.17],
-            [-0.14, -0.018],
-        ],
-        0.,
-        SIGNAL,
-    );
+    // The flanker banks under its two fixed lenses. Extend the socket
+    // backwards into each cheek without moving the lit front plane.
+    g.slab([0., 0., -0.047], [0.27, 0.27, 0.33], 0., SIGNAL);
     g
 }
+
 pub(super) fn warning() -> Geo {
     let mut g = Geo::default();
     g.poly(
@@ -412,78 +426,82 @@ pub(super) fn warning() -> Geo {
     g.poly(&[[-0.01, 0.06], [0.35, 0.062], [-0.49, -0.55]], 0., SIGNAL);
     g
 }
-/// Flankers skim low and splay a pair of hooked outriggers before each slide.
+
 pub(super) fn runner() -> Geo {
     let mut g = Geo::default();
-    g.plate(
-        &[
-            [-1.04, 0.22],
-            [0., 0.61],
-            [1.04, 0.22],
-            [0.43, -0.45],
-            [0., -0.66],
-            [-0.43, -0.45],
+    // In plan the runner is a triangular sled. The two black cheeks sit
+    // directly under the rig's independent lenses and bracket a short plow.
+    heron_fold(
+        &mut g,
+        [
+            [-1.22, 0.21, -0.22],
+            [-0.62, 0.49, -0.48],
+            [0.62, 0.49, -0.48],
+            [1.22, 0.21, -0.22],
+            [0.69, -0.43, -0.08],
+            [0.0, -0.59, 0.10],
+            [-0.69, -0.43, -0.08],
         ],
-        0.,
-        0.98,
+        [0., 0.03, 0.84],
+        [0., -0.04, -1.05],
+        [DUSK, SHADE, DUSK, BLACK, BLACK, BLACK, BLACK],
         BLACK,
     );
     for s in [-1., 1.] {
-        g.plate(
-            &[[0., 0.48], [s * 1.32, 0.88], [s * 0.95, 0.024], [0., -0.14]],
-            0.43,
-            0.45,
+        heron_fold(
+            &mut g,
+            [
+                [0.10 * s, 0.25, 0.32],
+                [1.09 * s, 0.43, 0.02],
+                [0.94 * s, 0.04, 0.40],
+                [0.55 * s, -0.28, 0.53],
+                [0.16 * s, -0.11, 0.59],
+            ],
+            [0.50 * s, 0.09, 0.96],
+            [0.57 * s, 0.05, 0.04],
+            [SHADE, DUSK, BLACK, BLACK, DUSK],
             BLACK,
         );
-        g.poly(
-            &[[0., 0.48], [1.30 * s, 0.87], [s * 0.79, 0.40]],
-            0.66,
-            DECK,
-        );
-        g.bar([0., 0.49, 0.68], [s * 1.3, 0.87, 0.68], 0.055, 0.024, MOON);
-        g.facet(
-            [
-                [0., 0.06, 0.83],
-                [s * 0.30, -0.257, 0.51],
-                [0., -0.81, 0.81],
-            ],
-            if s > 0. { EDGE } else { MOON },
-        );
-        g.poly(
-            &[[s * 0.67, -0.12], [s * 0.33, -0.61], [s * 0.89, -0.17]],
-            0.51,
-            SHADE,
-        );
     }
-    g
-}
-pub(super) fn runner_skid(s: f32) -> Geo {
-    let mut g = Geo::default();
-    g.plate(
-        &[
-            [-s * 0.37, 0.33],
-            [s * 0.71, 0.86],
-            [s * 0.17, -0.43],
-            [-s * 0.33, -0.59],
+    heron_fold(
+        &mut g,
+        [
+            [0., 0.13, 0.80],
+            [0.21, -0.15, 0.68],
+            [0., -0.36, 0.66],
+            [-0.21, -0.15, 0.68],
         ],
-        0.,
-        0.37,
+        [0., -0.57, 1.15],
+        [0., -0.14, 0.48],
+        [BONE, SHADE, DUSK, MOON],
         BLACK,
     );
-    for k in 0..3 {
-        let y = 0.33 - k as f32 * 0.22;
-        g.poly(
-            &[
-                [-s * 0.21, y - 0.13],
-                [s * (0.39 - k as f32 * 0.112), y + 0.22],
-                [s * (0.27 - k as f32 * 0.11), y + 0.02],
-            ],
-            0.19,
-            MOON,
-        );
-    }
     g
 }
+
+pub(super) fn runner_skid(s: f32) -> Geo {
+    let mut g = Geo::default();
+    // The wedge sweeps back from one knife toe. On a bank the long outer
+    // plane and the open space below the belly show which way it will slide.
+    // Its long inboard point stays embedded even at the full 0.39 rad splay.
+    heron_fold(
+        &mut g,
+        [
+            [-1.18 * s, 0.66, 0.18],
+            [0.20 * s, 0.53, -0.55],
+            [0.77 * s, 0.48, -0.76],
+            [0.39 * s, -0.37, -0.17],
+            [0.19 * s, -0.67, 0.73],
+            [-0.49 * s, -0.10, 0.38],
+        ],
+        [0.17 * s, -0.02, 0.35],
+        [0.19 * s, -0.03, -0.47],
+        [DUSK, DECK, DUSK, SHADE, BLACK, BLACK],
+        BLACK,
+    );
+    g
+}
+
 pub(super) fn shade() -> Geo {
     let mut g = Geo::default();
     g.poly(

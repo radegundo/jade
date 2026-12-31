@@ -81,6 +81,7 @@ fn strike(shot:vec3<f32>,q:vec2<f32>,pixel:vec2<u32>)->vec3<f32>{
     let grey=dot(shot,vec3<f32>(0.24,0.68,0.08));
     let black=plate.ink[2u].rgb;
     let white=plate.ink[255u].rgb;
+    let shadow=plate.ink[155u].rgb;
     let red=plate.ink[163u].rgb;
     let brass=plate.ink[218u].rgb;
     let r=rank(pixel>>vec2<u32>(1u));
@@ -98,7 +99,7 @@ fn strike(shot:vec3<f32>,q:vec2<f32>,pixel:vec2<u32>)->vec3<f32>{
         if dry<0.307 {
             col=select(black,white,grey>0.116+0.092*r);
             if shot.r>shot.b*2.15 && shot.r>0.113 {col=red;}
-            if abs(blade.y)<0.11-0.07*abs(blade.x) && grey<0.13 {col=red*0.33;}
+            if abs(blade.y)<0.11-0.07*abs(blade.x) && grey<0.13 {col=shadow;}
         }
         let rake=atan2(p.y,p.x)*10.18592;
         let seed=tooth(floor(rake));

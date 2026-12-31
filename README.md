@@ -38,13 +38,15 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 | --- | --- |
 | Move and aim | WASD and mouse |
 | Fire / weapon ability | Left click / right click |
-| Reload | R |
+| Reload | R. Switch weapons to cancel. |
 | Switch weapons | 1–8 or scroll. Tap Q for the last gun or hold Q for the wheel. |
 | Parry | E or the rear mouse thumb button |
 | Dash / slide | Tap Space to dash. Hold through landing to slide. |
 | Grapple | F. Aim at a machine or the scenery. |
 
-Parry a bolt to regain health. Dodge just before impact to get ammunition back. A green flash marks a repair and a yellow one marks an ammo gain. Try **7** and right click for Trestle’s 3× scope. See the [field guide](docs/Preview.md) for the other weapons and all four crews.
+Parry a bolt to regain health. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Try **7** and right click for Trestle’s 3× scope.
+
+**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Shoot once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap **E** to send the shot back. The [field guide](docs/Preview.md) covers each crew and all eight reloads.
 
 ## Other ways to play
 

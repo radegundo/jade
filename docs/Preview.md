@@ -43,8 +43,46 @@ Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the 
 | 4 | Furnace | Detonate the oldest live rocket |
 | 5 | Dynamo | Clear nearby incoming bolts |
 | 6 | Sawbill | Redirect a flying disc toward the sight |
-| 7 | Trestle | Toggle a 3× scope for up to three seconds. Switching guns lowers it. |
+| 7 | Trestle | Toggle a 3× scope for up to three seconds. Reloading or switching guns lowers it. |
 | 8 | Bellows | Kick backward to make space |
+
+## Watch the reload
+
+**R** starts the action. Switching weapons cancels it. The latch clicks just before **READY**. In limited mode the counter only moves rounds you have in reserve. With **V** enabled the gun stays steady and the same sounds and counter tell you when to fire.
+
+| Weapon | What to watch for |
+| --- | --- |
+| Kestrel | The cylinder swings out and spins under the speedloader. |
+| Grapnel | After one shot only the spent hull flies out. Fire both barrels with right click to see the paired loader at work. |
+| Riveter | The feed rail rolls up to meet the new strip. |
+| Furnace | The collar turns and the next rocket slides in from the rear. |
+| Dynamo | The coil turns as the cell seats between the arms. |
+| Sawbill | The wheel slides aside while the carriage draws back. |
+| Trestle | The scope drops, the magazine seats and the bolt runs forward. |
+| Bellows | The valves open together and the pressure needle swings back. |
+
+## Read the attack
+
+Bolts travel at 42 units per second in a fight. Signal Drill keeps its 33-unit practice speed. Turn on attack captions in settings to see which machine is winding up.
+
+| Machine | How to respond |
+| --- | --- |
+| Stilt | Step aside once its short rush begins. |
+| Spur | It aims ahead of a moving target. Reverse direction once it commits. |
+| Toll | Dash through the expanding ground wave. |
+| Shears | Move past the charge before the wide blades close. |
+| Wick | At range the two sparks leave a gap down the middle. |
+| Needle | Dodge the low pass, then shoot as it climbs. |
+| Shroud | Cross the trail of five ash marks before they burst in sequence. |
+| Chime | Count three shots. Pin it after the first to cut the volley short. |
+| Surveyor | The jaws close around its lamp as it tracks you. The sight freezes for the final 0.2 seconds at normal speed. Break across the line, take cover or face the lamp and parry. The fading beam cannot hit twice. |
+| Welder | Back out of the fan or cross behind its nozzle. |
+| Switchman | Step off the chain line or catch the chain before it pulls you in. |
+| Pile Driver | Leave the marked circle. A low wall may let the shell over. |
+| Tender | Break its repair link by separating it from the damaged machine. |
+| Lattice | Circle around its frontal guard. |
+| Magpie | It can snatch a projectile. Shoot it again to knock the catch loose. |
+| Turntable | Watch the turret as the chassis turns. It alternates a ram with a volley of paired shots. |
 
 ## Break a volley
 

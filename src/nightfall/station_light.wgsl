@@ -1,4 +1,5 @@
 #import bevy_pbr::forward_io::VertexOutput
+#import bevy_pbr::mesh_view_bindings as view_bindings
 
 struct Exposure {
     bounds: vec4<f32>,
@@ -16,13 +17,16 @@ struct Exposure {
 @group(#{MATERIAL_BIND_GROUP}) @binding(3) var field_sampler: sampler;
 struct Stock {
     ramp: array<vec4<f32>, 8>,
+    coarse: vec4<f32>,
 }
 @group(#{MATERIAL_BIND_GROUP}) @binding(4) var<uniform> stock: Stock;
 
-// Freeze the screen tone on a 2 px grid. These are ranks, not random
-// samples: each 4x4 block lays down the same area of ink every frame.
+// Use the very same square as the last pass. Subsampling a two-pixel
+// dither at strides of four or eight would lose rows from the pattern.
 fn screen_rank(frag: vec2<f32>) -> f32 {
-    let b = vec2<u32>(frag) >> vec2<u32>(1u);
+    let height = u32(view_bindings::view.viewport.w);
+    let stride=select(2u,max(1u,(height+90u)/180u),stock.coarse.x>0.0);
+    let b = vec2<u32>(frag)/stride;
     let u = (b.x ^ b.y) & 3u;
     let v = b.y & 3u;
     let r = ((u & 1u) << 3u) | ((v & 1u) << 2u) | (u & 2u) | (v >> 1u);
@@ -35,7 +39,8 @@ fn overprint(rgb: vec3<f32>, pixel: vec2<f32>, heat: f32, tooth: f32) -> vec3<f3
     let rank = screen_rank(pixel);
     let luma = dot(rgb,vec3<f32>(0.213,0.715,0.072));
     let value = log2(1.0+max(0.0,luma)*103.0);
-    let cold = i32(clamp(floor(value+0.5+(rank-0.5)*0.82),0.0,4.0));
+    let weight=select(0.82,0.28,stock.coarse.x>0.0);
+    let cold = i32(clamp(floor(value+0.5+(rank-0.5)*weight),0.0,4.0));
     let spill = max(0.0,rgb.r-rgb.b*1.14);
     let warmth = heat + spill*2.7 + (tooth-0.5)*0.49;
     let hot = i32(clamp(floor(0.13+value*0.20+1.66*heat+rank),1.0,3.0));
@@ -98,6 +103,18 @@ fn skyline(p: vec3<f32>, i: i32, base: vec3<f32>) -> vec3<f32> {
     let wash = vec3<f32>(0.62,0.75,1.06);
     let bank = smoke(v,light.wind.x);
     let scuff = grit(floor(vec2<f32>((v.x-v.y)*43.0, v.z*306.0)));
+    // Wide, cold banks behind the silhouette, with a warmer rim at the disc.
+    if stock.coarse.x>0.0 {
+        if i==4 {
+            let f=clamp(1.0-smoothstep(-0.02,0.54,v.z+0.076*bank.x),0.0,1.0);
+            let band=floor(4.0*f+0.06*scuff)*0.25;
+            return mix(dusk*wash,sky*vec3<f32>(0.62,0.83,1.27),band)
+                  +ruby*(0.076*halo*halo+0.008*bank.y);
+        }
+        if i==6 {return base*(1.09-0.17*step(0.36,bank.x));}
+        let veil=smoothstep(82.0,236.0,length(p-light.eye.xyz));
+        return mix(base*wash,sky*vec3<f32>(0.48,0.63,0.94),veil*(0.35+0.47*fog));
+    }
     if i == 4 {
         let grad = floor(fog*20.0+scuff*0.6)/20.0;
         var cloud = mix(dusk*wash,sky*vec3<f32>(0.74,0.71,0.83),grad);
@@ -177,7 +194,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     // Glass and the hard silhouette ink never receive mortar or grime.
     if i == 7 || i == 8 || i == 9 {
-        return vec4<f32>(base,1.0);
+        let glass=i==7 && stock.coarse.x>0.0;
+        let dim = smoothstep(25.0,86.0,range);
+        let lamp = mix(base,vec3<f32>(0.50,0.41,0.28),dim*0.68);
+        return vec4<f32>(select(base,lamp,glass),1.0);
     }
 
     // Broad staggered paving and narrower courses on the piers. The bevel
@@ -197,22 +217,25 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let rough = grit(floor(st*2.7));
     let fade = (1.0-smoothstep(10.0,32.0,range))*smoothstep(0.06,0.23,abs(dot(in.world_normal,direction)));
     let stone = i == 1 || i == 2 || i == 3 || i == 10;
+    let coarse=stock.coarse.x>0.0;
     let relief = select(0.0,fade,stone);
     let lip = select(0.0,1.0,min(cd.x,cd.y) < 0.105 && joint > 0.046);
     let groove = 1.0-smoothstep(0.018,0.066,joint);
     let grain = (fleck-0.5)*0.29+(rough-0.5)*0.15;
     let block = (salt-0.5)*0.32;
-    let surface = 1.0 + (block + grain + 0.28*lip - groove*0.68)*relief;
+    let tooth = select(grain,grain*0.16,coarse);
+    let surface = 1.0 + (block + tooth + 0.28*lip - groove*0.68)*relief;
     let step = floor((0.42 + 0.28*n.y + 0.14*n.z)*12.0)/12.0;
     let outside = 1.0-smoothstep(2.0,10.0,max(0.0,p.z));
     let contact = 1.0-baked.r*select(0.34*outside,0.76,ground);
     let shade = select(1.0,1.0-0.71*baked.a,ground);
     let lamp = baked.g*outside;
+    let fill=select(0.0,smoothstep(0.18,0.78,lamp),coarse);
     let enamel = baked.b*outside;
     let cool = vec3<f32>(0.69,0.83,1.14);
     let lightness = step*contact*shade;
     var c = base*cool*lightness*surface;
-    c += lamp*paper*base*1.04*surface*contact;
+    c += (lamp*paper*base*1.04 + fill*vec3<f32>(0.052,0.027,0.010))*surface*contact;
     c += enamel*pigment*(base+vec3<f32>(0.019))*1.28;
     if i == 11 || i == 6 || i == 12 {
         c = base * (0.66 + 0.25*lamp + 0.09*fleck*fade);
@@ -247,14 +270,18 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     if stone {
         let chip = grit(floor(st*vec2<f32>(2.0, 3.25)));
         let flakes = clamp(0.36*fleck+0.27*rough+0.37*chip,0.0,1.0);
-        let wear = mix(0.5, flakes, relief);
+        let wear = mix(0.5, flakes, relief*select(1.0,0.15,coarse));
         let patina = 1.0+1.05*(wear-0.5)+0.64*(lip-groove)*relief;
-        let radiance = clamp(reflection*0.65+enamel*0.41+lamp*0.27+
+        let radiance = clamp(reflection*select(0.65,0.42,coarse)+enamel*0.41+lamp*0.27+fill*0.53+
                              flash*0.74+red+heat*0.9+white*0.31,0.0,1.0);
         c = overprint(max(0.0,patina)*c, in.position.xy, radiance, wear);
         if ground && light.wind.w > 0.0 {
             c = platform(p, c, fleck, groove);
         }
+    }
+    if coarse && i!=0 && i!=6 && i!=12 {
+        let veil=smoothstep(21.0,85.0,range);
+        c=mix(c,vec3<f32>(0.143,0.186,0.277),veil*0.72);
     }
     return vec4<f32>(max(c,vec3<f32>(0.0)),1.0);
 }

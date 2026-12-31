@@ -34,6 +34,7 @@ struct Exposure {
 #[derive(Clone, Debug, ShaderType)]
 struct Stock {
     ramp: [Vec4; 8],
+    coarse: Vec4,
 }
 impl Stock {
     fn new(room: Option<usize>, edition: usize) -> Self {
@@ -66,6 +67,7 @@ impl Stock {
             }
         };
         Self {
+            coarse: Vec4::X * f32::from(edition == press::DEFAULT),
             ramp: chips.map(|c| {
                 let [_, r, g, b] = c.to_be_bytes();
                 let col = LinearRgba::from(Color::srgb_u8(r, g, b));

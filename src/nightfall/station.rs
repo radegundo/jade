@@ -935,6 +935,8 @@ fn siding(g: &mut Geo) {
 fn architecture(map: &Map, room: Option<usize>) -> Geo {
     let mut g = Geo::default();
     envelope(&mut g, map, room);
+    #[cfg(feature = "preview")]
+    super::lintel::detail(&mut g, map);
     match room {
         Some(0) => boiler(&mut g),
         Some(1) => gallery(&mut g),

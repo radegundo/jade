@@ -27,6 +27,7 @@ mod hunt;
 mod impact;
 #[path = "../nightfall/light.rs"]
 mod light;
+mod lintel;
 mod metal;
 mod paths;
 #[path = "../nightfall/player.rs"]

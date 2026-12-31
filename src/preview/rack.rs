@@ -414,6 +414,10 @@ impl Fight {
                 if let Some((i, _)) = victim {
                     if self.supply.rivet {
                         self.supply.pin[i] = 0.82;
+                        if self.hunt.id[i] == 9 {
+                            self.hunt.actors[i].locked = false;
+                            self.hunt.actors[i].ray = None;
+                        }
                         self.rack.ring(dest, dir, 1.9);
                         self.timers[i] = self.timers[i].max(0.61);
                     }

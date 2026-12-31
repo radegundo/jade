@@ -215,6 +215,7 @@ impl Fight {
         // Only a projectile which would actually hit the pre-dash position
         // qualifies. Project the first contact, not the closest approach.
         self.supply.paid = false;
+        self.mark_beam_risk(eye);
         self.supply.ground = self.ground_strike(map, eye);
         self.supply.rush = self.rush_risk(map, eye);
         self.supply.risk = self
@@ -226,7 +227,7 @@ impl Fight {
                     return None;
                 }
                 let d = trace::sphere(b.pos, b.dir, eye, 1.2)?;
-                (d <= counter::SPEED * WINDOW + 0.0001
+                (d <= self.bolt_speed() * WINDOW + 0.0001
                     && trace::surface(map, b.pos, b.pos + b.dir * d).is_none()
                     && trace::surface(map, b.pos, eye).is_none())
                 .then_some((d, b))
@@ -291,7 +292,7 @@ impl Fight {
             || !self.shots.iter().any(|shot| {
                 shot.start == b.start
                     && shot.dir == b.dir
-                    && (shot.pos - b.pos).length() <= counter::SPEED * BURST + 0.01
+                    && (shot.pos - b.pos).length() <= self.bolt_speed() * BURST + 0.01
             })
         {
             self.supply.risk = None;
@@ -468,8 +469,9 @@ mod tests {
         for (distance, offset, dash, want) in [
             (1.8, 0., Vec2::Y, 1),
             (3., 0., Vec2::Y, 1),
-            (7.78, 0., Vec2::Y, 1),
-            (7.9, 0., Vec2::Y, 0),
+            (7.9, 0., Vec2::Y, 1),
+            (9.58, 0., Vec2::Y, 1),
+            (9.62, 0., Vec2::Y, 0),
             (3., 1.4, Vec2::Y, 0),
             (3., 0., Vec2::X, 0),
         ] {

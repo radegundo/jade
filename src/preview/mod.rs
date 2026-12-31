@@ -530,8 +530,8 @@ impl Fight {
                 }
             }
         }
+        let d = self.bolt_speed() * DT;
         self.shots.retain_mut(|shot| {
-            let d = counter::SPEED * DT;
             let step = shot.dir * d;
             let cover = trace::surface(map, shot.pos, shot.pos + step);
             let dist = trace::sphere(shot.pos, shot.dir, eye, 1.2);

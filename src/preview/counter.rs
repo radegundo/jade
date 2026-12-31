@@ -2,7 +2,8 @@
 //! A tap survives render frames with no simulation step, never a focus change.
 use super::*;
 
-pub(super) const SPEED: f32 = 33.;
+pub(super) const SPEED: f32 = 42.;
+const DRILL_SPEED: f32 = 33.;
 pub(super) const REACH: f32 = 6.35;
 pub(super) const OPEN: u8 = 18;
 pub(super) const RECOVER: u8 = 84;
@@ -88,6 +89,12 @@ impl Guard {
 }
 
 impl Fight {
+    // The practice pad keeps its own timing. The prompt and flight
+    // must use the same speed, even when crossing into a live room.
+    pub(super) fn bolt_speed(&self) -> f32 {
+        if self.drill { DRILL_SPEED } else { SPEED }
+    }
+
     fn incoming(&self, map: &Map, eye: Vec3, aim: Vec3) -> Option<usize> {
         self.shots
             .iter()
@@ -133,7 +140,7 @@ impl Fight {
             }
             // The first catch test uses the position we just displayed.
             // The remaining tests see at most OPEN - 1 steps of travel.
-            if travel <= f32::from(OPEN - 1) * SPEED * DT {
+            if travel <= f32::from(OPEN - 1) * self.bolt_speed() * DT {
                 return Signal::Now;
             }
             signal = Signal::Track;
@@ -167,8 +174,13 @@ impl Fight {
             }
             return;
         };
-        self.cues.push(Cue::Return(self.guard.caught as usize));
         let bolt = self.shots.remove(i);
+        self.reflect(bolt);
+    }
+
+    // Shared by a caught bolt and a beam that actually reached the shield.
+    pub(super) fn reflect(&mut self, bolt: Bolt) {
+        self.cues.push(Cue::Return(self.guard.caught as usize));
         self.guard.pad_impact = None;
         self.guard.contact = Some((self.age, bolt));
         self.guard.caught = self.guard.caught.saturating_add(1);
@@ -459,11 +471,11 @@ mod tests {
         let (m, mut f) = trial();
         let eye = SPAWN.extend(1.6);
         for (x, y, signal) in [
-            (12., 0., Signal::Track),
-            // At 33 u/s the last legal centreline catch is at 11.025.
-            (11., 0., Signal::Now),
-            (11.05, 0., Signal::Track),
-            (11., 3.2, Signal::Track),
+            (12.7, 0., Signal::Track),
+            // A live bolt travels 5.95 units over the remaining 17 ticks.
+            (12.28, 0., Signal::Now),
+            (12.32, 0., Signal::Track),
+            (12., 3.2, Signal::Track),
             (11., 6.5, Signal::Quiet),
             (-4., 0., Signal::Quiet),
         ] {
@@ -482,14 +494,27 @@ mod tests {
         assert_eq!((f.guard.attempts, f.guard.caught), (2, 1));
     }
     #[test]
+    fn the_practice_pad_keeps_the_slower_flight_and_prompt() {
+        let (m, mut f) = trial();
+        let eye = SPAWN.extend(1.6);
+        for (pad, velocity, signal) in [(true, 33., Signal::Track), (false, 42., Signal::Now)] {
+            f.set_drill(pad);
+            f.shots = vec![bolt(eye + Vec3::X * 11.5, Vec3::NEG_X)];
+            assert_eq!(f.cue_range(&m, eye, Vec3::X), signal);
+            assert_eq!(f.bolt_speed(), velocity);
+        }
+    }
+    #[test]
     fn an_impact_can_only_leave_a_prompt_for_a_different_live_bolt() {
         for second in [false, true] {
             let (m, mut f) = trial();
             f.set_drill(true);
             let mut p = SPAWN;
             let eye = p.extend(crate::map::combat_eye(p, &m).unwrap());
-            f.shots
-                .push(bolt(eye + Vec3::X * (1.2 + 1.5 * SPEED * DT), Vec3::NEG_X));
+            f.shots.push(bolt(
+                eye + Vec3::X * (1.2 + 1.5 * DRILL_SPEED * DT),
+                Vec3::NEG_X,
+            ));
             if second {
                 f.shots.push(bolt(eye + Vec3::X * 6., Vec3::NEG_X));
             }

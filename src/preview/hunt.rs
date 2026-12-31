@@ -73,6 +73,7 @@ impl Fight {
 #[derive(Clone, Copy)]
 enum Report {
     Bolt(f32),
+    Beam,
     Repair,
 }
 #[derive(Default, Clone, Copy)]
@@ -104,6 +105,8 @@ pub(super) struct Agent {
     pub ash: [Option<Vec3>; 5],
     pub locked: bool,
     pub ray: Option<[Vec3; 2]>,
+    dash_origin: Option<Vec3>,
+    lead: Vec2,
     pub drop: Option<[Vec3; 3]>,
     tug: f32,
     order: f32,
@@ -154,6 +157,8 @@ fn reach(id: u8, round: u16) -> f32 {
     }
 }
 const STEP_IN: f32 = 0.052;
+pub(super) const BEAM_LOCK: f32 = 0.20;
+pub(super) const BEAM_TRAIL: f32 = 0.19;
 pub(super) const MORTAR_DELAY: f32 = 0.56;
 pub(super) const MORTAR_RADIUS: f32 = 4.2;
 pub(super) const ASH_DELAY: f32 = 0.32;
@@ -162,12 +167,24 @@ pub(super) const ASH_RADIUS: f32 = 2.1;
 fn reach_on_contact(id: u8) -> f32 {
     if id == 4 { 3.35 } else { 2.45 }
 }
+// Shears springs forward, then closes both blades in place. Needle
+// cannot sting on the high approach. Prediction and contact share the clock.
+fn cutting(id: u8, age: f32) -> bool {
+    match id {
+        4 => age >= 0.21,
+        6 => age >= 0.16,
+        _ => true,
+    }
+}
+fn drive(id: u8, age: f32) -> bool {
+    id != 4 || age < 0.26
+}
 fn charge(id: u8, round: u16) -> (f32, f32) {
     // Speed and active period of a committed rush. A miss cannot turn around.
     match id {
         1 => (53., 0.27),
         2 => (55., 0.53),
-        4 => (43., 0.32),
+        4 => (54., 0.32),
         6 => (54., 0.39),
         16 if !round.is_multiple_of(2) => (44., 0.52),
         _ => (0., 0.),
@@ -182,6 +199,8 @@ impl Agent {
             || f.sent[i]
                 < time
                     + match id {
+                        // Hold the tripod through a return from maximum range.
+                        9 => 0.85,
                         10 => 0.67,
                         11 => 0.39,
                         12 => 0.54,
@@ -332,14 +351,33 @@ impl Fight {
             // Bolts already in the air finish their original flight.
             if self.supply.pin[i] > 0. {
                 a.salvo = 0;
+                if id == 9 {
+                    // A pin cancels the painting pass, including the final lock.
+                    a.locked = false;
+                    a.dash_origin = None;
+                    a.ray = None;
+                    self.timers[i] = self.timers[i].max(0.60 + DT);
+                }
             }
             let previous = a.seen;
+            let prior_fix = a.last;
             let attention = a.perceive(self, map, i, eye, heard);
             let visible = a.seen;
             let lost = previous != visible;
+            if id == 2 && !a.locked {
+                // Spur extrapolates only two consecutive visual fixes. A
+                // reversal after the shoulders set makes the ram overshoot.
+                a.lead = if previous && visible {
+                    ((eye - prior_fix).xy() * (0.34 / DT)).clamp_length_max(5.)
+                } else {
+                    Vec2::ZERO
+                };
+            }
             a.order = (a.order - DT).max(0.);
             a.rest = (a.rest - DT).max(0.);
-            a.ray = None;
+            if id != 9 || self.sent[i] >= BEAM_TRAIL {
+                a.ray = None;
+            }
             let side = wing(i, a.rounds);
             let target = attention.map_or(home, |sample| sample.xy());
             let toward = (target - p).normalize_or_zero();
@@ -448,7 +486,11 @@ impl Fight {
                 None
             };
             let mut v = if attack {
-                a.aim.xy().normalize_or_zero() * burst
+                if drive(id, self.sent[i]) {
+                    a.aim.xy().normalize_or_zero() * burst
+                } else {
+                    Vec2::ZERO
+                }
             } else if braced {
                 Vec2::ZERO
             } else {
@@ -636,7 +678,7 @@ impl Fight {
         let q = self.centers[i];
         let round = a.rounds.wrapping_add(u16::from(a.locked));
         let (speed, period) = charge(id, round);
-        if id != 11 && speed == 0. {
+        if !matches!(id, 9 | 11) && speed == 0. {
             return None;
         }
         // Release consumes a tick. The first moving / chain sample follows it.
@@ -652,6 +694,12 @@ impl Fight {
         } else {
             0
         };
+        if id == 9 {
+            return (a.locked && launch <= ticks)
+                .then(|| machinery::beam_contact(map, q, a.aim, eye))
+                .flatten()
+                .map(|_| (launch, q.xy()));
+        }
         if launch >= ticks {
             return None;
         }
@@ -675,10 +723,10 @@ impl Fight {
             if age < STEP_IN {
                 continue;
             }
-            if self.hurt[i] + f32::from(tick) * DT >= 0.11 {
+            if drive(id, age) && self.hurt[i] + f32::from(tick) * DT >= 0.11 {
                 at += dir * speed * DT;
             }
-            if at.distance_squared(eye.xy()) < reach_on_contact(id).powi(2) {
+            if cutting(id, age) && at.distance_squared(eye.xy()) < reach_on_contact(id).powi(2) {
                 if self
                     .hunt
                     .paths
@@ -696,7 +744,7 @@ impl Fight {
     pub(super) fn rush_risk(&self, map: &Map, eye: Vec3) -> Option<(usize, Vec2, Vec2)> {
         let window = (supply::WINDOW / DT).round() as u8;
         (0..3)
-            .filter(|&i| self.hunt.id[i] != 11)
+            .filter(|&i| !matches!(self.hunt.id[i], 9 | 11))
             .filter_map(|i| {
                 self.contact_in(map, eye, i, window)
                     .map(|(tick, _)| (tick, i))
@@ -729,6 +777,9 @@ impl Fight {
     pub(super) fn attack_age(&self, i: usize) -> Option<f32> {
         let a = &self.hunt.actors[i];
         let age = self.sent[i];
+        if matches!(a.report, Some(Report::Beam)) {
+            return (age < BEAM_TRAIL).then_some(age);
+        }
         if let Some(Report::Bolt(at)) = a.report {
             return (age - at < 0.32).then_some(age - at);
         }
@@ -815,6 +866,7 @@ impl Fight {
                 rush > 0.
                     && age >= STEP_IN
                     && age < STEP_IN + rush
+                    && cutting(id, age)
                     && distance < reach_on_contact(id)
             };
             if contact {
@@ -859,6 +911,9 @@ impl Fight {
         };
         let viable = if id == 12 {
             mortar && machinery::lob(map, q, mark).is_some()
+        } else if id == 9 && a.locked {
+            // Fire at the committed lane even if the player took cover.
+            true
         } else {
             exposed && (a.seen || a.locked)
         };
@@ -882,12 +937,17 @@ impl Fight {
             }
             if !a.locked {
                 let bearing = if id == 16 { a.turret } else { self.facing[i] };
-                let actual = gait::barrel_mark(id, q, mark, bearing);
+                let actual = if id == 2 {
+                    mark + a.lead.extend(0.)
+                } else {
+                    gait::barrel_mark(id, q, mark, bearing)
+                };
                 a.aim = (actual - q).normalize_or_zero();
                 a.marked = actual;
                 if left
                     <= match id {
-                        2 | 9 | 11 | 16 => 0.26,
+                        2 | 11 | 16 => 0.26,
+                        9 => BEAM_LOCK,
                         12 => 0.32,
                         _ => 0.18,
                     }
@@ -909,7 +969,16 @@ impl Fight {
                 a.report = None;
                 a.source = q;
                 match id {
-                    0 | 5 | 9 | 13 | 14 => self.launch_bolt(i, a.aim),
+                    0 | 13 | 14 => self.launch_bolt(i, a.aim),
+                    5 => {
+                        // Wick forks around its mark. Hold the gap at range.
+                        if self.shots.len() <= 10 {
+                            for angle in [-0.11, 0.11] {
+                                self.launch_bolt(i, Quat::from_rotation_z(angle) * a.aim);
+                            }
+                        }
+                    }
+                    9 => hit += self.fire_beam(i, map, eye, front, &mut a),
                     15 => {
                         self.launch_bolt(i, a.aim);
                         a.stolen = false;
@@ -1280,10 +1349,15 @@ mod tests {
         let aim = (f.centers[0] - eye).normalize();
         assert!(f.sight(0, eye, aim).is_some());
         assert!(f.sight(0, eye + Vec3::Y * 1.21, aim).is_none());
-        assert_eq!(f.shots.len(), 1);
-        assert!(f.shots[0].dir.dot(aim) < -0.999);
+        assert_eq!(f.shots.len(), 2);
+        let fork = f.shots[0].dir + f.shots[1].dir;
+        assert!(fork.normalize().dot(aim) < -0.999);
+        for shot in &f.shots {
+            assert!(shot.dir.dot(aim) < -0.99);
+            assert!(shot.dir.cross(aim).length() > 0.09);
+        }
     }
-    fn iron(id: u8) -> (Map, Fight, Vec3) {
+    fn poised(id: u8) -> (Map, Fight, Vec3) {
         let (m, mut f) = episode::level("nightfall", 0.).unwrap();
         f.set_hunt(&m, id + 1);
         f.started = true;
@@ -1295,6 +1369,10 @@ mod tests {
         f.hunt.actors[0].last = eye;
         f.hunt.actors[0].seen = true;
         f.hunt.actors[0].memory = 2.2;
+        (m, f, eye)
+    }
+    fn iron(id: u8) -> (Map, Fight, Vec3) {
+        let (m, mut f, eye) = poised(id);
         for _ in 0..34 {
             f.hunt_attack(0, &m, eye, Vec2::X);
         }
@@ -1378,21 +1456,103 @@ mod tests {
         f.sent[0] = 0.065;
         f.centers[0] += Vec3::Y * 2.7;
         assert!(f.rush_risk(&m, eye).is_none());
+        // The narrow ram misses. Shears needs room to wind up before
+        // its wider blades close, so an early pass is also safe.
         f.hunt.id[0] = 4;
+        assert!(f.rush_risk(&m, eye).is_none());
+        f.centers[0].x = eye.x + 8.3;
         assert!(f.rush_risk(&m, eye).is_some());
         f.hunt.actors[0].hit = true;
         assert!(!f.contact_warning(&m, eye, Vec3::X));
     }
+    fn locked_beam() -> (Map, Fight, Vec3) {
+        let (m, mut f, eye) = poised(9);
+        f.hp[1..].fill(0);
+        let at = eye + Vec3::Y * 2.;
+        f.hunt_attack(0, &m, at, Vec2::X);
+        assert_eq!(f.hunt.actors[0].marked, at);
+        assert!(!f.hunt.actors[0].locked);
+        for _ in 1..18 {
+            f.hunt_attack(0, &m, eye, Vec2::X);
+        }
+        assert!(f.hunt.actors[0].locked);
+        assert_eq!(f.hunt.actors[0].marked, eye);
+        assert!(f.contact_warning(&m, eye, Vec3::X));
+        assert!(!f.contact_warning(&m, eye, Vec3::NEG_X));
+        (m, f, eye)
+    }
     #[test]
-    fn surveyor_sight_freezes_before_the_bolt_and_the_mount_relocates() {
+    fn the_locked_beam_counts_one_contact_or_one_real_escape() {
+        for (offset, start, dodges, hits) in [(0., 0., 0, 1), (3., 0., 1, 0), (3., 3., 0, 0)] {
+            let (m, mut f, eye) = locked_beam();
+            let lane = f.hunt.actors[0].ray.unwrap();
+            f.supply.mag[0] = 1;
+            f.mark_risk(&m, eye + Vec3::Y * start);
+            f.dash_age = 0.11;
+            let mut damage = 0;
+            for _ in 0..18 {
+                damage += f.hunt_attack(0, &m, eye + Vec3::Y * offset, Vec2::X);
+                assert_eq!(f.hunt.actors[0].ray, Some(lane));
+            }
+            assert_eq!(damage, hits);
+            assert_eq!(f.supply.dodges, dodges);
+            assert_eq!(f.supply.mag[0], 1 + 3 * dodges as u8);
+            assert!(f.shots.is_empty());
+            assert!(!f.contact_warning(&m, eye, Vec3::X));
+        }
+    }
+    #[test]
+    fn shield_returns_the_actual_beam_and_repairs_only_on_contact() {
+        for front in [Vec2::X, Vec2::NEG_X] {
+            let (m, mut f, eye) = locked_beam();
+            f.hull = 65;
+            f.guard.input(true, true);
+            let mut p = eye.xy();
+            for _ in 0..17 {
+                f.tick(&m, &mut p, Control { front, ..still() });
+            }
+            if front == Vec2::X {
+                assert_eq!((f.guard.caught, f.hull), (1, 85));
+                assert_eq!(f.guard.darts.len(), 1);
+                assert!(f.guard.darts[0].dir.dot(f.hunt.actors[0].aim) < -0.999);
+                for _ in 0..24 {
+                    f.tick(&m, &mut p, still());
+                }
+                assert_eq!(f.guard.hits, 1);
+                assert_eq!(f.repair_total, 20);
+            } else {
+                assert_eq!((f.guard.caught, f.hull), (0, 45));
+                assert!(f.guard.darts.is_empty());
+            }
+        }
+    }
+    #[test]
+    fn pinning_a_surveyor_cancels_the_lock_and_walls_stop_the_laser() {
+        let (m, mut f, eye) = locked_beam();
+        f.supply.pin[0] = 0.1;
+        f.timers[0] = 0.61;
+        f.mark_risk(&m, eye);
+        f.hunt_move(&m, eye, Vec2::X);
+        assert!(!f.hunt.actors[0].locked);
+        assert!(f.hunt.actors[0].dash_origin.is_none());
+        assert!(f.hunt.actors[0].ray.is_none());
+        assert!(f.timers[0] > 0.6);
+        let near = Vec3::new(54., 29., 0.6);
+        let far = near + Vec3::X * 11.;
+        assert!(trace::surface(&m, near, far).is_some());
+        assert!(machinery::beam_contact(&m, far, Vec3::NEG_X, near).is_none());
+    }
+    #[test]
+    fn surveyor_sight_freezes_before_the_beam_and_the_mount_relocates() {
         let (m, mut f, eye) = iron(9);
         let origin = f.centers[0];
         let ray = f.hunt.actors[0].ray.unwrap();
         assert_eq!(ray[0], origin);
-        assert_eq!(f.shots.len(), 1);
-        assert!(f.shots[0].dir.dot((ray[1] - ray[0]).normalize()) > 0.999);
+        assert!(f.shots.is_empty());
+        assert!(matches!(f.hunt.actors[0].report, Some(Report::Beam)));
+        assert!(f.hunt.actors[0].aim.dot((ray[1] - ray[0]).normalize()) > 0.999);
         let mut p = eye.xy() + Vec2::Y * 4.;
-        for _ in 0..107 {
+        for _ in 0..150 {
             f.tick(&m, &mut p, still());
         }
         assert!(origin.distance(f.centers[0]) > 2.);
@@ -1586,6 +1746,11 @@ mod tests {
                 f.hunt.actors[0].aim = Vec3::NEG_X;
                 f.hunt.actors[0].rounds = 1;
                 f.sent[0] = 0.06;
+                if matches!(id, 4 | 6) {
+                    assert_eq!(f.hunt_attack(0, &m, eye, Vec2::X), 0);
+                    assert!(!f.hunt.actors[0].hit);
+                    f.sent[0] = if id == 4 { 0.21 } else { 0.16 };
+                }
                 f.dash_age = if mode == 2 { 0.12 } else { 1. };
                 f.guard.open = if mode == 1 { 2 } else { 0 };
                 assert_eq!(f.hunt_attack(0, &m, eye, Vec2::X), i32::from(mode == 0));

@@ -5,6 +5,16 @@ use super::*;
 pub(super) fn clip(map: &Map, p: Vec3, q: Vec3) -> Vec3 {
     p.lerp(q, trace::surface(map, p, q).unwrap_or(1.))
 }
+const BEAM_RANGE: f32 = 72.;
+pub(super) fn beam_contact(map: &Map, q: Vec3, aim: Vec3, eye: Vec3) -> Option<Vec3> {
+    let d = trace::sphere(q, aim, eye, 1.2)?;
+    let contact = q + aim * d;
+    (d <= BEAM_RANGE
+        && trace::surface(map, q, contact).is_none()
+        && trace::surface(map, q, eye).is_none()
+        && trace::body_exposed(map, contact, eye))
+    .then_some(contact)
+}
 fn sweep(map: &Map, q: Vec3, axis: Vec3, phase: f32, side: f32) -> Vec3 {
     let yaw = (ease(phase) - 0.5) * 1.44 * side;
     let dir = Quat::from_rotation_z(yaw) * axis;
@@ -41,6 +51,52 @@ pub(super) fn lob(map: &Map, start: Vec3, target: Vec3) -> Option<[Vec3; 3]> {
     None
 }
 impl Fight {
+    pub(in crate::nightfall) fn mark_beam_risk(&mut self, eye: Vec3) {
+        for i in 0..3 {
+            if self.hunt.id[i] == 9 {
+                let live = self.active(i) && self.supply.pin[i] <= 0.;
+                let a = &mut self.hunt.actors[i];
+                a.dash_origin = (live && a.locked).then_some(eye);
+            }
+        }
+    }
+
+    // Instant contact once, on release. The remaining light is a fixed
+    // afterimage. A dash earns ammo only if that exact ray would have hit.
+    pub(super) fn fire_beam(
+        &mut self,
+        i: usize,
+        map: &Map,
+        eye: Vec3,
+        front: Vec2,
+        a: &mut Agent,
+    ) -> i32 {
+        let q = self.centers[i];
+        let from = a.dash_origin.take();
+        a.report = Some(Report::Beam);
+        if let Some(contact) = beam_contact(map, q, a.aim, eye) {
+            let away = (q - eye).xy().normalize_or_zero();
+            if self.guard.open > 0 && front.dot(away) > 0.48 {
+                a.ray = Some([q, contact]);
+                self.reflect(Bolt {
+                    start: q,
+                    pos: contact,
+                    dir: a.aim,
+                    passed: false,
+                });
+                return 0;
+            }
+            self.hit_dir = away;
+            return 1;
+        }
+        if self.dash_age < supply::WINDOW
+            && from.is_some_and(|p| beam_contact(map, q, a.aim, p).is_some())
+        {
+            self.pay_dodge(q);
+        }
+        0
+    }
+
     pub(super) fn machines(
         &mut self,
         i: usize,
@@ -98,7 +154,7 @@ impl Fight {
         let q = self.centers[i];
         a.ray = match id {
             9 | 11 => {
-                let length = if id == 9 { 72. } else { 34. };
+                let length = if id == 9 { BEAM_RANGE } else { 34. };
                 Some([q, clip(map, q, q + a.aim * length)])
             }
             10 => Some([

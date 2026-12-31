@@ -1339,6 +1339,8 @@ pub(super) fn animate(
                 let a = f.hunt.actors[i];
                 let id = f.hunt.id[i];
                 let jet = id == 10 && f.sent[i] < 0.63;
+                let beam = id == 9 && f.attack_age(i).is_some();
+                let heat = 1. - sat(f.sent[i] / hunt::BEAM_TRAIL);
                 let [q, mut end] = a.ray.unwrap_or([Vec3::ZERO, Vec3::X]);
                 // End a laser just short of the near plane if the player is
                 // looking down it. A full-screen red slab hides the timing.
@@ -1356,16 +1358,30 @@ pub(super) fn animate(
                     && a.ray.is_some()
                     && end.distance(q) > 0.26;
                 if let Part::Lance(_, j) = part {
-                    visible &= jet;
+                    visible &= jet || beam && !calm;
                     let shift = if calm { 0.4 } else { (f.sent[i] * 6.).fract() };
                     let t = (j as f32 + shift) / 8.;
                     let blade = if j % 2 == 0 { 1. } else { -1. };
                     let spread = axis.xy().perp().extend(blade * 0.68);
-                    let p = q.lerp(end, t) + spread * blade * t * 0.48;
+                    // A straight, collapsing white core cuts across the painted
+                    // lane on release. The Welder plume keeps its wider fan.
+                    let (p, scale) = if beam {
+                        (q.lerp(end, t), 0.32 + heat * 0.75)
+                    } else {
+                        (q.lerp(end, t) + spread * blade * t * 0.48, 0.38 + 0.89 * t)
+                    };
                     visible &= p.distance_squared(eye) > 1.;
-                    pose(p, z_along(axis), 0.38 + 0.89 * t)
+                    pose(p, z_along(axis), scale)
                 } else {
-                    let width = if jet {
+                    let width = if beam {
+                        if calm {
+                            0.10
+                        } else {
+                            0.05 + 0.21 * heat * heat
+                        }
+                    } else if id == 9 && a.locked {
+                        0.075
+                    } else if jet {
                         0.21
                     } else if id == 11 && f.sent[i] < 0.33 {
                         0.095

@@ -466,7 +466,8 @@ fn the_platform_resolves_the_deadline_and_boarding_before_an_incoming_hit() {
 fn the_last_catch_tick_a_miss_and_a_double_arrival_share_one_clock() {
     let (map, base) = station("nightfall");
     for hz in [30_u32, 60, 120, 240] {
-        for (range, count, caught, hull) in [(11., 1, 1, 100), (11.05, 1, 0, 80), (2.4, 2, 1, 80)] {
+        for (range, count, caught, hull) in [(12.28, 1, 1, 100), (12.32, 1, 0, 80), (2.4, 2, 1, 80)]
+        {
             let mut f = Fight::load_sheet(base.route.sheet.clone(), &map, 0.);
             let mut p = f.route.sheet.spawn;
             f.dash = DASH;

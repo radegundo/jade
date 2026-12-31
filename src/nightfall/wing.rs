@@ -213,9 +213,18 @@ pub(super) fn leaf(i: usize) -> Geo {
 }
 
 fn travel(f: &Fight) -> (f32, f32) {
-    let open = f.guard.raised_at.map_or(1., |at| f.age - at);
-    let impact = f.guard.contact.map_or(1., |(at, _)| f.age - at);
-    (open, impact)
+    let Some(raised) = f.guard.raised_at else {
+        return (1., 1.);
+    };
+    let open = f.age - raised;
+    let Some((hit, _)) = f.guard.contact.filter(|(at, _)| *at >= raised) else {
+        return (open, 1.);
+    };
+    // A bolt can be caught on the very tick the button goes down. The
+    // held image must already show all seven vanes at their stops. Take
+    // up the missing travel once, then let the springs run in real time.
+    let impact = f.age - hit;
+    (open.max(0.088 + impact), impact)
 }
 
 /// Catch the end of the dash low on the left. The arm yields to a real
@@ -234,7 +243,8 @@ pub(super) fn recovery(f: &Fight, opt: &Options) -> f32 {
 }
 pub(super) fn wrist(f: &Fight, calm: bool, brace: f32) -> Option<Transform> {
     let (a, t) = travel(f);
-    if calm || (a >= 0.49 && brace <= 0.) || f.ended() {
+    let finishing = t < 0.35 && f.stage() == Stage::Cleared;
+    if calm || (a >= 0.49 && brace <= 0.) || (f.ended() && !finishing) {
         return None;
     }
     // Anticipation, extension, recoil on contact, then a short push on release.
@@ -327,6 +337,59 @@ mod tests {
         opt.calm = false;
         opt.prefs.bob = false;
         assert_eq!(recovery(&f, &opt), 0.);
+    }
+    #[test]
+    fn every_catch_opens_the_guard_before_the_freeze_and_keeps_the_aim_clear() {
+        let bolt = Bolt {
+            start: Vec3::X,
+            pos: Vec3::X,
+            dir: Vec3::NEG_X,
+            passed: false,
+        };
+        let mut f = Fight::default();
+        let vanes = (0..N).map(leaf).collect::<Vec<_>>();
+        let mut opt = Options::default();
+        f.guard.raised_at = Some(1.);
+        for delay in 0..counter::OPEN {
+            let at = 1. + f32::from(delay) * DT;
+            f.guard.contact = Some((at, bolt));
+            f.age = at;
+            f.dash_age = 0.137;
+            assert_eq!(recovery(&f, &opt), 0.);
+            let anchor = wrist(&f, false, 0.).unwrap();
+            assert!(anchor.translation.y > -0.015);
+            let dir = |i| (spread(&f, i, 0.).rotation * Vec3::X).xy().to_angle();
+            assert!(dir(N - 1) - dir(0) > 2.15);
+            for tick in 0..55 {
+                f.age = at + tick as f32 * DT;
+                let Some(root) = wrist(&f, false, 0.) else {
+                    continue;
+                };
+                for (i, vane) in vanes.iter().enumerate() {
+                    let hinge = spread(&f, i, 0.);
+                    for &p in &vane.pos {
+                        let v = root.transform_point(hinge.transform_point(Vec3::from_array(p)));
+                        assert!(v.x < 0. && v.z < -0.012, "{delay} {tick} {v}");
+                    }
+                }
+            }
+        }
+        f.age = 2.;
+        f.guard.raised_at = Some(2.);
+        assert_eq!(travel(&f), (0., 1.));
+        f.guard.contact = Some((2., bolt));
+        f.hp = [0; 3];
+        f.age += 0.103;
+        assert!(wrist(&f, false, 0.).is_some());
+        opt.calm = true;
+        assert!(wrist(&f, opt.calm, 0.).is_none());
+        f.hull = 0;
+        assert!(wrist(&f, false, 0.).is_none());
+        f.hull = 100;
+        f.age += 0.27;
+        assert!(wrist(&f, false, 0.).is_none());
+        f.guard.interrupt();
+        assert_eq!(travel(&f), (1., 1.));
     }
     #[test]
     fn guard_is_articulated_then_clears_the_sight_without_moving_the_barrel() {

@@ -553,7 +553,10 @@ pub(super) fn persist(mut book: ResMut<Book>, f: Res<Fight>, options: Res<Option
     if !book.desk.dragging && options.prefs != book.prefs {
         book.save_prefs(options.prefs);
     }
-    let completed = !book.practice && f.cues.contains(&Cue::Clear) && f.stage() == Stage::Cleared;
+    let completed = !book.practice
+        && f.express().is_none()
+        && f.cues.contains(&Cue::Clear)
+        && f.stage() == Stage::Cleared;
     if !completed && !options.is_changed() {
         return;
     }

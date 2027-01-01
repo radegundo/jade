@@ -139,6 +139,13 @@ impl Default for Supply {
     }
 }
 impl Supply {
+    pub(super) fn retire_crew(&mut self) {
+        self.pin = [0.; 3];
+        self.ground = None;
+        self.rush = None;
+        self.risk = None;
+        self.paid = false;
+    }
     pub(super) fn set_crates(&mut self, map: &Map, name: &str) {
         let sites = match name {
             "nightfall" => [(52, 38), (53, 63), (68, 27), (74, 72), (92, 52)],

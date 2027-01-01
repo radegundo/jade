@@ -228,13 +228,27 @@ impl Fight {
         if self.drill || mode == 0 || mode > COUNT + 1 {
             return;
         }
+        self.deploy(map, mode, None);
+    }
+    pub(super) fn crew_hunt(&mut self, map: &Map, practice: Option<u8>, ids: [u8; 3]) {
+        self.deploy(
+            map,
+            practice.unwrap_or(1),
+            practice.is_none().then_some(ids),
+        );
+    }
+    fn deploy(&mut self, map: &Map, mode: u8, crew: Option<[u8; 3]>) {
+        let paths = self.hunt.paths.take();
         self.hunt = Hunt {
             mode,
-            paths: Some(paths::Paths::new(map)),
+            paths: paths.or_else(|| (mode != 0).then(|| paths::Paths::new(map))),
             ..default()
         };
+        if mode == 0 {
+            return;
+        }
         for i in 0..3 {
-            let id = if let Some(ids) = self.route.sheet.lineup {
+            let id = if let Some(ids) = crew.or(self.route.sheet.lineup) {
                 ids[i]
             } else if mode == 1 {
                 0

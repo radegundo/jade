@@ -44,12 +44,20 @@ impl Fight {
         let drill = self.drill;
         let limited = self.supply.limited;
         let mode = self.hunt.mode;
-        *self = Self::load_sheet(self.route.sheet.clone(), map, self.route.prior);
+        let run = self.route.run.take();
+        let sheet = run
+            .as_ref()
+            .map_or_else(|| self.route.sheet.clone(), |r| (*r.original).clone());
+        *self = Self::load_sheet(sheet, map, self.route.prior);
         self.supply.limited = limited;
         self.route.prior_help = prior_help;
         self.route.support = support;
         self.set_drill(drill);
-        self.set_hunt(map, mode);
+        if let Some(r) = run {
+            self.board_line(map, r.practice);
+        } else {
+            self.set_hunt(map, mode);
+        }
         self.guard.interrupt();
     }
 

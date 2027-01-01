@@ -1,0 +1,276 @@
+//! Three consecutive crews per station. The player can enter either crossing.
+//! All three machines are live together, but no distant crew shoots through
+//! the starting court. An illuminated relay calls in the next crew.
+use super::*;
+pub(super) const NAMES: [&str; 3] = ["nf_freight", "nf_spillway", "nf_viaduct"];
+const SHEETS: [&str; 3] = [
+    include_str!("../../assets/encounters/nf_freight.json"),
+    include_str!("../../assets/encounters/nf_spillway.json"),
+    include_str!("../../assets/encounters/nf_viaduct.json"),
+];
+
+struct Dispatch {
+    crews: [[u8; 3]; 3],
+    switches: [[u16; 2]; 2],
+    anchors: [[[u16; 2]; 3]; 2],
+}
+const LINE: [Dispatch; 3] = [
+    Dispatch {
+        crews: [[2, 5, 1], [6, 3, 8], [12, 7, 10]],
+        switches: [[95, 70], [205, 78]],
+        anchors: [
+            [[141, 85], [171, 69], [163, 111]],
+            [[256, 54], [272, 100], [296, 64]],
+        ],
+    },
+    Dispatch {
+        crews: [[9, 4, 11], [14, 2, 13], [8, 15, 12]],
+        switches: [[96, 78], [132, 167]],
+        anchors: [
+            [[130, 115], [94, 143], [179, 152]],
+            [[107, 232], [142, 243], [184, 268]],
+        ],
+    },
+    Dispatch {
+        crews: [[7, 6, 4], [11, 9, 15], [16, 5, 14]],
+        switches: [[90, 84], [219, 83]],
+        anchors: [
+            [[160, 64], [203, 81], [204, 114]],
+            [[329, 80], [312, 55], [320, 105]],
+        ],
+    },
+];
+fn at([x, y]: [u16; 2]) -> Vec2 {
+    Vec2::new(f32::from(x), f32::from(y))
+}
+#[derive(Clone)]
+pub(super) struct Run {
+    pub station: usize,
+    pub crew: usize,
+    // Some means an individual practice run using the chosen opponent set.
+    pub practice: Option<u8>,
+    pub original: Box<episode::Sheet>,
+}
+impl Run {
+    fn destination(&self) -> Vec2 {
+        LINE[self.station]
+            .switches
+            .get(self.crew)
+            .copied()
+            .map_or_else(|| self.original.exit.expect("stock platform"), at)
+    }
+}
+impl Fight {
+    pub(super) fn express(&self) -> Option<usize> {
+        self.route
+            .run
+            .as_ref()
+            .filter(|r| r.practice.is_none())
+            .map(|r| r.station)
+    }
+    pub(super) fn relay(&self) -> bool {
+        self.route.run.as_ref().is_some_and(|r| r.crew < 2)
+    }
+    pub(super) fn board_line(&mut self, map: &Map, practice: Option<u8>) -> bool {
+        let Some(station) = self.route.platform else {
+            return false;
+        };
+        if self.route.sheet.map != NAMES[station] {
+            return false;
+        }
+        // Edited companions belong to the author, even with an unchanged map.
+        let stock: episode::Sheet = serde_json::from_str(SHEETS[station]).expect("stock crew");
+        if serde_json::to_value(&stock).unwrap() != serde_json::to_value(&self.route.sheet).unwrap()
+        {
+            return false;
+        }
+        self.route.run = Some(Run {
+            station,
+            crew: 0,
+            practice,
+            original: Box::new(stock),
+        });
+        self.dispatch_crew(map, self.route.sheet.spawn);
+        true
+    }
+    fn dispatch_crew(&mut self, map: &Map, from: Vec2) {
+        let run = self.route.run.as_ref().unwrap();
+        let plan = &LINE[run.station];
+        let practice = run.practice;
+        let ids = plan.crews[run.crew];
+        let destination = run.destination();
+        self.route.sheet.exit = Some(destination);
+        self.route.boarding_height = crate::map::combat_eye(destination, map)
+            .unwrap_or(crate::EYE_OFFSET)
+            - crate::EYE_OFFSET;
+        self.route.exit_age = 0.;
+        if run.crew > 0 {
+            // A slot is about to represent a different machine. Finish tracking
+            // the dead crew before reusing its slots. Keep the player's launch,
+            // reload, health, reserve, focus, strike count and movement budgets.
+            self.shots.clear();
+            self.guard.darts.clear();
+            self.guard.signal = counter::Signal::Quiet;
+            self.rack.projectiles.clear();
+            if self.rack.line.is_some_and(|line| line.catch.is_some()) {
+                self.rack.release();
+            }
+            self.supply.retire_crew();
+            self.wreck = default();
+            self.encore = default();
+            self.busted = [0.; 3];
+            self.debris_gap = [0.; 3];
+            self.hurt = [10.; 3];
+            self.sent = [10.; 3];
+            self.contact = [Vec3::ZERO; 3];
+            for (i, b) in self.route.sheet.actors.iter_mut().enumerate() {
+                b.at = at(plan.anchors[run.crew - 1][i]);
+                self.centers[i] =
+                    b.at.extend(trace::ground(map, b.at) + b.kind.center_height());
+                self.facing[i] = (from - b.at).to_angle();
+                self.timers[i] = b.first;
+                self.lane_start[i] = b.at.y;
+                self.hp[i] = b.health;
+            }
+            self.cues.push(Cue::Gate);
+        }
+        self.crew_hunt(map, practice, ids);
+    }
+    pub(super) fn trip_relay(&mut self, map: &Map, p: Vec2) {
+        if self.relay()
+            && self.ready_to_leave()
+            && self
+                .route
+                .sheet
+                .exit
+                .is_some_and(|q| q.distance(p) < episode::BOARD_RADIUS)
+        {
+            self.route.run.as_mut().unwrap().crew += 1;
+            self.dispatch_crew(map, p);
+        }
+    }
+}
+
+pub(super) fn marker() -> geo::Geo {
+    use geo::*;
+    let mut g = Geo::default();
+    for (r, w, ink) in [
+        (3.77, 0.12, BLACK),
+        (3.59, 0.17, HONEY),
+        (3.20, 0.055, MOON),
+    ] {
+        g.wheel([0., 0., 0.], r, r - w, 0.045, 24, ink);
+    }
+    for i in 0..4 {
+        let u = Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_2);
+        for sign in [-1., 1.] {
+            g.bar(
+                (u * 1.63).extend(0.02).to_array(),
+                (u * 2.7 + u.perp() * sign).extend(0.02).to_array(),
+                0.28,
+                0.05,
+                HONEY,
+            );
+        }
+        for z in [1.65, 2.38] {
+            g.stroke((u * 0.86).extend(z + 0.69), Vec3::Z * z, 0.15, SIGNAL);
+        }
+    }
+    g
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_court_has_clear_approaches_and_a_new_crew_without_a_reload() {
+        let mut seen = [false; 17];
+        for (n, name) in NAMES.into_iter().enumerate() {
+            let (map, mut f) = episode::level(name, 12.).unwrap();
+            let start = f.route.sheet.spawn;
+            let exit = f.route.sheet.exit;
+            assert!(f.board_line(&map, None));
+            let graph = paths::Paths::new(&map);
+            f.hull = 63;
+            f.supply.mag[1] = 1;
+            f.supply.limited = true;
+            f.flight.height = 2.;
+            f.flight.up = 1.;
+            f.rack.hook_cool = 0.22;
+            f.combat_ticks = 807;
+            let mut origin = start;
+            for (k, ids) in LINE[n].crews.iter().enumerate() {
+                let at = f.route.sheet.exit.unwrap();
+                assert_eq!(f.express(), Some(n));
+                assert_eq!(f.relay(), k < 2);
+                assert_eq!(f.hunt.id, *ids);
+                f.route.sheet.validate(name, &map).unwrap();
+                for (i, p) in f.centers.iter().enumerate() {
+                    seen[f.hunt.id[i] as usize] = true;
+                    assert!(origin.distance(p.xy()) > 20., "{p} vs {origin}");
+                    assert!(
+                        graph.boarding_turn(&map, origin, p.xy()).is_some(),
+                        "{name} crew {k} slot {i}"
+                    );
+                }
+                assert!(graph.boarding_turn(&map, origin, at).is_some());
+                // Early arrival cannot skip a fight.
+                f.trip_relay(&map, at);
+                assert_eq!(f.left(), 3);
+                assert_eq!(f.route.run.as_ref().unwrap().crew, k);
+                f.hp.fill(0);
+                f.trip_relay(&map, at + Vec2::Y * 4.);
+                assert_eq!(f.left(), 0);
+                f.supply.pin = [1.; 3];
+                f.trip_relay(&map, at);
+                f.update_route(at);
+                if k < 2 {
+                    assert!(!f.ended() && f.supply.pin == [0.; 3]);
+                    assert_eq!((f.hull, f.supply.mag[1], f.combat_ticks), (63, 1, 807));
+                    assert_eq!(
+                        (f.flight.height, f.flight.up, f.rack.hook_cool),
+                        (2., 1., 0.22)
+                    );
+                }
+                origin = at;
+            }
+            assert!(f.stage() == Stage::Cleared);
+            assert_eq!(f.route.sheet.exit, exit);
+            f.retry(&map, default());
+            assert_eq!(f.hunt.id, LINE[n].crews[0]);
+            assert!(f.relay() && f.supply.limited && f.hull == 100);
+            assert_eq!(f.route.prior, 12.);
+            assert_eq!(
+                f.route.sheet.actors[0].at,
+                f.route.run.as_ref().unwrap().original.actors[0].at
+            );
+        }
+        assert!(seen[1..].iter().all(|v| *v));
+    }
+    #[test]
+    fn workshop_edits_keep_their_own_exit_and_lineup() {
+        let (m, mut f) = episode::level("nf_spillway", 0.).unwrap();
+        f.route.sheet.actors[1].health = 2;
+        let exit = f.route.sheet.exit;
+        assert!(!f.board_line(&m, None) && !f.relay());
+        assert_eq!(f.route.sheet.exit, exit);
+        assert_eq!(f.hunt.mode, 0);
+    }
+    #[test]
+    fn practice_keeps_its_quarry_for_the_entire_route() {
+        for mode in [0, 1, 10, 17] {
+            let (m, mut f) = episode::level("nf_viaduct", 0.).unwrap();
+            assert!(f.board_line(&m, Some(mode)));
+            for _ in 0..2 {
+                f.hp.fill(0);
+                f.trip_relay(&m, f.route.sheet.exit.unwrap());
+                assert_eq!(f.hunt.id[0], mode.saturating_sub(1));
+                assert_eq!(f.hunt.mode, mode);
+                assert_eq!(f.express(), None);
+            }
+            f.retry(&m, default());
+            assert!(f.relay());
+            assert_eq!(f.hunt.mode, mode);
+        }
+    }
+}

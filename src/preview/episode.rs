@@ -45,7 +45,7 @@ pub(super) enum Kind {
 }
 
 impl Kind {
-    fn center_height(self) -> f32 {
+    pub(super) fn center_height(self) -> f32 {
         match self {
             Self::Sentry => 1.80,
             Self::Flanker => 1.30,
@@ -314,6 +314,7 @@ pub(super) struct Route {
     pub prior_help: bool,
     pub platform: Option<usize>,
     pub boarding_height: f32,
+    pub run: Option<highline::Run>,
 }
 impl Default for Route {
     fn default() -> Self {
@@ -332,6 +333,7 @@ impl Default for Route {
             prior_help: false,
             platform: None,
             boarding_height: 0.,
+            run: None,
         }
     }
 }

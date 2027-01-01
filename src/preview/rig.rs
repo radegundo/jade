@@ -36,6 +36,7 @@ pub(super) enum Part {
     Semaphore(usize, bool),
     Sleeper(usize),
     Wave(usize),
+    Relay,
     Train,
     Lamp(usize),
     Door(f32),
@@ -261,6 +262,11 @@ pub(super) fn setup(
         cmds.spawn((Part::Sleeper(i), opaque(dormant.clone())));
         cmds.spawn((Part::Wave(i), opaque(pulse.clone())));
     }
+    cmds.spawn((
+        Part::Relay,
+        opaque(meshes.add(highline::marker().mesh())),
+        Visibility::Hidden,
+    ));
     cmds.spawn((Part::Train, opaque(meshes.add(platform().mesh()))));
     for i in 0..3 {
         cmds.spawn((
@@ -1300,8 +1306,21 @@ pub(super) fn animate(
                     Transform::IDENTITY
                 }
             }
+            Part::Relay => {
+                visible = f.relay() && f.ready_to_leave() && !f.ended();
+                if visible {
+                    let at = f.route.sheet.exit.unwrap();
+                    let ground = f.route.boarding_height;
+                    let turn = if calm { 0. } else { f.route.exit_age * 0.68 };
+                    pose(at.extend(ground + 0.07), Quat::from_rotation_z(turn), 1.)
+                } else {
+                    Transform::IDENTITY
+                }
+            }
             Part::Train | Part::Door(_) | Part::Lamp(_) => {
-                if let Some(at) = f.route.sheet.exit {
+                if let Some(at) = f.route.sheet.exit
+                    && !f.relay()
+                {
                     let (open, depart, lamps) = train_state(&f, calm);
                     if let Part::Lamp(i) = part {
                         visible = i < lamps;

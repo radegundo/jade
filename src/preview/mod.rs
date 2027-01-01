@@ -25,6 +25,7 @@ mod geo;
 mod grate;
 #[path = "../nightfall/ground_light.rs"]
 mod ground_light;
+mod highline;
 mod hud;
 mod hunt;
 #[path = "../nightfall/impact.rs"]
@@ -466,6 +467,7 @@ impl Fight {
         if self.hunt.mode != 0 {
             self.tow(map, p);
         }
+        self.trip_relay(map, *p);
         self.update_route(*p);
         if self.ended() {
             return;
@@ -698,6 +700,7 @@ fn near(p: Vec2, start: Vec2, move_by: Vec2) -> bool {
 pub(super) fn initial(name: &str, map: &Map) -> Result<Fight, String> {
     let mut run = Fight::load_sheet(episode::Sheet::load(name, map)?, map, 0.);
     run.ready_blade();
+    run.board_line(map, None);
     Ok(run)
 }
 pub(super) fn check_level(name: &str) -> Result<(), String> {

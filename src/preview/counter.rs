@@ -248,9 +248,7 @@ impl Fight {
                 self.cues.push(Cue::ReturnHit);
                 self.contact[target] = at;
                 self.fx.burst(at, self.guard.caught, fx::Kind::Hit);
-                for _ in 0..3 {
-                    self.strike(target, eye.distance(at));
-                }
+                self.blows(target, eye.distance(at), 3);
             } else if wall {
                 self.fx
                     .burst(at - b.dir * 0.05, self.guard.caught, fx::Kind::Miss);
@@ -288,9 +286,7 @@ impl Fight {
         self.supply.pin[i] = 0.58;
         self.contact[i] = contact;
         self.fx.burst(contact, self.serial, fx::Kind::Hit);
-        for _ in 0..2 {
-            self.strike(i, q.distance(eye));
-        }
+        self.blows(i, q.distance(eye), 2);
     }
     pub(super) fn sight_signal(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
         self.guard.signal = if self.guard.cooldown <= 1 {

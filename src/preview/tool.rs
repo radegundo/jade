@@ -180,13 +180,25 @@ impl Fight {
         let landed = hits.iter().any(Option::is_some);
         // One strike per started group of three on the same machine.
         // Armour and repair range use that pellet's own contact and distance.
+        let mut sites = [[Vec3::ZERO; PELLETS]; 3];
+        let mut total = [0; 3];
+        for (i, _, point, _) in hits.iter().flatten() {
+            sites[*i][total[*i]] = *point;
+            total[*i] += 1;
+        }
         let mut contacts = [0; 3];
         for (i, d, point, seed) in hits.into_iter().flatten() {
             contacts[i] += 1;
             if matches!(contacts[i], 1 | 4 | 7) {
                 self.contact[i] = point;
                 self.fx.burst(point, seed, fx::Kind::Hit);
-                self.strike(i, d);
+                // Only an unused group on this same target is excess
+                // force. Keep the actual order and position of every hit.
+                if total[i] >= contacts[i] + 3 {
+                    self.damage_at(i, d, &sites[i][..total[i]]);
+                } else {
+                    self.strike(i, d);
+                }
             }
         }
         landed

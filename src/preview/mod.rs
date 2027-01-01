@@ -74,6 +74,7 @@ mod wheel;
 #[path = "../nightfall/wing.rs"]
 mod wing;
 mod works;
+mod wreck;
 mod wrist;
 pub(crate) use profile::check_slot;
 use sound::Cue;
@@ -167,6 +168,7 @@ pub(super) struct Fight {
     marks: marks::Marks,
     choir: choir::Choir,
     sword: sword::Sword,
+    wreck: wreck::Reel,
     sensor_calm: bool,
     pellet_walls: [bool; tool::PELLETS],
     lane_start: [f32; 3],
@@ -244,6 +246,7 @@ impl Default for Fight {
             marks: marks::Marks::default(),
             choir: default(),
             sword: default(),
+            wreck: default(),
             sensor_calm: false,
             pellet_walls: [false; tool::PELLETS],
             lane_start: [0.; 3],
@@ -356,6 +359,9 @@ impl Fight {
         matches!(self.stage(), Stage::Cleared | Stage::Lost)
     }
     fn strike(&mut self, i: usize, d: f32) {
+        self.damage_at(i, d, &[]);
+    }
+    fn damage_at(&mut self, i: usize, d: f32, excess: &[Vec3]) {
         if self.hp[i] == 0 {
             return;
         }
@@ -372,17 +378,13 @@ impl Fight {
         self.hurt[i] = 0.;
         self.cues.push(Cue::Hit);
         if self.hp[i] == 0 {
-            if let Some(slot) = self.emitter.get_mut(self.cues.len()) {
-                *slot = i as u8;
-            }
-            self.cues.push(Cue::Break);
             self.busted[i] = 0.;
             self.debris_gap[i] = 0.;
-            self.fx.burst(
-                self.centers[i],
-                self.serial.wrapping_add(17),
-                fx::Kind::Shatter,
-            );
+            if excess.is_empty() || self.drill {
+                self.shatter(i);
+            } else {
+                self.wreck.expose(i, excess);
+            }
             if d < 15. && !self.supply.limited {
                 self.repair(20, self.centers[i]);
             }
@@ -401,6 +403,7 @@ impl Fight {
         self.chamber();
         self.marks.tick();
         self.sword.motion.tick(DT);
+        self.break_apart();
         self.sword.loose = sat(self.sword.loose
             + if self.rack.line.is_some() {
                 DT / 0.078
@@ -420,7 +423,7 @@ impl Fight {
         for i in 0..3 {
             self.hurt[i] += DT;
             self.sent[i] += DT;
-            if self.hp[i] == 0 {
+            if self.hp[i] == 0 && !self.wreck.held(i) {
                 self.busted[i] += DT;
             }
         }
@@ -1205,6 +1208,7 @@ pub(super) fn play(
         hold: !f.locked && held(Fire),
     };
     let mut p = player.translation.xy();
+    f.wreck.advance(clock.delta_secs());
     let dt = f.combat_delta(clock.delta_secs_f64(), wheel.slow);
     f.advance_frame(dt, &map, &mut p, c, &options);
     player.translation = p.extend(0.);

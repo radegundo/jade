@@ -327,9 +327,7 @@ impl Fight {
         self.contact[i] = at;
         self.fx
             .burst(at, self.serial.wrapping_add(i as u32), fx::Kind::Hit);
-        for _ in 0..count {
-            self.strike(i, at.distance(eye));
-        }
+        self.blows(i, at.distance(eye), count);
     }
     fn impact(&mut self, map: &Map, eye: Vec3, at: Vec3, dir: Vec3, direct: Option<usize>) {
         let center = at - dir * 0.045;

@@ -15,6 +15,9 @@ const MAX_EXTRA: f32 = 22.;
 #[derive(Default)]
 pub(super) struct Flight {
     pub(super) height: f32,
+    // Feet above the local ramp while standing on a boxcar. Height and
+    // jump/focus budgets stay relative to this support, even as it changes.
+    pub(super) deck: f32,
     pub(super) up: f32,
     pub(super) wall: Vec2,
     crouch: f32,
@@ -65,7 +68,7 @@ impl Flight {
         self.remaining > 0 || self.wall != Vec2::ZERO
     }
     pub(super) fn offset(&self) -> f32 {
-        self.height - 0.72 * self.crouch
+        self.deck + self.height - 0.72 * self.crouch
     }
     // Reserve room for the head and the near plane under station awnings.
     // Count the footprint as well as the centre to avoid seeing through trim.
@@ -104,10 +107,13 @@ impl Flight {
     // and the fascias of suspended structures before observing any gates.
     // Test the axes separately so a blocked pull can still slide sideways.
     pub(super) fn clip_axis(&self, map: &Map, p: Vec2, delta: Vec2) -> Vec2 {
-        if !self.airborne() || delta == Vec2::ZERO {
+        if (!self.airborne() && self.deck == 0.) || delta == Vec2::ZERO {
             return delta;
         }
-        let head = crate::map::combat_eye(p, map).unwrap_or(crate::EYE_OFFSET) + self.height + 0.24;
+        let head = crate::map::combat_eye(p, map).unwrap_or(crate::EYE_OFFSET)
+            + self.deck
+            + self.height
+            + 0.24;
         let mut limit = 1.0_f32;
         let mut clip = |w: &crate::map::LineDef| {
             limit = limit.min(collision::approach(
@@ -136,15 +142,60 @@ impl Flight {
         }
         delta * limit
     }
-    pub(super) fn follow_floor(&mut self, map: &Map, from: Vec2, to: Vec2) {
-        if from == to || !self.airborne() {
+    pub(super) fn pass_height(&self, map: &Map, p: Vec2, tops: bool) -> f32 {
+        if !tops || (!self.airborne() && self.deck == 0.) {
+            return f32::NEG_INFINITY;
+        }
+        crate::map::combat_eye(p, map).unwrap_or(crate::EYE_OFFSET) - crate::EYE_OFFSET
+            + self.deck
+            + self.height
+            + 0.0001
+    }
+    // A lip can support the player's disc, even before its centre crosses.
+    // Match the rounded sweep, leaving a tiny gap at exactly one radius so
+    // a stationary jump against a wall never hoists the player onto it.
+    fn support(map: &Map, p: Vec2, feet: f32) -> f32 {
+        let Some(k) = crate::map::find_player_sector(p, map) else {
+            return 0.;
+        };
+        let s = &map.sectors[k];
+        s.obstacles
+            .iter()
+            .filter(|o| {
+                o.bottom <= s.floor_height
+                    && o.top <= feet + 0.0001
+                    && (crate::map::inside_loop(p, &o.edges, &map.vertices)
+                        || o.edges.iter().any(|e| {
+                            let a = *e.start(&map.vertices);
+                            let d = *e.end(&map.vertices) - a;
+                            let near = a + d * sat(d.dot(p - a) / d.length_squared().max(1e-8));
+                            p.distance_squared(near) < (collision::CLEARANCE - 0.0001).powi(2)
+                        }))
+            })
+            .fold(s.floor_height, |h, o| h.max(o.top))
+    }
+    pub(super) fn follow_floor(&mut self, map: &Map, from: Vec2, to: Vec2, tops: bool) {
+        if from == to || (!self.airborne() && self.deck == 0.) {
             return;
         }
         if let (Some(a), Some(b)) = (
             crate::map::combat_eye(from, map),
             crate::map::combat_eye(to, map),
         ) {
-            self.height = (self.height + (a - b)).max(0.);
+            let absolute = a - crate::EYE_OFFSET + self.deck + self.height;
+            if tops {
+                let was_on_top = self.deck > 0. && !self.airborne();
+                let floor = b - crate::EYE_OFFSET;
+                self.deck = (Self::support(map, to, absolute) - floor).max(0.);
+                // Falling off the far side must preserve world height, not
+                // teleport the player to the track or give a free landing.
+                self.height = (absolute - floor - self.deck).max(0.);
+                if was_on_top && self.airborne() {
+                    self.remaining = 0;
+                }
+            } else {
+                self.height = (self.height + (a - b)).max(0.);
+            }
             if self.height == 0. && self.up < 0. {
                 self.up = 0.;
                 self.wall = Vec2::ZERO;
@@ -292,7 +343,11 @@ impl Fight {
     // The reticle must hit floor nearby. A jamb, a body, the outer eight
     // pellets and the second shell of a choke shot cannot add an impulse.
     pub(super) fn grapnel_jump(&mut self, map: &Map, eye: Vec3, aim: Vec3, point: Vec3) {
-        let level = trace::ground(map, point.xy());
+        let level = if self.route.platform.is_some() {
+            Flight::support(map, point.xy(), point.z + 0.035)
+        } else {
+            trace::ground(map, point.xy())
+        };
         if aim.z > -0.68 || eye.z - point.z > 2.65 || (point.z - level).abs() > 0.035 {
             return;
         }
@@ -307,7 +362,7 @@ impl Fight {
         self.hit_dir = -away.normalize_or_zero();
         self.damage = if cost < 10 { 0.16 } else { 0.32 };
         self.cues.push(Cue::Pain);
-        if self.hull == 0 || Flight::clearance(map, eye.xy()) < 0.20 {
+        if self.hull == 0 || Flight::clearance(map, eye.xy()) - self.flight.deck < 0.20 {
             return;
         }
         self.slide.grip(false);
@@ -335,7 +390,7 @@ impl Fight {
         f.spring *= 0.86;
         f.scrape = f.scrape.saturating_sub(1);
         f.wait = f.wait.saturating_sub(1);
-        if f.lift > 0 && Flight::clearance(map, p) - f.height > 0.20 {
+        if f.lift > 0 && Flight::clearance(map, p) - f.height - f.deck > 0.20 {
             if !f.airborne() {
                 f.jumped_twice = false;
                 f.takeoff(c.motion, self.slide.weight);
@@ -365,7 +420,8 @@ impl Fight {
             if f.up < 0. && c.motion != Vec2::ZERO && self.dash_age >= BURST {
                 let feet = crate::map::combat_eye(p, map).unwrap_or(crate::EYE_OFFSET)
                     - crate::EYE_OFFSET
-                    + f.height;
+                    + f.height
+                    + f.deck;
                 let n = Flight::wall_normal(map, p, feet, c.motion);
                 if c.motion.dot(n) < -0.15 {
                     f.wall = n;
@@ -378,7 +434,7 @@ impl Fight {
             }
             f.height += 0.5 * (f.up + v.max(f.up)) * DT;
             if v > 0. {
-                let ceiling = Flight::clearance(map, p);
+                let ceiling = (Flight::clearance(map, p) - f.deck).max(0.);
                 if f.height >= ceiling {
                     f.height = ceiling;
                     f.up = 0.;
@@ -438,7 +494,10 @@ impl Fight {
         let open = |test: Vec2| {
             let towards = test * 1.35;
             let step = self.flight.clip_axis(map, p, towards);
-            let moved = collision::walk(map, p, step) - p;
+            let feet = self
+                .flight
+                .pass_height(map, p, self.route.platform.is_some());
+            let moved = collision::walk_above(map, p, step, feet, |_, _| {}) - p;
             moved.dot(test) > 1.05
         };
         if open(exit) {
@@ -556,6 +615,66 @@ mod tests {
             eye: crate::EYE_OFFSET,
             hold: false,
         }
+    }
+    #[test]
+    fn boxcars_support_single_double_and_shotgun_jumps_without_grounding_in_midair() {
+        for (start, high, twice) in [(52., 2., false), (65., 4., true)] {
+            let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
+            let mut p = Vec2::new(start, 59.);
+            // Start the high jump beside the second wagon, clear of the first.
+            if twice {
+                p = Vec2::new(76., 46.);
+            }
+            let dir = if twice { Vec2::Y } else { Vec2::X };
+            let dest = p + dir * 16.;
+            assert!(f.walk(&m, p, dir * 16.).distance(dest) > 5.);
+            for n in 0..150 {
+                f.flight.input(n == 0 || twice && n == 36, false, false);
+                f.vertical_step(&m, p, control(dir));
+                if (p - dest).dot(dir) < -3.5 {
+                    p = f.walk(&m, p, dir * 0.25);
+                }
+            }
+            assert_eq!(f.flight.deck, high, "{p}");
+            assert!(!f.flight.airborne() && !f.flight.jumped_twice);
+            let eye = f.player_eye(&m, p, 0.);
+            assert_eq!(eye.z, crate::EYE_OFFSET + high);
+            f.grapnel_jump(&m, eye, -Vec3::Z, p.extend(high));
+            assert!(f.flight.up > 20. && f.hull == 94);
+        }
+    }
+    #[test]
+    fn ledge_preserves_altitude_and_the_next_floor_returns_the_jump() {
+        let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
+        let p = Vec2::new(64., 59.);
+        f.flight.deck = 2.;
+        let q = f.walk(&m, p, Vec2::new(0., -7.));
+        assert_eq!(q.y, 52.);
+        assert_eq!((f.flight.deck, f.flight.height), (0., 2.));
+        assert!(f.flight.airborne());
+        let eye = f.player_eye(&m, q, 0.);
+        assert_eq!(eye.z, crate::EYE_OFFSET + 2.);
+        for _ in 0..60 {
+            f.vertical_step(&m, q, control(Vec2::ZERO));
+        }
+        assert!(!f.flight.airborne() && f.cues.contains(&Cue::Land));
+        assert_eq!(f.player_eye(&m, q, 0.).z, crate::EYE_OFFSET);
+    }
+    #[test]
+    fn single_jump_cannot_climb_a_double_height_face_or_catch_its_lip() {
+        let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
+        let mut p = Vec2::new(76., 46.);
+        f.flight.input(true, false, false);
+        for _ in 0..130 {
+            f.vertical_step(&m, p, control(Vec2::Y));
+            p = f.walk(&m, p, Vec2::Y * 0.38);
+            assert!(p.y <= 55.351 && f.flight.deck == 0.);
+        }
+        assert!(!f.flight.airborne());
+        let (m, mut f) = episode::level("nf_siding", 0.).unwrap();
+        assert_eq!(f.route.platform, None);
+        f.flight.height = 10.;
+        assert_eq!(f.flight.pass_height(&m, SPAWN, false), f32::NEG_INFINITY);
     }
     #[test]
     fn jump_has_a_consistent_arc_and_spends_one_dash_before_recovery() {

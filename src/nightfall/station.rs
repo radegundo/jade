@@ -56,12 +56,13 @@ pub(super) fn build(
         MeshMaterial3d(surfaces.add(lamp)),
     ));
 }
-// Four CPU lightmaps at most, scoped to this world. Only an exact match
+// One CPU lightmap per stock hall, scoped to this world. Only an exact match
 // against the bundled floor plan can reuse a field. Live event light,
 // current materials and the phase of a workshop vent stay outside it.
+const PLANS_TOTAL: usize = if cfg!(feature = "preview") { 7 } else { 4 };
 type Field = (Image, Vec4);
 #[derive(Default)]
-pub(super) struct Fields([Arc<OnceLock<Field>>; 4]);
+pub(super) struct Fields([Arc<OnceLock<Field>>; PLANS_TOTAL]);
 
 impl Fields {
     fn for_map(&self, map: &Map, hall: &Geo, room: Option<usize>) -> Field {
@@ -94,14 +95,20 @@ fn planned_field(i: usize) -> Field {
     ground_light::bake(&map, &hall, moon(Some(i)).xy())
 }
 
-fn plans() -> &'static [SaveMap; 4] {
-    static PLANS: OnceLock<[SaveMap; 4]> = OnceLock::new();
+fn plans() -> &'static [SaveMap; PLANS_TOTAL] {
+    static PLANS: OnceLock<[SaveMap; PLANS_TOTAL]> = OnceLock::new();
     PLANS.get_or_init(|| {
         [
             include_str!("../../assets/maps/nightfall.json"),
             include_str!("../../assets/maps/nf_gallery.json"),
             include_str!("../../assets/maps/nf_platform.json"),
             include_str!("../../assets/maps/nf_siding.json"),
+            #[cfg(feature = "preview")]
+            include_str!("../../assets/maps/nf_freight.json"),
+            #[cfg(feature = "preview")]
+            include_str!("../../assets/maps/nf_spillway.json"),
+            #[cfg(feature = "preview")]
+            include_str!("../../assets/maps/nf_viaduct.json"),
         ]
         .map(|json| serde_json::from_str(json).expect("bundled station plan"))
     })

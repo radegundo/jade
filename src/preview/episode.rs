@@ -312,6 +312,7 @@ pub(super) struct Route {
     pub prior: f32,
     pub support: settings::Support,
     pub prior_help: bool,
+    pub platform: Option<usize>,
 }
 impl Default for Route {
     fn default() -> Self {
@@ -328,6 +329,7 @@ impl Default for Route {
             prior: 0.,
             support: default(),
             prior_help: false,
+            platform: None,
         }
     }
 }
@@ -345,6 +347,9 @@ impl Fight {
         if let Some(plate) = sheet.vent {
             f.steam.floor = trace::ground(map, plate.at);
         }
+        // Only the three exact high-line plans have landable freight.
+        // An edited yard keeps the normal workshop collision rules.
+        f.route.platform = station::dressing(map).and_then(|i| i.checked_sub(4));
         f.supply.set_crates(map, &sheet.map);
         f.route.sheet = sheet;
         f.route.prior = prior;
@@ -408,7 +413,9 @@ impl Fight {
                 continue;
             }
             let step = self.flight.clip_axis(map, at, axis);
-            let next = collision::walk_observed(map, at, step, |a, b| {
+            let tops = self.route.platform.is_some();
+            let feet = self.flight.pass_height(map, at, tops);
+            let next = collision::walk_above(map, at, step, feet, |a, b| {
                 if self.steam.armed
                     && let Some(plate) = self.route.sheet.vent
                 {
@@ -416,7 +423,7 @@ impl Fight {
                 }
                 self.crossing(a, b);
             });
-            self.flight.follow_floor(map, at, next);
+            self.flight.follow_floor(map, at, next, tops);
             at = next;
         }
         at

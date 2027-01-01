@@ -71,10 +71,17 @@ pub fn walk(map: &Map, pos: Vec2, motion: Vec2) -> Vec2 {
     walk_observed(map, pos, motion, |_, _| {})
 }
 
-pub fn walk_observed(
+pub fn walk_observed(map: &Map, pos: Vec2, motion: Vec2, accepted: impl FnMut(Vec2, Vec2)) -> Vec2 {
+    walk_above(map, pos, motion, f32::NEG_INFINITY, accepted)
+}
+
+/// Only a moving body that has cleared a top face can pass over it. Use the
+/// same height for both the swept edges and the final containment check.
+pub(crate) fn walk_above(
     map: &Map,
     mut pos: Vec2,
     motion: Vec2,
+    feet: f32,
     mut accepted: impl FnMut(Vec2, Vec2),
 ) -> Vec2 {
     for delta in [Vec2::X * motion.x, Vec2::Y * motion.y] {
@@ -118,7 +125,7 @@ pub fn walk_observed(
                 }
             }
             for obstacle in &sector.obstacles {
-                if obstacle.top > sector.floor_height
+                if obstacle.top > sector.floor_height.max(feet)
                     && obstacle.bottom < sector.floor_height + EYE_OFFSET
                 {
                     for edge in &obstacle.edges {
@@ -135,7 +142,7 @@ pub fn walk_observed(
         if let Some(index) = find_player_sector(next, map) {
             let sector = &map.sectors[index];
             if !sector.obstacles.iter().any(|o| {
-                o.top > sector.floor_height
+                o.top > sector.floor_height.max(feet)
                     && o.bottom < sector.floor_height + EYE_OFFSET
                     && crate::map::inside_loop(next, &o.edges, &map.vertices)
             }) {

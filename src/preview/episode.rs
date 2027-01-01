@@ -313,6 +313,7 @@ pub(super) struct Route {
     pub support: settings::Support,
     pub prior_help: bool,
     pub platform: Option<usize>,
+    pub boarding_height: f32,
 }
 impl Default for Route {
     fn default() -> Self {
@@ -330,6 +331,7 @@ impl Default for Route {
             support: default(),
             prior_help: false,
             platform: None,
+            boarding_height: 0.,
         }
     }
 }
@@ -350,6 +352,7 @@ impl Fight {
         // Only the three exact high-line plans have landable freight.
         // An edited yard keeps the normal workshop collision rules.
         f.route.platform = station::dressing(map).and_then(|i| i.checked_sub(4));
+        f.route.boarding_height = sheet.exit.map_or(0., |p| trace::ground(map, p));
         f.supply.set_crates(map, &sheet.map);
         f.route.sheet = sheet;
         f.route.prior = prior;

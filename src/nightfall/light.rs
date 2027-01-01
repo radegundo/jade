@@ -48,6 +48,18 @@ impl Stock {
             (Some(3), press::DEFAULT) => [
                 0x0c0d10, 0x191e21, 0x2a3a3b, 0x4c6060, 0x95a3a0, 0x612f25, 0xbb5530, 0xffcd86,
             ],
+            #[cfg(feature = "preview")]
+            (Some(4), press::DEFAULT) => [
+                0x0e0b0c, 0x211c1a, 0x393336, 0x625451, 0xa2998c, 0x632122, 0xba3924, 0xffcb82,
+            ],
+            #[cfg(feature = "preview")]
+            (Some(5), press::DEFAULT) => [
+                0x080e13, 0x141e25, 0x273b42, 0x425d62, 0x829e9d, 0x54232a, 0xa7342b, 0xf5c584,
+            ],
+            #[cfg(feature = "preview")]
+            (Some(6), press::DEFAULT) => [
+                0x09090f, 0x171720, 0x323441, 0x51556a, 0x9295a7, 0x611c29, 0xc93225, 0xffce97,
+            ],
             (_, press::DEFAULT) => [
                 0x0b0b11, 0x1b1924, 0x33303c, 0x555360, 0x96939b, 0x58202a, 0xa7302a, 0xf3ac87,
             ],
@@ -239,7 +251,19 @@ mod tests {
 
     #[test]
     fn masonry_has_five_ordered_steps_and_keeps_alternate_inks() {
-        let rooms = [None, Some(0), Some(1), Some(2), Some(3)];
+        let rooms = [
+            None,
+            Some(0),
+            Some(1),
+            Some(2),
+            Some(3),
+            #[cfg(feature = "preview")]
+            Some(4),
+            #[cfg(feature = "preview")]
+            Some(5),
+            #[cfg(feature = "preview")]
+            Some(6),
+        ];
         let value = |p: Vec4| p.dot(Vec4::new(0.213, 0.715, 0.072, 0.));
         for (edition, _) in press::EDITIONS.iter().enumerate() {
             let plates = rooms.map(|room| Stock::new(room, edition).ramp);

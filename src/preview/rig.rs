@@ -1306,7 +1306,8 @@ pub(super) fn animate(
                     if let Part::Lamp(i) = part {
                         visible = i < lamps;
                     }
-                    let mut p = at.extend(0.00) + Vec3::new(5.43, -depart * 16., 0.);
+                    let mut p =
+                        at.extend(f.route.boarding_height) + Vec3::new(5.43, -depart * 16., 0.);
                     if let Part::Door(s) = part {
                         p += Vec3::new(-0.64, -s * (0.035 + 3.41 * open), 0.);
                     }

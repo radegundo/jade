@@ -2,6 +2,9 @@
 //! and obstacle polygons are the source of all walkable floors and cover.
 //! The skyline, train sidings and signal boxes sit beyond the collision line.
 use super::{geo::*, *};
+#[cfg(feature = "preview")]
+#[path = "../preview/yards.rs"]
+mod yards;
 use crate::{
     map::{
         LineDef,
@@ -269,6 +272,12 @@ fn moon(room: Option<usize>) -> Vec4 {
         Some(1) => (0.31, 0.12, 0.17),
         Some(2) => (-0.295, 0.152, 0.175),
         Some(3) => (0.062, 0.175, 0.154),
+        #[cfg(feature = "preview")]
+        Some(4) => (-0.292, 0.29, 0.158),
+        #[cfg(feature = "preview")]
+        Some(5) => return (SKY_ORIGIN + 410. * Vec3::new(0.35, 1., 0.3).normalize()).extend(68.),
+        #[cfg(feature = "preview")]
+        Some(6) => (0.205, 0.24, 0.20),
         _ => (0.362, 0.112, 0.183),
     };
     (SKY_ORIGIN + 410. * Vec3::new(1., offset, lift).normalize()).extend(r * 410.)
@@ -469,6 +478,10 @@ pub(super) fn has_roof(room: Option<usize>, span_y: f32) -> bool {
 }
 
 pub(super) fn open_side(room: Option<usize>, a: Vec2, b: Vec2) -> bool {
+    #[cfg(feature = "preview")]
+    if let Some(i @ 4..=6) = room {
+        return yards::exposed(i, a, b);
+    }
     if room == Some(0) {
         a.y == b.y && a.y == 84. || a.x == b.x && a.x == 102.
     } else if room == Some(3) {
@@ -594,6 +607,11 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
                 }
                 cap(g, &contour, o.top, BLACK);
             }
+        }
+        #[cfg(feature = "preview")]
+        if let Some(i @ 4..=6) = room {
+            yards::paving(g, map, s, i);
+            continue;
         }
         if room.is_some() {
             // Registration cuts on paving end flush at each room boundary.
@@ -958,6 +976,8 @@ fn architecture(map: &Map, room: Option<usize>) -> Geo {
         Some(1) => gallery(&mut g),
         Some(2) => platform(&mut g),
         Some(3) => siding(&mut g),
+        #[cfg(feature = "preview")]
+        Some(i @ 4..=6) => yards::build(&mut g, i),
         _ => {}
     }
     g

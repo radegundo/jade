@@ -1,0 +1,496 @@
+//! Hand-built steelwork for the outdoor line. A bright split bar identifies
+//! each climbable lip. The same cut is riveted into the station approaches.
+use super::*;
+
+pub(super) fn exposed(i: usize, a: Vec2, b: Vec2) -> bool {
+    let x = a.x == b.x;
+    let y = a.y == b.y;
+    match i {
+        4 => {
+            y && matches!(a.y, 0. | 120. | 148. | 122. | 10. | 82. | 100. | 42. | 62.)
+                || x && matches!(a.x, 108. | 124. | 212. | 228. | 320.)
+        }
+        5 => {
+            x && matches!(
+                a.x,
+                12. | 152. | 204. | 236. | 118. | 144. | 80. | 104. | 158. | 185.
+            ) || y && matches!(a.y, 84. | 102. | 178. | 196. | 292.)
+        }
+        6 => y || x && matches!(a.x, 98. | 144. | 228. | 282. | 370.),
+        _ => false,
+    }
+}
+
+// Both passes walk the convex court's own edges. A cut corner must never
+// leave an unsupported rail outside the map.
+fn cuts(v: &[Vec2], u: Vec2, across: f32) -> Option<(Vec2, Vec2)> {
+    let axis = u.perp();
+    let mut lo = f32::INFINITY;
+    let mut hi = f32::NEG_INFINITY;
+    for (&a, &b) in v.iter().zip(v.iter().cycle().skip(1)) {
+        let (s, t) = (a.dot(axis), b.dot(axis));
+        if (s <= across) == (t <= across) {
+            continue;
+        }
+        let hit = a.lerp(b, (across - s) / (t - s)).dot(u);
+        lo = lo.min(hit);
+        hi = hi.max(hit);
+    }
+    (hi - lo > 1.).then_some((
+        u * (lo + 0.2) + axis * across,
+        u * (hi - 0.2) + axis * across,
+    ))
+}
+fn paint(g: &mut Geo, a: Vec2, b: Vec2, width: f32, z: f32, c: Ink) {
+    let d = (b - a).normalize().perp() * width * 0.5;
+    g.face(
+        &[
+            (a - d).extend(z),
+            (b - d).extend(z),
+            (b + d).extend(z),
+            (a + d).extend(z),
+        ],
+        c,
+    )
+}
+fn lining(g: &mut Geo, v: &[Vec2], u: Vec2, z: f32, spacing: f32) {
+    let low = v
+        .iter()
+        .map(|p| p.dot(u.perp()))
+        .fold(f32::INFINITY, f32::min);
+    let high = v
+        .iter()
+        .map(|p| p.dot(u.perp()))
+        .fold(f32::NEG_INFINITY, f32::max);
+    let mut s = low + spacing * 0.5;
+    while s < high - 0.2 {
+        if let Some((a, b)) = cuts(v, u, s) {
+            paint(g, a, b, 0.065, z, DUSK);
+        }
+        s += spacing;
+    }
+}
+fn rails(g: &mut Geo, v: &[Vec2], u: Vec2, at: f32, z: f32) {
+    for s in [-1., 1.] {
+        if let Some((p, q)) = cuts(v, u, at + s * 1.14) {
+            paint(g, p, q, 0.36, z + 0.015, BLACK);
+            paint(g, p, q, 0.105, z + 0.023, EDGE);
+        }
+    }
+    if let Some((a, b)) = cuts(v, u, at) {
+        // Stops short of clipped edges, no floating sleepers.
+        let mut d = 2.;
+        while d < a.distance(b) - 2. {
+            let p = a + u * d;
+            paint(
+                g,
+                p - u.perp() * 1.62,
+                p + u.perp() * 1.62,
+                0.24,
+                z + 0.01,
+                SHADE,
+            );
+            d += 1.84;
+        }
+    }
+}
+fn stairs(g: &mut Geo, map: &Map, s: &crate::map::Sector, e: &LineDef) {
+    let Some(to) = crate::collision::passage(map, s, e) else {
+        return;
+    };
+    let lo = s.floor_height;
+    let rise = map.sectors[to].floor_height - lo;
+    if rise <= 0. {
+        return;
+    }
+    let a = *e.start(&map.vertices);
+    let b = *e.end(&map.vertices);
+    let u = (b - a).normalize();
+    let n = u.perp();
+    let run = (3. * rise).clamp(3., 12.);
+    let steps = (rise * 5.) as i32;
+    // Sample the very same eased stair profile used for the camera.
+    let mut last = lo;
+    for j in 0..steps {
+        let d = 0.25 + run * (1. - j as f32 / steps as f32);
+        let h = crate::map::combat_eye((a + b) * 0.5 + n * (d - run * 0.5 / steps as f32), map)
+            .unwrap()
+            - crate::EYE_OFFSET;
+        let end = if j == steps - 1 {
+            0.
+        } else {
+            d - run / steps as f32
+        };
+        let top = h.max(lo + 0.008);
+        let (p, q) = (a + n * d, b + n * d);
+        wall(g, p, q, last, top, BLACK);
+        g.face(
+            &[
+                p.extend(top),
+                q.extend(top),
+                (b + n * end).extend(top),
+                (a + n * end).extend(top),
+            ],
+            SHADE,
+        );
+        for sign in [0., 1.] {
+            let l = p.lerp(q, sign);
+            let r = l + u * (1. - 2. * sign);
+            paint(
+                g,
+                l + n * (-0.09),
+                r + n * (-0.09),
+                0.14,
+                top + 0.009,
+                if j % 3 == 0 { HONEY } else { EDGE },
+            );
+            wall(g, l, l - n * (d - end), lo, top, DUSK);
+        }
+        last = top;
+    }
+}
+fn load(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, style: usize) {
+    let h = top - bottom;
+    for (&a, &b) in v.iter().zip(v.iter().cycle().skip(1)) {
+        let u = (b - a).normalize();
+        let n = u.perp();
+        let w = a.distance(b);
+        if w < 2.1 {
+            continue;
+        }
+        let lift = n * 0.043;
+        let c = if h <= 2.1 { HONEY } else { BRONZE };
+        if h <= 6.1 {
+            let p = (a + b) * 0.5 + lift;
+            for side in [-1., 1.] {
+                let l = p + u * side * 0.17;
+                let r = p + u * side * (w * 0.28).min(1.65);
+                wall(g, l, r, top - 0.19, top - 0.035, c);
+                paint(
+                    g,
+                    l - lift - n * 0.25,
+                    r - lift - n * 0.25,
+                    0.22,
+                    top + 0.023,
+                    c,
+                );
+            }
+            if style == 4 {
+                for j in 1..w as i32 {
+                    let p = a + u * j as f32 + lift;
+                    wall(
+                        g,
+                        p,
+                        p + u * 0.078,
+                        bottom + h * 0.14,
+                        top - h * 0.21,
+                        BLACK,
+                    );
+                }
+            }
+        } else if style == 5 {
+            let p = (a + b) * 0.5 + lift;
+            wall(g, p - u * 0.83, p + u * 0.83, bottom + 1., top - 1.6, BLACK);
+            for j in 0..(2. * h - 6.) as i32 {
+                let at = p - u * 0.83 + lift;
+                let tick = bottom + 1.25 + j as f32 * 0.5;
+                wall(
+                    g,
+                    at,
+                    at + u * if j % 4 == 0 { 1.3 } else { 0.56 },
+                    tick,
+                    tick + 0.135,
+                    if j % 4 == 0 { HONEY } else { MIST },
+                );
+            }
+        } else {
+            for side in [-1., 1.] {
+                let mid = (a + b) * 0.5 + lift;
+                let j = mid + u * side * (w * 0.33);
+                cord(
+                    g,
+                    j.extend(bottom + 0.6).to_array(),
+                    (2. * mid - j).extend(top - 1.6).to_array(),
+                    0.24,
+                    DUSK,
+                );
+            }
+        }
+    }
+}
+
+pub(super) fn paving(g: &mut Geo, map: &Map, s: &crate::map::Sector, i: usize) {
+    let v = plan(map, &s.walls);
+    let lo = s.floor_height;
+    let cross = if i == 5 { Vec2::Y } else { Vec2::X };
+    lining(g, &v, cross, lo + 0.005, 6.);
+    lining(g, &v, cross.perp(), lo + 0.006, 9.);
+    for e in &s.walls {
+        stairs(g, map, s, e);
+    }
+    for o in &s.obstacles {
+        if o.bottom == lo {
+            load(g, &plan(map, &o.edges), o.bottom, o.top, i);
+        }
+    }
+    if v.len() == 4 {
+        let mid = (v[0] + v[2]) * 0.5;
+        rails(g, &v, cross, mid.dot(cross.perp()), lo);
+        let len = (v[2] - v[0]).dot(cross);
+        for side in [-1., 1.] {
+            let half = (v[2] - v[0]).dot(cross.perp()).abs() * 0.5;
+            let start = mid + cross.perp() * side * (half - 0.9);
+            paint(
+                g,
+                start - cross * (len * 0.5 - 0.35),
+                start + cross * (len * 0.5 - 0.35),
+                0.20,
+                lo + 0.022,
+                HONEY,
+            );
+        }
+    } else {
+        let lines: &[f32] = match (i, s.id) {
+            (4, 0) => &[19., 50., 72.],
+            (4, 3) => &[64., 96.],
+            (4, 6) => &[58., 101.],
+            (5, 0) => &[-57., -97.],
+            (5, 3) => &[-73., -164.],
+            (5, 6) => &[-149., -195.],
+            (6, 0) => &[51., 106.],
+            (6, 3) => &[68., 114.],
+            _ => &[51., 95.],
+        };
+        for &d in lines {
+            rails(g, &v, cross, d, lo);
+        }
+    }
+}
+
+fn gantry(g: &mut Geo, x: f32, a: f32, b: f32, z: f32) {
+    let mid = (a + b) * 0.5;
+    for y in [a, b] {
+        g.slab([x, y, z * 0.5 - 6.], [3.3, 3.8, z + 12.], 0.3, DUSK);
+        for sign in [-1., 1.] {
+            let d = sign * 1.22;
+            g.slab([x + d, y, z * 0.5], [1.04, 4.2, z + 0.3], 0.08, BLACK);
+            g.slab([x + d, y, z - 4.], [1.2, 4.4, 1.], 0.04, BRONZE);
+        }
+        g.slab([x, y, z + 1.6], [5., 5., 4.], 0.32, SHADE);
+        g.slab([x, y, z + 2.3], [5.2, 5.2, 0.44], 0.05, LIVERY);
+    }
+    for h in [0., 3.2] {
+        g.slab([x, mid, z + h], [3.7, b - a, 0.68], 0.12, BLACK);
+    }
+    for sign in [-1., 1.] {
+        let edge = x + sign * 1.68;
+        let n = ((b - a) / 5.).ceil() as i32;
+        let point = |i: i32| {
+            [
+                edge,
+                a + (b - a) * i as f32 / n as f32,
+                z + 3.2 * (i % 2) as f32,
+            ]
+        };
+        for j in 0..n {
+            cord(
+                g,
+                point(j),
+                point(j + 1),
+                0.46,
+                if j % 4 == 0 { BRONZE } else { SHADE },
+            );
+        }
+    }
+    let y = a + (b - a) * 0.34;
+    g.slab([x, y, z + 0.5], [6.5, 9., 5.6], 0.38, BLACK);
+    g.slab([x, y, z + 1.1], [6.75, 8., 1.48], 0.16, HONEY);
+    for k in -2..=2 {
+        g.slab(
+            [x, y + 1.5 * k as f32, z + 1.1],
+            [6.86, 0.24, 2.1],
+            0.,
+            BLACK,
+        );
+    }
+    for j in [-1., 1.] {
+        cord(
+            g,
+            [x, y + 1.7 * j, z - 2.],
+            [x, y + 1.7 * j, z - 6.],
+            0.14,
+            BLACK,
+        );
+    }
+    g.slab([x, y, z - 6.], [2., 5., 1.], 0.15, BRONZE);
+}
+
+fn turbine(g: &mut Geo, x: f32, y: f32, h: f32) {
+    g.slab([x, y, h * 0.5 - 7.], [15., 15., h + 15.], 3., SHADE);
+    for (z, w, r, c) in [
+        (0., 1.4, 9., BLACK),
+        (-3., 3., 8.1, DUSK),
+        (-6., 1., 8.6, PATINA),
+        (-9., 0.46, 8.35, LIVERY),
+    ] {
+        g.wheel([x, y, h + z], r, 6., w, 12, c);
+    }
+    for j in 0..12 {
+        let u = Vec2::from_angle(TAU * j as f32 / 12.);
+        let p = Vec2::new(x, y) + u * 8.;
+        g.slab([p.x, p.y, h - 3.], [0.48, 0.48, 5.], 0., BLACK);
+        let q = Vec2::new(x, y) + u * 8.15;
+        wall(
+            g,
+            q - u.perp(),
+            q + u.perp(),
+            h - 3.5,
+            h - 2.5,
+            if j % 3 == 0 { LIGHT } else { EDGE },
+        );
+    }
+}
+fn suspension(g: &mut Geo, a: f32, b: f32, y: f32, h: f32) {
+    for x in [a, b] {
+        g.slab([x, y, h * 0.5 - 11.], [2.5, 3.8, h + 22.], 0.27, BLACK);
+        g.slab([x, y, h], [3., 4.1, 2.], 0.22, SHADE);
+        g.slab([x, y, h + 1.25], [0.48, 0.7, 0.53], 0., LIVERY);
+        g.slab([x, y, h - 4.], [2.55, 3.85, 0.45], 0., HONEY);
+    }
+    let pos = |n: i32| {
+        let v = n as f32 / 16.;
+        [a + (b - a) * v, y, h - 40. * v * (1. - v)]
+    };
+    for j in 0..16 {
+        let p = pos(j);
+        cord(g, p, pos(j + 1), 0.30, BLACK);
+        if j % 2 == 1 {
+            cord(g, [p[0], y, -2.], p, 0.10, DUSK);
+        }
+    }
+}
+fn crown(g: &mut Geo, base: Vec3) {
+    // Cantilevered station clock with a broken outer ring.
+    let mut dial = Geo::default();
+    dial.wheel([0., 0., 0.], 6.1, 4.75, 0.67, 16, BLACK);
+    dial.wheel([0., 0., 0.], 4.7, 4.40, 0.22, 16, HONEY);
+    for j in 0..12 {
+        let u = Vec2::from_angle(TAU * j as f32 / 12.);
+        dial.bar(
+            (u * 3.90).extend(0.).to_array(),
+            (u * 4.68).extend(0.).to_array(),
+            0.20,
+            0.28,
+            MOON,
+        );
+    }
+    dial.bar([0., 0., 0.], [2.6, 2.5, 0.], 0.31, 0.4, LIVERY);
+    dial.bar([0., 0., 0.], [-2.2, 1.1, 0.], 0.33, 0.4, LIVERY);
+    dial.wheel([0., 0., 0.], 0.56, 0.16, 0.6, 8, BLACK);
+    g.mount(
+        dial,
+        base,
+        Quat::from_rotation_z(-FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2),
+        1.,
+    );
+}
+pub(super) fn build(g: &mut Geo, style: usize) {
+    match style {
+        4 => {
+            for (x, a, b, h) in [
+                (86., -5., 126., 21.),
+                (167., 8., 159., 26.),
+                (278., -8., 132., 22.),
+            ] {
+                gantry(g, x, a, b, h);
+            }
+            for (x, y, h) in [(149., 163., 32.), (241., -16., 26.), (262., -22., 15.)] {
+                turbine(g, x, y, h);
+            }
+            crown(g, Vec3::new(322., 64., 11.));
+        }
+        5 => {
+            for (x, y, h) in [
+                (5., 14., 21.),
+                (169., 42., 34.),
+                (213., 109., 32.),
+                (225., 152., 42.),
+                (79., 260., 31.),
+                (141., 305., 39.),
+                (198., 309., 22.),
+                (247., 226., 28.),
+            ] {
+                turbine(g, x, y, h);
+            }
+            // Four sluices between the upper and lower basins, each behind a rail.
+            for x in [75., 86., 97., 108.] {
+                g.slab([x, 93., 5.], [10., 10., 32.], 0.35, DUSK);
+                g.slab([x, 93., 19.], [10.5, 11., 1.35], 0.08, BLACK);
+                for j in -2..=2 {
+                    let p = x + j as f32 * 1.65;
+                    g.slab([p, 93., 3.], [0.42, 10.6, 24.], 0., MIST);
+                }
+                g.slab([x, 93., 16.8], [5.8, 10.6, 0.36], 0., SIGNAL);
+            }
+            for (x, y, h) in [(158., 85., 25.), (237., 262., 31.), (64., 182., 26.)] {
+                for j in [-1., 1.] {
+                    let at = y + j * 1.3;
+                    cord(g, [x, at, h], [x + 17., at, h + 9.], 1.2, BLACK);
+                    cord(g, [x, at, 0.], [x, at, h + 0.6], 1.4, SHADE);
+                }
+            }
+        }
+        _ => {
+            for (a, b, y, h) in [
+                (94., 148., 9., 31.),
+                (106., 138., 69., 25.),
+                (106., 138., 87., 25.),
+                (91., 149., 141., 32.),
+                (219., 293., 20., 43.),
+                (238., 271., 74., 34.),
+                (238., 271., 99., 34.),
+                (224., 290., 154., 41.),
+            ] {
+                suspension(g, a, b, y, h);
+            }
+            for (x, y0, y1, z) in [
+                (105., 69., 87., 26.),
+                (139., 69., 87., 26.),
+                (238., 74., 99., 35.),
+                (271., 74., 99., 35.),
+            ] {
+                g.slab(
+                    [x, (y0 + y1) * 0.5, z],
+                    [3.6, y1 - y0 + 6., 1.6],
+                    0.15,
+                    BLACK,
+                );
+            }
+            gantry(g, 373., 20., 141., 31.);
+            crown(g, Vec3::new(371., 79., 23.));
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn every_outdoor_assembly_has_finite_meshes_and_the_correct_light_cache() {
+        for (i, name) in ["nf_freight", "nf_spillway", "nf_viaduct"]
+            .into_iter()
+            .enumerate()
+        {
+            let (map, f) = episode::level(name, 0.).unwrap();
+            let room = Some(i + 4);
+            assert_eq!(f.route.platform, Some(i));
+            assert_eq!(f.route.boarding_height, [0., 5., 9.][i]);
+            assert_eq!(dressing(&map), room);
+            let g = architecture(&map, room);
+            g.verify();
+            landscape(room).verify();
+            assert!(g.pos.len() < 165_000, "{name}: {}", g.pos.len());
+            let field = planned_field(i + 4);
+            assert!(field.1.is_finite());
+        }
+    }
+}

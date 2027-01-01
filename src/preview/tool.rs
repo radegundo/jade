@@ -96,13 +96,7 @@ impl Fight {
         let up = aim.cross(side);
         // Capture the physical muzzle at discharge. A fast turn cannot drag
         // a fired rail or one of the Grapnel's trails through another target.
-        let front = aim.xy().normalize_or_zero();
-        let shooter = Transform::from_translation(p).looking_to(aim, Vec3::Z);
-        self.muzzle = shooter.transform_point(
-            rig::weapon_pose(self, false, front)
-                .transform
-                .transform_point(self.tip()),
-        );
+        self.muzzle = self.origin(p, aim, self.tip());
         // Resolve the off-centre barrel before following the reticle. It can
         // graze a jamb even when the centre sight line enters the opening.
         let barrel_block = trace::surface(map, p, self.muzzle).map(|t| p.lerp(self.muzzle, t));

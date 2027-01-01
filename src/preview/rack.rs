@@ -223,7 +223,7 @@ impl Fight {
     pub(super) fn tip(&self) -> Vec3 {
         TIPS[self.weapon_slot()]
     }
-    fn origin(&self, eye: Vec3, aim: Vec3, local: Vec3) -> Vec3 {
+    pub(super) fn origin(&self, eye: Vec3, aim: Vec3, local: Vec3) -> Vec3 {
         let pose = rig::weapon_pose(self, false, aim.xy().normalize_or_zero()).transform;
         Transform::from_translation(eye)
             .looking_to(aim, Vec3::Z)

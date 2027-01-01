@@ -183,8 +183,14 @@ impl Fight {
         {
             return;
         }
+        // The sight can clear a post while the off-centre barrel still
+        // points into it. Only light up brass reachable from both places.
+        let muzzle = self.origin(eye, aim, self.tip());
+        if trace::surface(map, eye, muzzle).is_some() {
+            return;
+        }
         let limit = self.trace_round(map, eye, aim, 220.).0.distance(eye);
-        let [(first, _), (second, _)] = self.hulls_in_line(map, eye, aim, eye, limit);
+        let [(first, _), (second, _)] = self.hulls_in_line(map, eye, aim, muzzle, limit);
         if first.is_finite()
             && self.core_target(map, eye, aim, first).is_none()
             && self.return_target(map, eye, aim, first).is_none()
@@ -389,6 +395,41 @@ mod tests {
         assert!(window.len() >= 40 && window.len() <= 65, "{window:?}");
         assert_eq!(window.last().unwrap() - window[0] + 1, window.len());
         assert_eq!(f.choir.aligned, 0);
+    }
+    #[test]
+    fn a_clear_sight_with_an_obstructed_barrel_has_no_gold_mark() {
+        let (map, mut f) = episode::level("nf_siding", 0.).unwrap();
+        rack(0, &mut f);
+        f.hp = [0; 3];
+        let brass = Vec3::new(89.10909, 40.664543, 1.76);
+        f.choir.flying[0] = Some(Hull {
+            pos: brass,
+            velocity: Vec3::ZERO,
+            acceleration: Vec3::ZERO,
+            focus: brass,
+            age: 0.6,
+        });
+        let mut blocked = 0;
+        let mut clear = 0;
+        for i in -80..100 {
+            let eye = Vec3::new(77.318306, 47.15691 + i as f32 * 0.02, 1.6);
+            let d = (brass - eye).normalize();
+            if trace::surface(&map, eye, brass).is_some() {
+                continue;
+            }
+            let origin = f.origin(eye, d, f.tip());
+            f.sight_brass(&map, eye, d);
+            if trace::surface(&map, eye, origin).is_some()
+                || trace::surface(&map, origin, brass).is_some()
+            {
+                blocked += 1;
+                assert_eq!(f.choir.aligned, 0);
+            } else {
+                clear += 1;
+                assert_eq!(f.choir.aligned, 1);
+            }
+        }
+        assert!(blocked > 0 && clear > 0, "{blocked} and {clear}");
     }
     #[test]
     fn leeway_is_bounded_and_never_takes_a_shortcut_through_a_target() {

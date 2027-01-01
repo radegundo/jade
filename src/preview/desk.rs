@@ -212,8 +212,8 @@ impl Draw<'_> {
                 wheel::ROLES[slot]
             } else {
                 match action {
-                    Dash => "FLOOR OR WALL   /   HOLD A GROUND DASH TO SLIDE",
-                    Jump => "LEAP   /   JUMP OUT OF A SLIDE TO KEEP SPEED",
+                    Dash => "AIR OR GROUND   /   DASH INTO A WALL TO KICK",
+                    Jump => "TAP AGAIN IN THE AIR   /   HOP ON LANDING",
                     Slide => "SLIDE LOW   /   HOLD BEFORE LANDING TO SKIM",
                     Hook => "PULL TO AN ENEMY OR WALL   /   ALL WEAPONS",
                     Reload => "FILL THE MAGAZINE   /   SWITCH TO CANCEL",

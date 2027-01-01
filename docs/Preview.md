@@ -42,9 +42,9 @@ Hold **F1** to read the directions. If a guard wakes, the route mark returns whe
 ## Stay alive
 
 - **E** or the **rear thumb button** raises the shield. Face a close bolt and tap to return it. Each successful parry restores 20 health up to 100.
-- **Space** jumps. Jump out of a slide to carry speed. Tap again just before or as you land to build speed. Holding Space never repeats a jump.
+- **Space** jumps. Tap once more in the air for a second jump. Your feet must touch down before you can do it again. Jump out of a slide to carry speed. Tap again just before or as you land to build speed. Holding Space never repeats a jump.
 - **Left Ctrl** slides in the direction of travel. Hold it in the air to slide on landing. Let go to brake.
-- **Left Shift** dashes. Start on the ground or against a wall. Steer into a wall while falling to slow your descent, then tap Shift to kick away. Hold a ground dash through the catch to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity.
+- **Left Shift** dashes in your movement direction or straight ahead. Ground and air dashes share one cooldown. Steer into a wall while falling to slow your descent, then tap Shift to kick away. Hold a ground dash through the catch to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity.
 - **Weapon jumps** cost health, even with unlimited ammunition. Face the floor and fire Grapnel (2) for a low kick costing 6 health. Blast the floor or a wall nearby with Furnace (4) for a higher jump costing 20. A remote detonation works within reach. Cover blocks the blast. Both can kill you.
 - **F** sends a hook from the left wrist with any weapon. Aim at an enemy or the scenery to pull yourself forward. An enemy latch briefly slows the action. The six brass marks at the wrist refill in 0.85 seconds after a pull ends, or 0.33 seconds after a miss. A click means the hook is ready. Changing weapons keeps the wait.
 - **R** reloads. **LOAD** shows progress and **READY** confirms the magazine seated. **R LOAD** means you still have spare rounds. **EMPTY** means you need a close dodge or a crate. Practice starts with unlimited reserves. In limited mode, gold-striped supply crates feed your current weapon and the hungriest other gun. Look for five crates per station. They return after 18 seconds.
@@ -68,6 +68,8 @@ Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the 
 With Trestle, stop and let the sight close for a precise shot. The gap widens when you run, slide or jump. Hip fire is quickest and least accurate. A single round can pass through several exposed machines.
 
 Grapnel fires nine pellets. One stays on the crosshair. Each pellet leaves a short-lived chip where it hits a solid surface. The others spread up, down and sideways. A wide shot can catch two machines. Hold your fire until a flank clears cover, or use the two-shell choke to put the pattern through a narrow opening. Only the centre pellet can trigger a shotgun jump.
+
+**Brass Choir.** Fire Grapnel, tap **R** and watch the breech. Aim at a machine as the hulls leave the gun. Switch to Kestrel and shoot a flying hull to send nine pellets back toward that spot. For two fans, start with right click to spend both shells. Switch to **7** as the hulls rise, hold the scope and shoot when they cross. Switching too early cancels ejection.
 
 ## Watch the reload
 

@@ -16,6 +16,7 @@ pub(super) struct Flight {
     pub(super) wall: Vec2,
     crouch: f32,
     lift: u8,
+    pub(super) jumped_twice: bool,
     down: bool,
     skid_requested: bool,
     remaining: u8,
@@ -133,6 +134,7 @@ impl Flight {
                 self.up = 0.;
                 self.wall = Vec2::ZERO;
                 self.grace = LANDING;
+                self.jumped_twice = false;
             }
         }
     }
@@ -275,10 +277,25 @@ impl Fight {
         f.spring *= 0.86;
         f.scrape = f.scrape.saturating_sub(1);
         f.wait = f.wait.saturating_sub(1);
-        if !f.airborne() && f.lift > 0 && Flight::clearance(map, p) > 0.20 {
-            f.takeoff(c.motion, self.slide.weight);
-            self.slide.grip(false);
-            self.cues.push(Cue::Leap);
+        if f.lift > 0 && Flight::clearance(map, p) - f.height > 0.20 {
+            if !f.airborne() {
+                f.jumped_twice = false;
+                f.takeoff(c.motion, self.slide.weight);
+                self.slide.grip(false);
+                self.cues.push(Cue::Leap);
+            } else if !f.jumped_twice && f.lift == BUFFER {
+                // A late tap queues the landing hop instead of spending the
+                // extra jump inches off the floor. Keep the slide's momentum.
+                let t = 10. * DT;
+                if f.up >= 0. || f.height + t * (f.up - 0.5 * GRAVITY * t) > 0. {
+                    f.up = TAKEOFF;
+                    f.spring = -0.5;
+                    f.lift = 0;
+                    f.jumped_twice = true;
+                    f.wall = Vec2::ZERO;
+                    self.cues.push(Cue::AirStep);
+                }
+            }
         }
         f.lift = f.lift.saturating_sub(1);
         f.grace = f.grace.saturating_sub(1);
@@ -314,6 +331,7 @@ impl Fight {
                 f.up = 0.;
                 f.wall = Vec2::ZERO;
                 f.grace = LANDING;
+                f.jumped_twice = false;
                 f.skid_requested = f.down;
                 f.spring = (v.abs() / 18.).min(1.);
                 if v < -4. {
@@ -351,7 +369,7 @@ impl Fight {
             dir,
         );
         if n == Vec2::ZERO {
-            return None;
+            return Some(dir);
         }
         // Pushing into the wall means kick away. Along it, keep the tangent.
         let inward = dir.dot(n).min(0.);
@@ -482,7 +500,7 @@ mod tests {
         }
     }
     #[test]
-    fn jump_has_a_consistent_arc_and_never_arms_an_air_dash() {
+    fn jump_has_a_consistent_arc_and_spends_one_dash_before_recovery() {
         let (map, _) = episode::level("nightfall", 0.).unwrap();
         for hz in [30, 60, 120, 240] {
             let mut f = Fight::default();
@@ -497,15 +515,48 @@ mod tests {
                 apex = apex.max(f.flight.height);
             }
             assert!((2.64..2.77).contains(&apex), "{hz} {apex}");
-            assert_eq!(f.cues.iter().filter(|x| **x == Cue::Dash).count(), 0);
+            assert_eq!(f.cues.iter().filter(|x| **x == Cue::Dash).count(), 1);
             assert!(f.cues.contains(&Cue::Land) && !f.flight.airborne());
-            assert_eq!(pos, SPAWN);
+            assert!((pos.x - SPAWN.x - DASH_RANGE).abs() < 0.001);
             assert_eq!(f.dash, 0.);
             f.jump = true;
             for _ in 0..20 {
                 f.tick(&map, &mut pos, control(Vec2::ZERO));
             }
-            assert!((pos.x - SPAWN.x - DASH_RANGE).abs() < 0.001);
+            assert!((pos.x - SPAWN.x - 2. * DASH_RANGE).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn double_jump_needs_an_edge_and_neither_dash_nor_pause_can_refresh_it() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        for hz in [30, 60, 120, 240] {
+            let mut f = Fight::default();
+            let mut p = SPAWN;
+            let mut peak = 0f32;
+            for k in 0..hz + hz / 4 {
+                f.flight
+                    .input(k == 0 || k == hz / 3 || k == hz / 2, false, false);
+                if k == hz / 2 {
+                    f.jump = true;
+                }
+                if k == hz / 2 - 1 {
+                    f.flight.interrupt();
+                }
+                f.advance(1. / hz as f64, &map, &mut p, control(Vec2::ZERO));
+                peak = peak.max(f.flight.height);
+            }
+            assert!((5.15..5.5).contains(&peak), "{hz} {peak}");
+            assert_eq!(f.cues.iter().filter(|&&c| c == Cue::AirStep).count(), 1);
+            assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Leap).count(), 1);
+            assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Dash).count(), 1);
+            assert!(!f.flight.airborne() && !f.flight.jumped_twice);
+            assert!((p.x - SPAWN.x - DASH_RANGE).abs() < 0.001);
+            for k in 0..24 {
+                f.flight.input(k == 0 || k == 20, false, false);
+                f.tick(&map, &mut p, control(Vec2::ZERO));
+            }
+            assert!(f.flight.jumped_twice && f.flight.up > 14.);
         }
     }
     #[test]
@@ -529,7 +580,8 @@ mod tests {
                 }
             }
             assert_eq!(f.flight.extra > 0., bonus, "{next}");
-            assert_eq!(launch > 60, next > 60);
+            assert_eq!(launch > 60, next >= 60);
+            assert_eq!(f.cues.contains(&Cue::AirStep), next <= 60);
             assert_eq!(
                 f.cues.iter().filter(|x| **x == Cue::Leap).count(),
                 if next > 60 { 2 } else { 1 }
@@ -647,7 +699,10 @@ mod tests {
         assert!(p.y - before.y > 0.24);
         f.tick(&map, &mut p, control(Vec2::ZERO));
         assert!(f.flight.up < -5. && !f.flight.sliding());
-        assert_eq!(f.contact_dash(&map, p - Vec2::X * 0.05, Vec2::NEG_X), None);
+        assert_eq!(
+            f.contact_dash(&map, p - Vec2::X * 0.05, Vec2::NEG_X),
+            Some(Vec2::NEG_X)
+        );
         f.jump = true;
         f.tick(&map, &mut p, control(Vec2::X));
         assert!(f.dash_dir.distance(Vec2::NEG_X) < 1e-5);

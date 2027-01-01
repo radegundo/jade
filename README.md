@@ -43,8 +43,8 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | Reload | R. Switch weapons to cancel. |
 | Switch weapons | 1–8 or scroll. Tap Q for the last gun or hold Q for the wheel. |
 | Parry | E or the rear mouse thumb button |
-| Jump / slide | Space jumps. Left Ctrl slides. Jump out of a slide and tap again as you land to carry speed. |
-| Dash / wall slide | Left Shift dashes from the floor or a wall. Steer into a wall while falling to slide down it. |
+| Jump / slide | Tap Space twice to double jump. Left Ctrl slides. Jump out of a slide and tap as you land to carry speed. |
+| Dash / wall slide | Left Shift dashes on the ground or in the air. Steer into a wall while falling to slide, then dash to kick away. |
 | Grapple | F. Aim at a machine or the scenery. |
 
 Parry a bolt to regain health. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Press **2** to spread nine pellets across a group. Right click spends both shells on a tighter shot. Press **7** and hold right click for Trestle’s 3× scope. Let go to lower it, or keep holding through the bolt cycle to aim again. Stop and let the sight close for an accurate shot.

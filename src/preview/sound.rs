@@ -19,6 +19,7 @@ pub(super) enum Cue {
     Break,
     Dash,
     Leap,
+    AirStep,
     Land,
     Glide,
     Tell(usize),
@@ -673,6 +674,10 @@ impl Director {
                     Cue::Pass(value) => p.add(Flyby, tick, f32::from(value) / 100., 1., 0),
                     Cue::Dash => p.add(Rush, tick, bearing(front, f.dash_dir) * 0.51, 1., 0),
                     Cue::Leap => p.add(Step, tick, -0.09, 0.87, 1),
+                    Cue::AirStep => {
+                        p.add(Step, tick, 0.08, 0.76, 0);
+                        p.add(Steam, tick.saturating_add(1), -0.08, 0.48, 0);
+                    }
                     Cue::Land => p.add(Step, tick, 0.07, 1.35, 2),
                     Cue::Glide if p.sliding && levels.effects > 0 && levels.master > 0 => {
                         p.add(Glide, tick, bearing(front, f.dash_dir) * 0.3, 1., 0)

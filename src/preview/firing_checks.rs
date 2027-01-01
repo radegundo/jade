@@ -721,7 +721,7 @@ fn plunge() -> Control {
 }
 
 #[test]
-fn one_paid_shell_or_rocket_launches_on_contact_and_cannot_air_dash() {
+fn one_paid_shell_or_rocket_launches_and_can_dash_without_refunding_damage() {
     let map = boiler();
     let mut peaks = [0f32; 2];
     for (j, slot) in [GRAPNEL, FURNACE].into_iter().enumerate() {
@@ -748,8 +748,8 @@ fn one_paid_shell_or_rocket_launches_on_contact_and_cannot_air_dash() {
         assert_eq!(f.hull, 100 - cost);
         assert_eq!(f.taken, 1);
         assert_eq!(f.cues.iter().filter(|x| **x == Cue::Pain).count(), 1);
-        assert!(!f.cues.contains(&Cue::Dash));
-        assert!(p.x < SPAWN.x - 4.);
+        assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Dash).count(), 1);
+        assert!(p.x > SPAWN.x + 4.);
         assert!(!f.flight.airborne());
         assert!(f.rack.projectiles.is_empty());
     }
@@ -813,7 +813,7 @@ fn lethal_recoil_clears_the_fight_once_and_retry_resets_the_player() {
     }
 }
 #[test]
-fn a_remote_fuse_and_bellows_respect_the_same_ground_rules() {
+fn a_remote_fuse_and_blind_kick_can_both_leave_the_ground() {
     let map = boiler();
     let mut f = armed(FURNACE);
     let mut p = SPAWN;
@@ -828,12 +828,14 @@ fn a_remote_fuse_and_bellows_respect_the_same_ground_rules() {
     kick.flight.input(true, false, false);
     kick.supply.alt = true;
     kick.tick(&map, &mut p, forward());
-    assert_eq!(kick.dash, 0.);
-    assert_eq!(kick.supply.alt_cool[BELLOWS], 0.);
+    assert!(kick.flight.airborne());
+    assert!(kick.dash > 0. && kick.supply.alt_cool[BELLOWS] > 0.);
+    let spent = kick.supply.mag[BELLOWS];
     for _ in 0..90 {
         kick.tick(&map, &mut p, forward());
     }
     kick.supply.alt = true;
     kick.tick(&map, &mut p, forward());
-    assert!(kick.dash > 0. && kick.supply.alt_cool[BELLOWS] > 0.);
+    assert!(kick.dash > 0. && kick.dash < 0.15);
+    assert_eq!(kick.supply.mag[BELLOWS], spent);
 }

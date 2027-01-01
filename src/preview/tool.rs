@@ -259,7 +259,7 @@ mod tests {
         }
         let (_, mut f) = episode::level("nightfall", 0.).unwrap();
         f.rack.obstructed = true;
-        f.choose_slot(2);
+        f.choose_slot(3);
         assert!(!f.rack.obstructed);
     }
     #[test]

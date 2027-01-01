@@ -3,6 +3,17 @@
 use super::*;
 
 pub(super) const SLOTS: usize = 8;
+// Combat and magazines keep their original indices. The wheel and bindings
+// use player slots with Shrike first and Kestrel last.
+fn available(i: usize) -> bool {
+    settings::PLAYABLE.contains(&sword::slot(i))
+}
+pub(super) fn is_gun(i: usize) -> bool {
+    i != SHRIKE && available(i)
+}
+pub(super) fn guns() -> impl Iterator<Item = usize> {
+    (0..SHRIKE).filter(|&i| available(i))
+}
 pub(super) const TRAILS: usize = 28;
 pub(super) const FLYING: usize = 8;
 pub(super) const RINGS: usize = 5;
@@ -166,20 +177,24 @@ impl Fight {
         if self.want { 1 } else { self.rack.draw }
     }
     pub(super) fn slot_before(&self) -> usize {
-        if self.target_slot() != self.weapon_slot() {
+        if self.target_slot() != self.weapon_slot() && available(self.weapon_slot()) {
             self.weapon_slot()
         } else {
-            self.rack
-                .previous
-                .unwrap_or(if self.weapon_slot() == SHRIKE {
+            self.rack.previous.filter(|&i| available(i)).unwrap_or(
+                if self.weapon_slot() == SHRIKE {
                     0
                 } else {
                     SHRIKE
-                })
+                },
+            )
         }
     }
     pub(super) fn choose_slot(&mut self, next: usize) {
-        if next >= SLOTS || self.ended() || self.paused || self.drill || next == self.target_slot()
+        if !available(next)
+            || self.ended()
+            || self.paused
+            || self.drill
+            || next == self.target_slot()
         {
             return;
         }

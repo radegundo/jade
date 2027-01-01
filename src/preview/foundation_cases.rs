@@ -643,6 +643,34 @@ fn position(app: &App, player: Entity) -> Vec2 {
 }
 
 #[test]
+fn campaign_and_practice_use_the_same_five_weapon_keys() {
+    use KeyCode::*;
+    for practice in [false, true] {
+        let (mut app, _, _) = play_fixture(room("nightfall"), SPAWN);
+        app.world_mut().resource_mut::<profile::Book>().practice = practice;
+        app.world_mut().resource_mut::<Fight>().ready_blade();
+        for (key, slot) in [
+            (Digit2, 1),
+            (Digit3, 1),
+            (Digit4, 3),
+            (Digit5, 3),
+            (Digit6, 3),
+            (Digit7, 6),
+            (Digit8, 0),
+            (Digit1, SHRIKE),
+        ] {
+            keys(&mut app, &[key]);
+            for _ in 0..45 {
+                frame(&mut app);
+            }
+            let f = app.world().resource::<Fight>();
+            assert_eq!((f.weapon_slot(), f.target_slot()), (slot, slot), "{key:?}");
+        }
+        assert_eq!(app.world().resource::<Fight>().slot_before(), 0);
+    }
+}
+
+#[test]
 fn trestle_hold_is_indefinite_and_loses_the_scope_on_capture() {
     use KeyCode::*;
     for key in [Some(Escape), Some(F2), Some(Digit1), Some(KeyQ), None] {

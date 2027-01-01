@@ -121,8 +121,8 @@ fn every_ordered_swap_changes_at_the_bottom_and_stays_locked_until_raised() {
         hold: true,
         ..forward()
     };
-    for old in 0..rack::SLOTS {
-        for new in 0..rack::SLOTS {
+    for old in settings::PLAYABLE.map(sword::slot) {
+        for new in settings::PLAYABLE.map(sword::slot) {
             if old == new {
                 continue;
             }
@@ -153,6 +153,21 @@ fn every_ordered_swap_changes_at_the_bottom_and_stays_locked_until_raised() {
 }
 
 #[test]
+fn stored_guns_cannot_interrupt_a_reload_or_become_the_previous_weapon() {
+    for slot in [RIVETER, DYNAMO, SAWBILL, rack::SLOTS, usize::MAX] {
+        let mut f = armed(GRAPNEL);
+        f.supply.loading = 24;
+        f.rack.previous = Some(slot);
+        f.choose_slot(slot);
+        assert_eq!((f.weapon_slot(), f.target_slot()), (GRAPNEL, GRAPNEL));
+        assert_eq!(f.supply.loading, 24);
+        assert_eq!(f.slot_before(), SHRIKE);
+        f.ready_blade();
+        assert_eq!(f.slot_before(), KESTREL);
+    }
+}
+
+#[test]
 fn retargeting_during_descent_skips_the_intermediate_tool_and_preserves_reload() {
     let map = boiler();
     let mut f = armed(TRESTLE);
@@ -166,7 +181,7 @@ fn retargeting_during_descent_skips_the_intermediate_tool_and_preserves_reload()
     for _ in 0..10 {
         f.tick(&map, &mut p, held);
     }
-    f.choose_slot(RIVETER);
+    f.choose_slot(KESTREL);
     for _ in 10..101 {
         f.tick(&map, &mut p, held);
         assert_ne!(f.weapon_slot(), GRAPNEL);
@@ -175,7 +190,7 @@ fn retargeting_during_descent_skips_the_intermediate_tool_and_preserves_reload()
     f.tick(&map, &mut p, held);
     assert_eq!(
         (f.serial, f.rack.fired, f.slot_before()),
-        (2, RIVETER, TRESTLE)
+        (2, KESTREL, TRESTLE)
     );
 }
 

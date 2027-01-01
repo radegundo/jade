@@ -93,13 +93,13 @@ impl Fight {
     }
 
     pub(super) fn ammo_recipient(&self) -> usize {
-        if self.weapon_slot() != SHRIKE {
+        if rack::is_gun(self.weapon_slot()) {
             return self.weapon_slot();
         }
-        if let Some(last) = self.rack.previous.filter(|&i| i < SHRIKE) {
+        if let Some(last) = self.rack.previous.filter(|&i| rack::is_gun(i)) {
             return last;
         }
-        (0..SHRIKE)
+        rack::guns()
             .min_by_key(|&i| {
                 let reserve = if self.supply.limited {
                     self.supply.reserve[i]

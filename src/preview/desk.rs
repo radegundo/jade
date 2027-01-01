@@ -96,7 +96,7 @@ impl Draw<'_> {
         if page == Page::Quit {
             self.centered(101, "RETURN TO THE DESKTOP", 1, MOON);
         }
-        for i in 0..page.count() {
+        for i in page.rows() {
             let y = page.y(i);
             let selected = row == i;
             let col = if selected { BONE } else { LIGHT };
@@ -349,7 +349,11 @@ impl Draw<'_> {
                     format!(
                         "{}   >   {}",
                         opt.prefs.label(settings::ACTIONS[s.row]),
-                        p.label(j)
+                        if p.rows().any(|r| r == j) {
+                            p.label(j)
+                        } else {
+                            "STORED WEAPON KEY"
+                        }
                     ),
                     "ENTER SWAP",
                 )

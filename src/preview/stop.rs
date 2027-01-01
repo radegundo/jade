@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn real_catch_leaves_a_deliberate_follow_up_after_the_draw_and_retains_the_repair() {
-        for used in [0, 2, 4, 6] {
+        for used in [0, 6] {
             let (map, mut f) = episode::level("nightfall", 0.).unwrap();
             f.ready_blade();
             f.hull = 53;

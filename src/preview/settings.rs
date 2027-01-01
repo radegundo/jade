@@ -73,6 +73,9 @@ pub(super) const ACTIONS: [Action; 24] = [
 pub(super) const SLOTS: [Action; 8] = [
     Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Kestrel,
 ];
+// Clockwise from the top, in zero-based player slots. Keep every profile
+// binding in SLOTS, including the three guns currently out of rotation.
+pub(super) const PLAYABLE: [usize; 5] = [0, 1, 3, 6, 7];
 const HANDS: [Action; 12] = [
     Forward,
     Back,
@@ -87,10 +90,18 @@ const HANDS: [Action; 12] = [
     Use,
     Action::Pause,
 ];
-const ARMORY: [Action; 12] = [
-    Swap, Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Kestrel, Hook, Ability,
-    Retry,
-];
+const ARMORY: [Action; PLAYABLE.len() + 4] = {
+    let mut rows = [Swap; PLAYABLE.len() + 4];
+    let mut i = 0;
+    while i < PLAYABLE.len() {
+        rows[1 + i] = SLOTS[PLAYABLE[i]];
+        i += 1;
+    }
+    rows[1 + i] = Hook;
+    rows[2 + i] = Ability;
+    rows[3 + i] = Retry;
+    rows
+};
 const COLUMNS: [&[Action]; 2] = [&HANDS, &ARMORY];
 pub(super) fn key_cell(row: usize) -> (usize, usize) {
     COLUMNS
@@ -517,11 +528,22 @@ impl Page {
             Audio => TEST_ROW + 1,
             Motion => VIEW_LABELS.len(),
             Mouse => 6,
-            Keys => ACTIONS.len(),
+            Keys => HANDS.len() + ARMORY.len(),
             Practice => drill::YARD + 1,
             Credits => 0,
             Quit => 2,
         }
+    }
+    // Control rows retain their action IDs for binding and conflict dialogs.
+    // Painting, hit testing and navigation must all visit the same subset.
+    pub(super) fn rows(self) -> impl DoubleEndedIterator<Item = usize> {
+        (0..self.count()).map(move |i| {
+            if self == Keys {
+                HANDS.into_iter().chain(ARMORY).nth(i).unwrap() as usize
+            } else {
+                i
+            }
+        })
     }
     pub(super) fn y(self, r: usize) -> i32 {
         match self {
@@ -781,10 +803,9 @@ impl Desk {
             let other = COLUMNS[1 - col];
             self.row = other[row.min(other.len() - 1)] as usize;
         } else {
-            let mut order = HANDS.into_iter().chain(ARMORY);
             let current = if col == 0 { row } else { HANDS.len() + row };
-            let next = (current as i32 + step).rem_euclid(ACTIONS.len() as i32);
-            self.row = order.nth(next as usize).unwrap() as usize;
+            let next = (current as i32 + step).rem_euclid(Keys.count() as i32);
+            self.row = Keys.rows().nth(next as usize).unwrap();
         }
     }
     pub(super) fn take(
@@ -924,9 +945,8 @@ impl Desk {
             }
             return Stay;
         }
-        let total = self.page.count();
         let before = self.row;
-        let hit = (0..total).find(|r| {
+        let hit = self.page.rows().find(|r| {
             let y = self.page.y(*r) as f32;
             if self.page == Keys {
                 let x = key_left(*r) as f32;
@@ -961,7 +981,7 @@ impl Desk {
             } else if tap(Home) {
                 self.row = 0;
             } else if tap(End) {
-                self.row = total - 1;
+                self.row = self.page.rows().next_back().unwrap();
             }
         }
         self.changed &= self.row == before;
@@ -1491,14 +1511,29 @@ mod armory_tests {
         d.show(Keys, None);
         let mut down = ButtonInput::default();
         down.press(ArrowDown);
+        assert_eq!(Keys.count(), 21);
+        assert_eq!(
+            ARMORY,
+            [
+                Swap, Primary, Secondary, Furnace, Trestle, Kestrel, Hook, Ability, Retry
+            ]
+        );
+        assert_eq!(
+            PLAYABLE.map(|s| o.prefs.label(SLOTS[s])),
+            ["1", "2", "4", "7", "8"]
+        );
         for a in HANDS.into_iter().chain(ARMORY) {
             assert_eq!(ACTIONS[d.row], a);
             d.take(&down, &default(), None, &mut o);
         }
         assert_eq!(d.row, 0);
+        d.move_row(-1, false);
+        assert_eq!(d.row, Retry as usize);
+        d.move_row(1, false);
+        assert_eq!(d.row, 0);
         let mut click = ButtonInput::default();
         click.press(MouseButton::Left);
-        for i in 0..ACTIONS.len() {
+        for i in Keys.rows() {
             let top = Keys.y(i) - 5;
             assert!(top >= 85 && top + KEY_ROW_HEIGHT <= 273);
             let text = Keys.label(i).len() + Keys.value(i, &o).len();
@@ -1510,6 +1545,38 @@ mod armory_tests {
                 assert!(d.binding);
                 d.cancel_edit();
             }
+        }
+        for row in ARMORY.len()..HANDS.len() {
+            let point = Vec2::new(500., (90 + KEY_ROW_HEIGHT * row as i32) as f32);
+            d.take(&default(), &click, Some(point), &mut o);
+            assert!(!d.binding);
+        }
+    }
+    #[test]
+    fn stored_weapon_remaps_survive_other_edits_and_need_explicit_swap_confirmation() {
+        let mut o = Options::default();
+        o.prefs.swap_keys(Riveter as usize, Trestle as usize);
+        o.prefs.swap_keys(Reload as usize, Hook as usize);
+        let before = o.prefs;
+        assert_eq!(before.label(Riveter), "7");
+        let mut d = Desk::default();
+        d.show(Keys, None);
+        d.row = Kestrel as usize;
+        let press = |d: &mut Desk, o: &mut Options, code| {
+            let mut keys = ButtonInput::default();
+            keys.press(code);
+            d.take(&keys, &default(), None, o);
+        };
+        for confirm in [false, true] {
+            press(&mut d, &mut o, Enter);
+            press(&mut d, &mut o, Digit7);
+            assert_eq!(d.conflict, Some(Riveter as usize));
+            assert_eq!(o.prefs, before);
+            press(&mut d, &mut o, if confirm { Enter } else { Escape });
+            assert_eq!(o.prefs.label(Kestrel), if confirm { "7" } else { "8" });
+            assert_eq!(o.prefs.label(Riveter), if confirm { "8" } else { "7" });
+            assert_eq!(o.prefs.label(Trestle), "3");
+            assert_bijection(o.prefs);
         }
     }
     #[test]

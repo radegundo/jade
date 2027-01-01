@@ -345,7 +345,7 @@ impl Fight {
             }
             let mut add = 0;
             // Each crate feeds the held gun and the driest other magazine.
-            let needy = (0..SHRIKE)
+            let needy = rack::guns()
                 .filter(|&j| j != feed)
                 .min_by_key(|&j| {
                     u16::from(s.mag[j] + if s.limited { s.reserve[j] } else { 0 }) * 100
@@ -582,6 +582,36 @@ mod tests {
         }
     }
     #[test]
+    fn sword_dodges_and_crates_ignore_even_empty_stored_magazines() {
+        for limited in [false, true] {
+            let (m, mut f, p) = run();
+            f.ready_blade();
+            f.rack.previous = Some(2);
+            f.supply.limited = limited;
+            f.supply.reserve.fill(0);
+            for i in [2, 4, 5] {
+                f.supply.mag[i] = 0;
+            }
+            f.supply.mag[6] = 1;
+            assert_eq!(f.ammo_recipient(), 6);
+            f.pay_dodge(p.extend(crate::EYE_OFFSET));
+            assert_eq!(f.supply.mag[6], CLIP[6]);
+            f.rack.previous = Some(1);
+            f.supply.mag[1] = 0;
+            f.supply.mag[3] = 1;
+            let pos = f.supply.crates[0].unwrap();
+            f.supplies(&m, pos + Vec3::Z * crate::EYE_OFFSET);
+            assert_eq!(f.supply.collected, 1);
+            for i in [1, 3] {
+                assert_eq!(f.supply.mag[i], CLIP[i]);
+                assert_eq!(f.supply.reserve[i], if limited { CLIP[i] } else { 0 });
+            }
+            for i in [2, 4, 5] {
+                assert_eq!((f.supply.mag[i], f.supply.reserve[i]), (0, 0));
+            }
+        }
+    }
+    #[test]
     fn every_magazine_obeys_reserve_reload_and_swap_cancel() {
         let (m, _, p) = run();
         let eye = p.extend(crate::EYE_OFFSET);
@@ -610,7 +640,7 @@ mod tests {
             f.supply.reserve[i] = 2;
             f.supply.reload = true;
             f.supplies(&m, eye);
-            f.choose_slot((i + 1) % 8);
+            f.choose_slot(SHRIKE);
             assert_eq!(
                 (f.supply.mag[i], f.supply.reserve[i], f.supply.loading),
                 (1, 2, 0)

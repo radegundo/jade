@@ -80,12 +80,10 @@ impl Draw<'_> {
                     (BLACK, 116)
                 } else {
                     let p = Vec2::new(dx as f32, dy as f32);
-                    let a = p.x.atan2(-p.y) / std::f32::consts::FRAC_PI_4;
-                    let edge = (a - a.round()).abs();
+                    let (sector, edge) = wheel::sector(p);
                     if edge > 0.467 {
                         continue;
                     }
-                    let sector = (a.round() as i32).rem_euclid(8) as usize;
                     let selected = sector == choice;
                     if rr >= 62 * 62 {
                         if selected { (BONE, 249) } else { (BRONZE, 173) }
@@ -103,7 +101,8 @@ impl Draw<'_> {
                 self.0[k..k + 4].copy_from_slice(&color);
             }
         }
-        for (i, &item) in settings::SLOTS.iter().enumerate() {
+        for i in settings::PLAYABLE {
+            let item = settings::SLOTS[i];
             let axis = wheel::vector(i);
             let xy = |r: f32| AT + (axis * r).round().as_ivec2();
             let at = xy(47.);
@@ -192,10 +191,11 @@ mod tests {
         let mut wheel = wheel::Wheel::default();
         for palette in EDITIONS {
             for big in [false, true] {
-                for slot in 0..8 {
+                for (n, slot) in settings::PLAYABLE.into_iter().enumerate() {
                     pixels.fill(0);
                     wheel.preview = Some(slot);
-                    Draw(&mut pixels, palette, big).armory(&wheel, (slot + 1) % 8, &default());
+                    let current = settings::PLAYABLE[(n + 1) % settings::PLAYABLE.len()];
+                    Draw(&mut pixels, palette, big).armory(&wheel, current, &default());
                     let pix = pixels.as_chunks::<4>().0;
                     let mut area = 0;
                     let mut clear = 0;
@@ -211,7 +211,7 @@ mod tests {
                     }
                     assert!(area <= W * H * 6 / 100 && area > 11000);
                     assert!(clear * 100 > area * 54, "{area} covered, {clear} clear");
-                    for i in 0..8 {
+                    for i in settings::PLAYABLE {
                         let spot = AT
                             + (wheel::vector(i) * 52. + wheel::vector(i).perp() * 17.)
                                 .round()

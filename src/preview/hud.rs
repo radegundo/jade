@@ -366,7 +366,8 @@ impl Draw<'_> {
                 self.rect(x - 16, y - 6, 10, 2, metal);
                 self.disk(x + 4, y, 9, face);
                 for j in 0..8 {
-                    let radial = wheel::vector(j);
+                    let (dx, dy) = (j as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                    let radial = Vec2::new(dx, -dy);
                     let tooth = |r: f32, w: f32| {
                         let v = pt(4, 0) + (radial * r + radial.perp() * w).round().as_ivec2();
                         (v.x, v.y)

@@ -1,26 +1,42 @@
 //! One decision per real input frame, independent of the combat clock.
 //! Hold the swap binding to preview a weapon. Only releasing commits it.
 use super::{
-    settings::{Action::Swap, Prefs, SLOTS},
+    settings::{Action::Swap, PLAYABLE, Prefs, SLOTS},
     *,
 };
 use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollUnit};
-use std::f32::consts::FRAC_PI_4;
+use std::f32::consts::TAU;
 
 const HOLD: f64 = 0.170;
-const STEP: f32 = FRAC_PI_4;
+const STEP: f32 = TAU / PLAYABLE.len() as f32;
 pub(super) const ROLES: [&str; 8] = [
     "GREATSWORD",
     "TWIN SHOTGUN",
     "SPIKE REPEATER",
-    "HEAVY ROCKET",
+    "ROCKET LAUNCHER",
     "CHAIN LIGHTNING",
     "RICOCHET DISCS",
-    "PIERCING RAIL",
+    "SNIPER RIFLE",
     "REVOLVER",
 ];
+fn index(slot: usize) -> usize {
+    PLAYABLE
+        .iter()
+        .position(|&s| s == slot)
+        .expect("playable slot")
+}
+fn wrap(i: i32) -> usize {
+    PLAYABLE[i.rem_euclid(PLAYABLE.len() as i32) as usize]
+}
+// Draw and aim in the same angular coordinates. Keep the stable player slot
+// in previews and decisions, including after scrolling across a skipped key.
+pub(super) fn sector(p: Vec2) -> (usize, f32) {
+    let angle = p.x.atan2(-p.y) / STEP;
+    let nearest = angle.round();
+    (wrap(nearest as i32), (angle - nearest).abs())
+}
 pub(super) fn vector(slot: usize) -> Vec2 {
-    let (x, y) = (slot as f32 * STEP).sin_cos();
+    let (x, y) = (index(slot) as f32 * STEP).sin_cos();
     Vec2::new(x, -y)
 }
 
@@ -56,9 +72,9 @@ impl Input {
             // RMB is itself a possible binding for the wheel.
             cancel: buttons.just_pressed(MouseButton::Right)
                 && !(pressed && pref.label(Swap) == "RMB"),
-            direct: SLOTS
-                .iter()
-                .position(|&a| pref.read(a, keys, buttons, true))
+            direct: PLAYABLE
+                .into_iter()
+                .find(|&slot| pref.read(SLOTS[slot], keys, buttons, true))
                 .or_else(|| {
                     pref.read(settings::Action::DrawBlade, keys, buttons, true)
                         .then_some(0)
@@ -141,8 +157,7 @@ impl Wheel {
         } else if reach < 16. {
             return;
         }
-        let angle = self.cursor.x.atan2(-self.cursor.y);
-        self.preview = Some(((angle / STEP).round() as i32).rem_euclid(8) as usize);
+        self.preview = Some(sector(self.cursor).0);
     }
     pub(super) fn step(&mut self, input: Input, current: usize, previous: usize) -> Decision {
         let mut out = Decision::default();
@@ -161,10 +176,10 @@ impl Wheel {
         self.open =
             was_open || (input.down && self.start.is_some_and(|t| input.now - t >= HOLD - 1e-9));
         let scroll = self.scroll.turn(&input);
-        let target = input.direct.or_else(|| {
+        let target = input.direct.filter(|s| PLAYABLE.contains(s)).or_else(|| {
             scroll.map(|offset| {
                 let from = self.preview.unwrap_or(current);
-                (from as i32 + offset).rem_euclid(8) as usize
+                wrap(index(from) as i32 + offset)
             })
         });
         if self.open {
@@ -185,7 +200,11 @@ impl Wheel {
             // A direct choice while Q is still pending consumes the tap.
             self.start = None;
             out.pick = (slot != current).then_some(slot);
-        } else if !input.down && self.start.take().is_some() && previous != current {
+        } else if !input.down
+            && self.start.take().is_some()
+            && previous != current
+            && PLAYABLE.contains(&previous)
+        {
             out.pick = Some(previous);
         }
         out
@@ -215,23 +234,91 @@ mod tests {
         Input { now, ..default() }
     }
     #[test]
+    fn five_equal_sectors_start_at_twelve_and_follow_the_mouse_clockwise() {
+        let order = [0, 1, 3, 6, 7];
+        for (i, slot) in order.into_iter().enumerate() {
+            for offset in [-35., 0., 35.] {
+                let angle = (i as f32 * 72. + offset).to_radians();
+                let axis = Vec2::new(angle.sin(), -angle.cos());
+                if offset == 0. {
+                    assert!(axis.distance(vector(slot)) < 1e-5);
+                }
+                let mut w = Wheel::default();
+                w.aim(axis * 40.);
+                assert_eq!(w.preview, Some(slot));
+            }
+        }
+    }
+    #[test]
+    fn scroll_skips_stored_slots_both_in_play_and_on_the_open_dial() {
+        for (lines, route) in [(-1., [1, 3, 6, 7, 0]), (1., [7, 6, 3, 1, 0])] {
+            let mut closed = Wheel::default();
+            let mut open = Wheel::default();
+            open.step(hold(0., Vec2::ZERO), 0, 7);
+            let mut current = 0;
+            for (n, slot) in route.into_iter().enumerate() {
+                let t = 0.2 + n as f64 * 0.01;
+                let turn = Input {
+                    lines,
+                    ..release(t)
+                };
+                assert_eq!(closed.step(turn, current, 7).pick, Some(slot));
+                current = slot;
+                let turn = Input {
+                    lines,
+                    ..hold(t, Vec2::ZERO)
+                };
+                assert_eq!(open.step(turn, 0, 7).pick, None);
+                assert_eq!(open.preview, Some(slot));
+            }
+            assert_eq!(open.step(release(0.3), 0, 7).pick, None);
+        }
+    }
+    #[test]
+    fn remapping_moves_the_playable_binding_without_waking_a_stored_gun() {
+        use KeyCode::*;
+        let mut prefs = Prefs::default();
+        let direct = |p, key| {
+            let mut keys = ButtonInput::default();
+            keys.press(key);
+            Input::read(p, &keys, &default(), Vec2::ZERO, None, 0.).direct
+        };
+        for (i, key) in [
+            Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert_eq!(direct(prefs, key), PLAYABLE.contains(&i).then_some(i));
+        }
+        for (stored, key) in [(2, Digit3), (4, Digit5), (5, Digit6)] {
+            prefs.swap_keys(SLOTS[3] as usize, SLOTS[stored] as usize);
+            let saved = serde_json::to_vec(&prefs).unwrap();
+            let copy: Prefs = serde_json::from_slice(&saved).unwrap();
+            assert_eq!(direct(copy, key), Some(3));
+            assert_eq!(direct(copy, Digit4), None);
+            assert_eq!(copy.label(SLOTS[stored]), "4");
+            prefs = Prefs::default();
+        }
+    }
+    #[test]
     fn tap_previous_is_distinct_from_holding_in_place() {
         for now in [0.01, 0.169, 0.17, 0.31, 1.2] {
             let mut w = Wheel::default();
-            let start = w.step(hold(0., Vec2::X * 180.), 2, 3);
+            let start = w.step(hold(0., Vec2::X * 180.), 1, 3);
             assert!(!start.block && start.pick.is_none());
-            let up = w.step(release(now), 2, 3);
+            let up = w.step(release(now), 1, 3);
             assert_eq!(up.pick, Some(3));
             assert!(!up.block && !up.slow);
             assert!(!w.active());
-            assert_eq!(w.step(release(now + 0.01), 2, 3).pick, None);
+            assert_eq!(w.step(release(now + 0.01), 1, 3).pick, None);
         }
         for now in [0.17, 0.31, 1.2] {
             let mut w = Wheel::default();
-            w.step(hold(0., Vec2::ZERO), 2, 3);
-            let held = w.step(hold(now, Vec2::ZERO), 2, 3);
+            w.step(hold(0., Vec2::ZERO), 1, 3);
+            let held = w.step(hold(now, Vec2::ZERO), 1, 3);
             assert!(held.slow && held.block && w.active());
-            let up = w.step(release(now + 0.01), 2, 3);
+            let up = w.step(release(now + 0.01), 1, 3);
             assert!(up.block && !up.slow && up.pick.is_none());
             assert!(!w.active());
         }
@@ -244,10 +331,11 @@ mod tests {
     }
     #[test]
     fn late_release_cannot_open_an_unseen_wheel_or_override_a_direct_pick() {
-        for slot in 0..8 {
+        for slot in PLAYABLE {
             for gap in [0.001, 0.17, 0.41] {
                 let mut w = Wheel::default();
-                let (from, last) = ((slot + 1) % 8, (slot + 3) % 8);
+                let i = index(slot) as i32;
+                let (from, last) = (wrap(i + 1), wrap(i + 3));
                 w.step(hold(0., Vec2::ZERO), from, last);
                 w.step(hold(0.162, vector(slot) * 55.), from, last);
                 let mut input = release(0.162 + gap);
@@ -267,9 +355,9 @@ mod tests {
     }
     #[test]
     fn all_directions_select_on_release_only() {
-        for slot in 0..8 {
+        for slot in PLAYABLE {
             let mut w = Wheel::default();
-            let from = (slot + 1) % 8;
+            let from = wrap(index(slot) as i32 + 1);
             w.step(hold(0., Vec2::ZERO), from, slot);
             let d = w.step(hold(0.17, vector(slot) * 28.), from, slot);
             assert!(d.block && d.slow && d.pick.is_none());
@@ -286,11 +374,11 @@ mod tests {
         assert_eq!(w.preview, None);
         w.aim(Vec2::new(0., -27.));
         assert_eq!(w.preview, Some(0));
-        w.aim(Vec2::new(18., 0.)); // 24 degrees
+        w.aim(Vec2::new(32., 0.)); // 39 degrees, inside the extra five
         assert_eq!(w.preview, Some(0));
         w.aim(Vec2::new(6., 0.));
         assert_eq!(w.preview, Some(1));
-        w.aim(Vec2::new(-20., 30.));
+        w.aim(Vec2::new(-34., 30.));
         assert!(w.preview.is_some());
         w.aim(Vec2::new(-4., 10.));
         assert_eq!(w.preview, None);
@@ -300,8 +388,8 @@ mod tests {
         for now in [0.01, 0.2] {
             for mode in 0..3 {
                 let mut w = Wheel::default();
-                w.step(hold(0., Vec2::ZERO), 2, 0);
-                w.step(hold(now, Vec2::X * 30.), 2, 0);
+                w.step(hold(0., Vec2::ZERO), 1, 0);
+                w.step(hold(now, Vec2::X * 30.), 1, 0);
                 if mode == 0 {
                     w.cancel();
                 } else {
@@ -311,12 +399,12 @@ mod tests {
                             cancel: mode == 2,
                             ..release(now + 0.01)
                         },
-                        2,
+                        1,
                         0,
                     );
                     assert!(d.block && d.pick.is_none() && d.consume_escape == (mode == 1));
                 }
-                assert_eq!(w.step(release(now + 0.02), 2, 0).pick, None);
+                assert_eq!(w.step(release(now + 0.02), 1, 0).pick, None);
                 assert!(!w.active());
             }
         }
@@ -354,17 +442,17 @@ mod tests {
     fn direct_then_release_and_scroll_then_release_cannot_double_switch() {
         for time in [0.03, 0.3] {
             let mut w = Wheel::default();
-            w.step(hold(0., Vec2::ZERO), 2, 0);
+            w.step(hold(0., Vec2::ZERO), 1, 0);
             let d = w.step(
                 Input {
                     direct: Some(6),
                     lines: -1.,
                     ..hold(time, Vec2::ZERO)
                 },
-                2,
+                1,
                 0,
             );
-            let end = w.step(release(time + 0.01), 2, 0);
+            let end = w.step(release(time + 0.01), 1, 0);
             assert_eq!(d.pick.into_iter().chain(end.pick).collect::<Vec<_>>(), [6]);
         }
     }

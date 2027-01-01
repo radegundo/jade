@@ -7,6 +7,7 @@ const TICKS: u8 = 20;
 pub(super) struct Exposure {
     pub ticks: u8,
     pub count: usize,
+    pub cut: f32,
     pub sites: [Vec3; tool::PELLETS],
 }
 
@@ -27,6 +28,7 @@ impl Reel {
         let mut impact = Exposure {
             ticks: 0,
             count: sites.len(),
+            cut: 0.,
             sites: [Vec3::ZERO; tool::PELLETS],
         };
         impact.sites[..sites.len()].copy_from_slice(sites);
@@ -135,7 +137,7 @@ impl View {
                         continue;
                     }
                     n += 1;
-                    self.image[n] = Vec4::new(q.x, q.y, 0., 0.);
+                    self.image[n] = Vec4::new(q.x, q.y, s.cut, 0.);
                 }
                 if n != 0 {
                     self.image[0] = Vec4::new(

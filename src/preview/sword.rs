@@ -178,6 +178,9 @@ impl Fight {
             let hp = self.hp[i];
             self.hit_machine(i, point, eye, if to.length() < 4.9 { 4 } else { 3 });
             if self.hp[i] < hp {
+                if let Some(hold) = &mut self.wreck.stills[i] {
+                    hold.cut = if rising { 1. } else { -1. };
+                }
                 self.supply.pin[i] = self.supply.pin[i].max(0.18);
                 connected = true;
                 for s in [-1., 1.] {

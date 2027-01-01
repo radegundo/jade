@@ -479,6 +479,28 @@ fn shrike_rejects_rear_distant_and_occluded_targets() {
 }
 
 #[test]
+fn overkill_remembers_the_edge_direction_even_after_recovery() {
+    let map = boiler();
+    for rising in [false, true] {
+        let mut f = armed(SHRIKE);
+        let p = eye(50., 50.);
+        f.centers[0] = eye(54., 50.);
+        f.trigger = true;
+        if rising {
+            f.sword.frame = 37;
+        }
+        for _ in 0..=11 {
+            f.sweep(&map, p, forward());
+            f.trigger = false;
+        }
+        f.sword.cancel();
+        let held = f.wreck.stills[0].unwrap();
+        assert_eq!(held.count, 1);
+        assert_eq!(held.cut, if rising { 1. } else { -1. });
+    }
+}
+
+#[test]
 fn parry_takes_priority_even_on_the_contact_tick_and_cannot_double_hit() {
     let map = boiler();
     let mut f = armed(SHRIKE);

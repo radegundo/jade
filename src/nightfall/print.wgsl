@@ -302,9 +302,29 @@ fn overprint(frame:vec4<f32>, p:vec2<i32>, step:i32, size:vec2<i32>, cell:vec2<u
         if hot>1.3 {ink=plate.night[13u].rgb;}
         if rim {ink=plate.night[15u].rgb;}
     }
+    let cut=plate.wreck[1].z;
+    if cut!=0.0 {
+        // Carry the cut through the frozen outline in its actual direction.
+        let axis=normalize(vec2<f32>(1.0,0.72))*cut;
+        let delta=(film-centre)*180.0;
+        let along=dot(delta,axis);
+        let across=dot(delta,vec2<f32>(-axis.y,axis.x));
+        let reach=125.0*smoothstep(0.0,0.65,v.y)-22.0;
+        let width=(1.0-smoothstep(35.0,110.0,abs(along)))*(2.2-1.6*v.y);
+        if along<reach && abs(across)<width {
+            ink=plate.night[select(0u,23u,along>reach-34.0 || v.y<0.44)].rgb;
+        } else if along<reach && abs(across+2.7)<width*0.39 {
+            ink=plate.night[22u].rgb;
+        } else if abs(along-reach)<0.72 && abs(across)<7.0*width {
+            ink=plate.night[15u].rgb;
+        }
+        return ink;
+    }
     let count=u32(v.z);
     for(var j=0u; j<count; j++) {
-        let t=v.y-0.055-0.77*f32(j)/v.z;
+        // Nine pellets fit nine separate 60 Hz beats after the first frame.
+        let start=select((1.0+f32(j))/(1.0+v.z),0.055,count==1u);
+        let t=v.y-start;
         if t<0.0 {break;}
         let hit=plate.wreck[1u+j].xy;
         let delta=(film-hit)*180.0;

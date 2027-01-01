@@ -2,6 +2,8 @@
 //! so even the fastest hop still hits walls and trips the right pressure plates.
 use super::*;
 
+const AIR_FOCUS: f64 = 1.20;
+const FOCUS_RATE: f64 = 0.32;
 const GRAVITY: f32 = 56.;
 const TAKEOFF: f32 = 17.5;
 const BUFFER: u8 = 14;
@@ -17,6 +19,7 @@ pub(super) struct Flight {
     crouch: f32,
     lift: u8,
     pub(super) jumped_twice: bool,
+    focus_used: f64,
     down: bool,
     skid_requested: bool,
     remaining: u8,
@@ -45,6 +48,9 @@ impl Flight {
     }
     pub(super) fn airborne(&self) -> bool {
         self.height > 0. || self.up > 0.
+    }
+    pub(super) fn focus_left(&self) -> f32 {
+        (1. - self.focus_used / AIR_FOCUS).clamp(0., 1.) as f32
     }
     pub(super) fn sliding(&self) -> bool {
         self.remaining > 0 || self.wall != Vec2::ZERO
@@ -135,6 +141,7 @@ impl Flight {
                 self.wall = Vec2::ZERO;
                 self.grace = LANDING;
                 self.jumped_twice = false;
+                self.focus_used = 0.;
             }
         }
     }
@@ -210,6 +217,28 @@ impl Flight {
     }
 }
 impl Fight {
+    /// Spend real seconds only while looking through live glass. A partial
+    /// last frame returns to normal speed for the remainder of that frame.
+    pub(super) fn combat_delta(&mut self, real: f64, wheel: bool) -> f64 {
+        if self.paused {
+            return 0.;
+        }
+        let dt = real.clamp(0., 0.25);
+        if wheel {
+            return dt * 0.18;
+        }
+        let rate = self.supply.slow();
+        if self.flight.airborne() && self.scoped() && self.supply.aim_held {
+            let time = (AIR_FOCUS - self.flight.focus_used).clamp(0., dt);
+            self.flight.focus_used += time;
+            if self.flight.focus_used + 1e-8 >= AIR_FOCUS {
+                self.flight.focus_used = AIR_FOCUS;
+            }
+            return time * rate.min(FOCUS_RATE) + (dt - time) * rate;
+        }
+        dt * rate
+    }
+
     // Contact comes from the live projectile, including the remote fuse.
     // Test cover from the air side of the impact: starting inside a wall
     // would reject even a point-blank blast on the player's own side.
@@ -332,6 +361,7 @@ impl Fight {
                 f.wall = Vec2::ZERO;
                 f.grace = LANDING;
                 f.jumped_twice = false;
+                f.focus_used = 0.;
                 f.skid_requested = f.down;
                 f.spring = (v.abs() / 18.).min(1.);
                 if v < -4. {
@@ -559,6 +589,68 @@ mod tests {
             assert!(f.flight.jumped_twice && f.flight.up > 14.);
         }
     }
+    #[test]
+    fn airborne_scope_is_a_real_time_budget_not_a_toggle_bonus() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        for hz in [30, 60, 120, 240] {
+            let mut f = Fight::default();
+            f.rack.mounted = 6;
+            f.rack.draw = 6;
+            f.supply.braced = supply::SETTLE;
+            f.supply.aim_held = true;
+            let dt = 1. / hz as f64;
+            assert_eq!(f.combat_delta(dt, false), dt);
+            f.flight.input(true, false, false);
+            f.vertical_step(&map, SPAWN, control(Vec2::ZERO));
+            for _ in 0..hz / 2 {
+                assert!((f.combat_delta(dt, false) - dt * FOCUS_RATE).abs() < 1e-8);
+            }
+            let left = f.flight.focus_left();
+            assert!((left - 7. / 12.).abs() < 1e-5);
+            f.supply.aim_held = false;
+            assert_eq!(f.combat_delta(dt, false), dt);
+            f.supply.aim_held = true;
+            f.paused = true;
+            assert_eq!(f.combat_delta(dt, false), 0.);
+            f.paused = false;
+            assert_eq!(f.combat_delta(dt, true), dt * 0.18);
+            f.flight.input(true, false, false);
+            f.vertical_step(&map, SPAWN, control(Vec2::ZERO));
+            f.burst_impulse(Vec2::X);
+            assert_eq!(f.flight.focus_left(), left);
+            for _ in 0..7 * hz / 10 {
+                f.combat_delta(dt, false);
+            }
+            assert_eq!(f.flight.focus_left(), 0.);
+            assert_eq!(f.combat_delta(dt, false), dt);
+            assert!(f.scoped());
+            for _ in 0..110 {
+                f.vertical_step(&map, SPAWN, control(Vec2::ZERO));
+            }
+            assert_eq!(f.flight.focus_left(), 1.);
+            assert!(!f.flight.airborne());
+        }
+    }
+
+    #[test]
+    fn focus_ends_mid_frame_and_never_multiplies_a_dodge_slowdown() {
+        let mut f = Fight::default();
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        f.flight.height = 1.;
+        f.supply.aim_held = true;
+        f.supply.braced = 0.07;
+        f.supply.focus = 0.05;
+        assert!((f.combat_delta(0.1, false) - 0.032).abs() < 1e-6);
+        f.supply.focus = 0.;
+        f.flight.focus_used = AIR_FOCUS - 0.01;
+        assert!((f.combat_delta(0.02, false) - 0.0132).abs() < 1e-7);
+        f.flight.focus_used = 0.;
+        f.supply.braced = 0.;
+        assert_eq!(f.combat_delta(0.02, false), 0.02);
+        assert_eq!(f.flight.focus_left(), 1.);
+    }
+
     #[test]
     fn bunny_hops_reward_landing_edges_and_do_not_repeat_on_hold() {
         let (map, _) = episode::level("nightfall", 0.).unwrap();

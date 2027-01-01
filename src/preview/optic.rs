@@ -6,6 +6,34 @@ const X: i32 = W / 2;
 const Y: i32 = H / 2;
 
 impl Draw<'_> {
+    fn focus_ring(&mut self, left: f32, large: bool) {
+        // A turned brass annulus with four scribed quarter marks. Pixel
+        // centres match the optical axis between the same four sight pixels.
+        let radius = if large { 62 } else { 54 };
+        let width = if large { 3. } else { 2. };
+        for y in -radius - 4..radius + 4 {
+            for x in -radius - 4..radius + 4 {
+                let v = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                let d = (v.length() - radius as f32).abs();
+                if d >= width + 1. {
+                    continue;
+                }
+                let angle = v.x.atan2(-v.y).rem_euclid(std::f32::consts::TAU);
+                let tick = v.x.abs().min(v.y.abs()) < 1.;
+                let live = angle < left * std::f32::consts::TAU;
+                let ink = if tick || d >= width {
+                    BLACK
+                } else if live {
+                    if d < width - 1. { BONE } else { press::HONEY }
+                } else if d < 0.65 {
+                    EDGE
+                } else {
+                    continue;
+                };
+                self.rect(X + x, Y + y, 1, 1, ink);
+            }
+        }
+    }
     pub(super) fn optic(&mut self, f: &Fight, opt: &Options) {
         // Sample pixel centres on both sides of the optical axis. Draw only
         // the exposed spans of each ring, leaving the glass transparent.
@@ -112,6 +140,9 @@ impl Draw<'_> {
             self.rect(X + shoulder, Y - 2, 14, 4, BLACK);
             self.rect(X + shoulder, Y - 1, 14, 2, press::LIVERY);
         }
+        if f.flight.airborne() && f.supply.aim_held && f.scoped() {
+            self.focus_ring(f.flight.focus_left(), opt.prefs.large_sight);
+        }
         let r = if opt.prefs.large_sight { 2 } else { 1 };
         self.rect(X - r - 1, Y - r - 1, 2 * r + 2, 2 * r + 2, BLACK);
         self.rect(X - r, Y - r, 2 * r, 2 * r, BONE);
@@ -123,6 +154,38 @@ impl Draw<'_> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn countdown_is_centered_drains_clockwise_and_leaves_the_aim_point_untouched() {
+        for palette in EDITIONS {
+            for large in [false, true] {
+                let mut counts = vec![];
+                for left in [1., 0.75, 0.5, 0.25, 0.] {
+                    let mut pixels = vec![0u8; (W * H * 4) as usize];
+                    Draw(&mut pixels, palette, large).focus_ring(left, large);
+                    let mut count = 0;
+                    for (i, &ink) in pixels.as_chunks::<4>().0.iter().enumerate() {
+                        if ink[3] == 0 {
+                            continue;
+                        }
+                        let x = (i as i32 % W - X) as f32 + 0.5;
+                        let y = (i as i32 / W - Y) as f32 + 0.5;
+                        let r = if large { 62. } else { 54. };
+                        assert!((x.hypot(y) - r).abs() < 4.);
+                        if ink == palette.rgba(BONE) {
+                            count += 1;
+                            if left == 0.5 {
+                                assert!(x > 0.);
+                            }
+                        }
+                    }
+                    counts.push(count);
+                }
+                let q = counts[0] / 4;
+                assert!(q > 40);
+                assert_eq!(counts, vec![4 * q, 3 * q, 2 * q, q, 0]);
+            }
+        }
+    }
     #[test]
     fn optic_leaves_live_glass_and_one_center_mark_in_every_palette() {
         let f = Fight::default();

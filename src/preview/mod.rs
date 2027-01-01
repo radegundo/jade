@@ -1162,8 +1162,8 @@ pub(super) fn play(
         hold: !f.locked && held(Fire),
     };
     let mut p = player.translation.xy();
-    let speed = if wheel.slow { 0.18 } else { f.supply.slow() };
-    f.advance_frame(clock.delta_secs_f64() * speed, &map, &mut p, c, &options);
+    let dt = f.combat_delta(clock.delta_secs_f64(), wheel.slow);
+    f.advance_frame(dt, &map, &mut p, c, &options);
     player.translation = p.extend(0.);
 }
 

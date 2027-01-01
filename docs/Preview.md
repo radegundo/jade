@@ -65,7 +65,7 @@ Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the 
 | 7 | Trestle | Hold to use the 3× scope. Release to lower it. The bolt cycles in view after a shot. Keep holding to aim again. The brass marks count remaining rounds. |
 | 8 | Bellows | Kick backward to make space |
 
-With Trestle, hold aim in midair to slow combat to 32% speed. The ring around the crosshair shows how much of your 1.2 seconds is left. Release to save it. A second jump, dash or new press cannot refill it. Land to recharge.
+With Trestle, hold aim in midair to slow combat to 32% speed. The ring around the crosshair shows how much of your 1.2 seconds is left. A settled scope tightens the airborne spread while the ring lasts. Release to save it. A second jump, dash or new press cannot refill it. Land to recharge.
 
 Stop and let the sight close for a precise shot. The gap widens when you run, slide or jump. Hip fire is quickest and least accurate. A single round can pass through several exposed machines. A high metal ding confirms that Trestle hit an exposed head or sensor and dealt damage. Armor, body hits and misses stay quiet.
 

@@ -242,8 +242,16 @@ fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
     let moving = f.rifle_spread();
     assert!(moving > 0.);
     f.flight.height = 0.5;
-    let jumping = f.rifle_spread();
-    assert!(jumping > moving);
+    let focused = f.rifle_spread();
+    assert!(focused > 0. && focused < moving);
+    f.supply.aim_held = false;
+    assert!(f.rifle_spread() > moving);
+    f.supply.aim_held = true;
+    for _ in 0..5 {
+        f.combat_delta(0.25, false);
+    }
+    assert_eq!(f.flight.focus_left(), 0.);
+    assert!(f.rifle_spread() > moving);
     f.flight.height = 0.;
     let from = eye(39., 29.);
     let mut pos = from.xy();

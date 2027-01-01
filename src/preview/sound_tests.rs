@@ -1204,7 +1204,7 @@ fn penetrating_socket_hits_are_audible_after_the_report_and_apart() {
         .filter(|x| x.kind == Crown)
         .map(|x| x.offset)
         .collect();
-    assert_eq!(bells, [5 * 400, 13 * 400]);
+    assert_eq!(bells, [9 * 400, 17 * 400]);
     assert_ne!(Crown.samples(0), Plate.samples(0));
     assert_ne!(Crown.samples(0), Clear.samples(0));
 }

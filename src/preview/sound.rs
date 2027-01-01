@@ -216,7 +216,7 @@ impl Sound {
             Rail => 0.645,
             Kiln => 0.76,
             Plate => 0.228,
-            Crown => 0.42,
+            Crown => 0.485,
             Wall => 0.16,
             Shatter => 0.42,
             Collapse => 0.425,
@@ -565,7 +565,7 @@ impl Director {
                     Cue::Headshot => {
                         // Let the muzzle transient clear first. Split a
                         // penetrating multi-hit into distinct contacts.
-                        p.add(Crown, tick.saturating_add(5 + rings * 8), 0., 1., 0);
+                        p.add(Crown, tick.saturating_add(9 + rings * 8), 0., 1., 0);
                         rings = (rings + 1).min(2);
                     }
                     Cue::Choir(pair) => {

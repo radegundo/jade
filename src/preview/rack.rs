@@ -645,11 +645,7 @@ impl Fight {
             return 0.;
         }
         let loose = 1. - ease(self.supply.braced / supply::SETTLE);
-        let movement = if self.flight.airborne()
-            && self.scoped()
-            && self.supply.aim_held
-            && self.flight.focus_left() > 0.
-        {
+        let movement = if self.focus_ring() && self.flight.focus_left() > 0. {
             // A settled sight during the brass arc should reward lining
             // up a moving eye. Ordinary jumping spread returns at zero.
             0.002 + 0.027 * loose

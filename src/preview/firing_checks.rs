@@ -242,6 +242,11 @@ fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
     let moving = f.rifle_spread();
     assert!(moving > 0.);
     f.flight.height = 0.5;
+    assert!(f.rifle_spread() > moving);
+    f.release_scope();
+    f.begin_scope();
+    f.supply.braced = supply::SETTLE;
+    f.combat_delta(0.15, false);
     let focused = f.rifle_spread();
     assert!(focused > 0. && focused < moving);
     f.supply.aim_held = false;
@@ -887,8 +892,9 @@ fn a_scoped_press_retains_its_line_across_a_render_frame_without_a_tick() {
     let map = boiler();
     let mut f = armed(TRESTLE);
     f.supply.braced = supply::SETTLE;
-    f.supply.aim_held = true;
     f.flight.height = 1.;
+    f.begin_scope();
+    f.combat_delta(0.15, false);
     f.press_fire(Vec3::X);
     let sample = f.aimed_trigger.unwrap();
     let mut p = SPAWN;

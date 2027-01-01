@@ -40,6 +40,7 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | --- | --- |
 | Move and aim | WASD and mouse |
 | Fire / weapon ability | Left click / right click |
+| Airborne scope | With Trestle, jump first and then hold right click. The ring starts 150 ms after takeoff. Holding aim before the jump keeps normal speed. |
 | Reload | R. Switch weapons to cancel. |
 | Switch weapons | 1–8 or scroll. Tap Q for the last gun or hold Q for the wheel. |
 | Parry | E or the rear mouse thumb button |

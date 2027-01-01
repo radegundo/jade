@@ -3,6 +3,7 @@
 use super::*;
 
 const AIR_FOCUS: f64 = 1.20;
+const LIFT_DELAY: f64 = 0.15;
 const FOCUS_RATE: f64 = 0.32;
 const GRAVITY: f32 = 56.;
 const TAKEOFF: f32 = 17.5;
@@ -20,6 +21,8 @@ pub(super) struct Flight {
     lift: u8,
     pub(super) jumped_twice: bool,
     focus_used: f64,
+    takeoff_age: f64,
+    pub(super) aimed_aloft: bool,
     down: bool,
     skid_requested: bool,
     remaining: u8,
@@ -48,6 +51,12 @@ impl Flight {
     }
     pub(super) fn airborne(&self) -> bool {
         self.height > 0. || self.up > 0.
+    }
+    fn landed(&mut self) {
+        self.jumped_twice = false;
+        self.focus_used = 0.;
+        self.takeoff_age = 0.;
+        self.aimed_aloft = false;
     }
     pub(super) fn focus_left(&self) -> f32 {
         (1. - self.focus_used / AIR_FOCUS).clamp(0., 1.) as f32
@@ -140,8 +149,7 @@ impl Flight {
                 self.up = 0.;
                 self.wall = Vec2::ZERO;
                 self.grace = LANDING;
-                self.jumped_twice = false;
-                self.focus_used = 0.;
+                self.landed();
             }
         }
     }
@@ -217,6 +225,23 @@ impl Flight {
     }
 }
 impl Fight {
+    /// Only a new aim press after takeoff arms the timer. A live scope on
+    /// landing stays zoomed but is no longer armed for the next jump.
+    pub(super) fn begin_scope(&mut self) {
+        if !self.supply.aim_held {
+            self.flight.aimed_aloft = self.flight.airborne();
+            self.supply.aim_held = true;
+        }
+    }
+
+    pub(super) fn focus_ring(&self) -> bool {
+        self.flight.aimed_aloft
+            && self.flight.airborne()
+            && self.flight.takeoff_age + 1e-8 >= LIFT_DELAY
+            && self.supply.aim_held
+            && self.scoped()
+    }
+
     /// Spend real seconds only while looking through live glass. A partial
     /// last frame returns to normal speed for the remainder of that frame.
     pub(super) fn combat_delta(&mut self, real: f64, wheel: bool) -> f64 {
@@ -224,12 +249,16 @@ impl Fight {
             return 0.;
         }
         let dt = real.clamp(0., 0.25);
+        let wait = (LIFT_DELAY - self.flight.takeoff_age).clamp(0., dt);
+        if self.flight.airborne() {
+            self.flight.takeoff_age = (self.flight.takeoff_age + dt).min(LIFT_DELAY);
+        }
         if wheel {
             return dt * 0.18;
         }
         let rate = self.supply.slow();
-        if self.flight.airborne() && self.scoped() && self.supply.aim_held {
-            let time = (AIR_FOCUS - self.flight.focus_used).clamp(0., dt);
+        if self.focus_ring() {
+            let time = (AIR_FOCUS - self.flight.focus_used).clamp(0., dt - wait);
             self.flight.focus_used += time;
             if self.flight.focus_used + 1e-8 >= AIR_FOCUS {
                 self.flight.focus_used = AIR_FOCUS;
@@ -360,8 +389,7 @@ impl Fight {
                 f.up = 0.;
                 f.wall = Vec2::ZERO;
                 f.grace = LANDING;
-                f.jumped_twice = false;
-                f.focus_used = 0.;
+                f.landed();
                 f.skid_requested = f.down;
                 f.spring = (v.abs() / 18.).min(1.);
                 if v < -4. {
@@ -596,20 +624,22 @@ mod tests {
             let mut f = Fight::default();
             f.rack.mounted = 6;
             f.rack.draw = 6;
-            f.supply.braced = supply::SETTLE;
-            f.supply.aim_held = true;
             let dt = 1. / hz as f64;
             assert_eq!(f.combat_delta(dt, false), dt);
             f.flight.input(true, false, false);
             f.vertical_step(&map, SPAWN, control(Vec2::ZERO));
+            f.begin_scope();
+            f.supply.braced = supply::SETTLE;
+            assert_eq!(f.combat_delta(LIFT_DELAY, false), LIFT_DELAY);
             for _ in 0..hz / 2 {
                 assert!((f.combat_delta(dt, false) - dt * FOCUS_RATE).abs() < 1e-8);
             }
             let left = f.flight.focus_left();
             assert!((left - 7. / 12.).abs() < 1e-5);
-            f.supply.aim_held = false;
+            f.release_scope();
             assert_eq!(f.combat_delta(dt, false), dt);
-            f.supply.aim_held = true;
+            f.begin_scope();
+            f.supply.braced = supply::SETTLE;
             f.paused = true;
             assert_eq!(f.combat_delta(dt, false), 0.);
             f.paused = false;
@@ -633,12 +663,70 @@ mod tests {
     }
 
     #[test]
+    fn ground_aim_cannot_arm_a_jump_or_the_next_takeoff() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        let mut f = Fight::default();
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        f.begin_scope();
+        f.supply.braced = supply::SETTLE;
+        for flight in 0..2 {
+            f.flight.input(true, false, false);
+            f.vertical_step(&map, SPAWN, control(Vec2::ZERO));
+            f.begin_scope(); // Continued hold is not a new aim edge.
+            for _ in 0..3 {
+                assert_eq!(f.combat_delta(0.20, false), 0.20);
+                assert!(f.scoped() && !f.focus_ring());
+                assert_eq!(f.flight.focus_left(), 1.);
+            }
+            if flight == 0 {
+                f.release_scope();
+                f.begin_scope();
+                f.supply.braced = supply::SETTLE;
+                assert!((f.combat_delta(0.1, false) - 0.032).abs() < 1e-8);
+                assert!(f.focus_ring());
+            }
+            for _ in 0..90 {
+                f.vertical_step(&map, SPAWN, control(Vec2::ZERO));
+            }
+            assert!(f.scoped() && !f.focus_ring());
+            assert_eq!(f.flight.focus_left(), 1.);
+        }
+    }
+
+    #[test]
+    fn early_aim_waits_for_takeoff_without_taxing_the_budget_at_any_frame_rate() {
+        for hz in [30, 60, 90, 120, 144, 240] {
+            let mut f = Fight::default();
+            f.rack.mounted = 6;
+            f.rack.draw = 6;
+            f.flight.height = 1.;
+            let dt = 1. / hz as f64;
+            let mut elapsed = 0.;
+            for frame in 1..=hz / 2 {
+                if frame == 2 {
+                    f.begin_scope();
+                    f.supply.braced = supply::SETTLE;
+                }
+                elapsed += f.combat_delta(dt, false);
+                let time = frame as f64 * dt;
+                let active = (time - LIFT_DELAY).max(0.);
+                assert!((elapsed - (time - active * (1. - FOCUS_RATE))).abs() < 1e-7);
+                assert!((f.flight.focus_left() as f64 - (1. - active / AIR_FOCUS)).abs() < 1e-6);
+                if time < LIFT_DELAY - 1e-7 {
+                    assert!(!f.focus_ring());
+                }
+            }
+        }
+    }
+    #[test]
     fn focus_ends_mid_frame_and_never_multiplies_a_dodge_slowdown() {
         let mut f = Fight::default();
         f.rack.mounted = 6;
         f.rack.draw = 6;
         f.flight.height = 1.;
-        f.supply.aim_held = true;
+        f.begin_scope();
+        f.flight.takeoff_age = LIFT_DELAY;
         f.supply.braced = 0.07;
         f.supply.focus = 0.05;
         assert!((f.combat_delta(0.1, false) - 0.032).abs() < 1e-6);

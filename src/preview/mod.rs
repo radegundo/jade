@@ -311,6 +311,7 @@ struct Control {
 impl Fight {
     fn release_scope(&mut self) {
         self.supply.aim_held = false;
+        self.flight.aimed_aloft = false;
         self.supply.braced = 0.;
     }
     fn scoped(&self) -> bool {
@@ -1140,7 +1141,7 @@ pub(super) fn play(
         if !held(Ability) || f.drill || f.target_slot() != 6 {
             f.release_scope();
         } else if pressed(Ability) {
-            f.supply.aim_held = true;
+            f.begin_scope();
         }
         let scale = 0.002 * (pref.sensitivity as f32 / 100.) / f.optic_power(&options);
         player.rotate_z(-mouse.delta.x * scale);

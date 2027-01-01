@@ -140,7 +140,7 @@ impl Draw<'_> {
             self.rect(X + shoulder, Y - 2, 14, 4, BLACK);
             self.rect(X + shoulder, Y - 1, 14, 2, press::LIVERY);
         }
-        if f.flight.airborne() && f.supply.aim_held && f.scoped() {
+        if f.focus_ring() {
             self.focus_ring(f.flight.focus_left(), opt.prefs.large_sight);
         }
         let r = if opt.prefs.large_sight { 2 } else { 1 };

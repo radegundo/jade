@@ -89,6 +89,7 @@ impl Fight {
                 );
             }
             self.wreck.stills[i] = None;
+            self.encore.pending |= 1 << i;
             self.wreck.released = self.wreck.released.saturating_add(1);
             self.shatter(i);
         }

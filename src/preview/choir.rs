@@ -18,6 +18,7 @@ pub(super) enum Trick {
     Brass,
     Twin,
     LastStop,
+    Encore,
 }
 impl Trick {
     pub fn name(self) -> &'static str {
@@ -25,6 +26,7 @@ impl Trick {
             Self::Brass => "BRASS CHOIR",
             Self::Twin => "BRASS CHOIR  X2",
             Self::LastStop => "LAST STOP",
+            Self::Encore => "ENCORE",
         }
     }
 }
@@ -126,7 +128,10 @@ impl Fight {
     }
 
     pub(super) fn trick_shot(&mut self, map: &Map, eye: Vec3, aim: Vec3) -> bool {
-        if self.choir.flying.iter().all(Option::is_none) && self.guard.darts.is_empty() {
+        if self.choir.flying.iter().all(Option::is_none)
+            && self.guard.darts.is_empty()
+            && self.encore.cores.iter().all(Option::is_none)
+        {
             return false;
         }
         let pierce = self.weapon_slot() == 6;
@@ -146,10 +151,17 @@ impl Fight {
             }
         }
         order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        if let Some((_, i)) = self.return_target(map, eye, aim, limit.min(order[0].0)) {
+        // The near face wins across cases, returns, hot cores and cover.
+        let nearest = limit.min(order[0].0);
+        let core = self.core_target(map, eye, aim, nearest);
+        if let Some((_, i)) = self.return_target(map, eye, aim, core.map_or(nearest, |v| v.0)) {
             self.last_stop(map, eye, i);
             self.choir.trick = Trick::LastStop;
             self.choir.notice = 0.82;
+            return true;
+        }
+        if let Some((_, i)) = core {
+            self.fire_core(map, eye, aim, i);
             return true;
         }
         if !order[0].0.is_finite() {

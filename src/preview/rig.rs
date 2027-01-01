@@ -28,6 +28,7 @@ pub(super) enum Part {
     BurstRay(usize),
     Dent(usize),
     Husk(usize),
+    Core(usize),
     Runner(usize),
     Skid(usize, f32),
     Twin(usize, f32),
@@ -237,6 +238,10 @@ pub(super) fn setup(
     let pulse = meshes.add(band(MOON).mesh());
     let faces = [false, true].map(|w| meshes.add(relay_plate(w).mesh()));
     let dormant = meshes.add(signal_eye().mesh());
+    let hot = meshes.add(clapper::core().mesh());
+    for i in 0..3 {
+        cmds.spawn((Part::Core(i), opaque(hot.clone()), Visibility::Hidden));
+    }
     let hull = meshes.add(choir::hull().mesh());
     for i in 0..2 {
         cmds.spawn((Part::Husk(i), opaque(hull.clone()), Visibility::Hidden));
@@ -1198,6 +1203,11 @@ pub(super) fn animate(
             Part::Jacket(s) => jacket_pose(f.mechanism_age(), s, wp.action),
             #[cfg(test)]
             Part::Seal => pose(Vec3::new(0., 0., 129. + wp.slide * 6.), Quat::IDENTITY, 1.),
+            Part::Core(i) => {
+                let core = f.encore.cores[i];
+                visible = core.is_some() && !f.ended();
+                core.map_or(Transform::IDENTITY, |c| clapper::pose(c.pos, c.age, calm))
+            }
             Part::Husk(i) => {
                 let pose = f.choir.pose(i, calm, eye);
                 visible = !f.ended() && pose.is_some();

@@ -9,8 +9,10 @@ use bevy::{
 
 mod blade;
 mod choir;
+mod clapper;
 mod counter;
 mod drill;
+mod encore;
 mod episode;
 #[cfg(test)]
 mod firing_checks;
@@ -169,6 +171,7 @@ pub(super) struct Fight {
     choir: choir::Choir,
     sword: sword::Sword,
     wreck: wreck::Reel,
+    encore: encore::Encore,
     sensor_calm: bool,
     pellet_walls: [bool; tool::PELLETS],
     lane_start: [f32; 3],
@@ -247,6 +250,7 @@ impl Default for Fight {
             choir: default(),
             sword: default(),
             wreck: default(),
+            encore: default(),
             sensor_calm: false,
             pellet_walls: [false; tool::PELLETS],
             lane_start: [0.; 3],
@@ -440,7 +444,9 @@ impl Fight {
         self.fx.tick(p);
     }
     fn tick(&mut self, map: &Map, p: &mut Vec2, c: Control) {
-        self.feedback(self.player_eye(map, *p, c.eye));
+        let start = self.player_eye(map, *p, c.eye);
+        self.feedback(start);
+        self.cast_cores(map, start);
         if self.ended() {
             self.ending += DT;
             self.run *= 0.9;

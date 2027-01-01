@@ -16,6 +16,7 @@ pub(super) enum Cue {
     Shot,
     Choir(bool),
     LastStop,
+    Encore,
     Headshot,
     Swing(bool),
     Shear,
@@ -578,6 +579,11 @@ impl Director {
                         // penetrating multi-hit into distinct contacts.
                         p.add(Crown, tick.saturating_add(9 + rings * 8), 0., 1., 0);
                         rings = (rings + 1).min(2);
+                    }
+                    Cue::Encore => {
+                        p.add(Ratchet, tick, 0., 0.83, 0);
+                        p.add(Riposte, tick.saturating_add(3), -0.32, 0.84, 0);
+                        p.add(Flyby, tick.saturating_add(7), 0.34, 0.93, 1);
                     }
                     Cue::LastStop => {
                         p.add(Latch, tick, -0.13, 0.92, 0);

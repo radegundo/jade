@@ -131,7 +131,7 @@ impl Rack {
             r.time < 0.24
         });
     }
-    fn streak(&mut self, start: Vec3, end: Vec3, width: f32, life: f32) {
+    pub(super) fn streak(&mut self, start: Vec3, end: Vec3, width: f32, life: f32) {
         if start.distance_squared(end) < 0.001 {
             return;
         }
@@ -146,7 +146,7 @@ impl Rack {
             time: 0.,
         });
     }
-    fn ring(&mut self, pos: Vec3, dir: Vec3, radius: f32) {
+    pub(super) fn ring(&mut self, pos: Vec3, dir: Vec3, radius: f32) {
         if self.rings.len() == RINGS {
             self.rings.remove(0);
         }
@@ -431,6 +431,9 @@ impl Fight {
             if kind == 3 {
                 self.impact(map, eye, self.muzzle, aim, None);
             }
+            return;
+        }
+        if matches!(kind, 2 | 4 | 6) && self.trick_shot(map, eye, aim) {
             return;
         }
         let source = self.muzzle;
@@ -751,6 +754,9 @@ impl Fight {
             return;
         }
         self.supply.mag[i] -= cost;
+        if i == 1 {
+            self.choir.spent |= ((1 << cost) - 1) << self.supply.mag[1];
+        }
         self.supply.seated = 0.;
         if special && i == 0 {
             self.supply.burst = self.supply.mag[0].min(2);

@@ -580,6 +580,17 @@ impl Draw<'_> {
     }
     fn hit_ticks(&mut self, f: &Fight, calm: bool) {
         let (x, y) = (319, 179);
+        if f.choir.notice > 0. {
+            self.label(
+                215,
+                if f.choir.pair {
+                    "BRASS CHOIR  X2"
+                } else {
+                    "BRASS CHOIR"
+                },
+                press::HONEY,
+            );
+        }
         if f.hit > 0. {
             for s in [-1, 1] {
                 let offset = if calm {

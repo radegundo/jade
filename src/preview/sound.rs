@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Cue {
     Shot,
+    Choir(bool),
     Hit,
     Break,
     Dash,
@@ -554,6 +555,16 @@ impl Director {
                         p.add(primary, tick, 0.04, gain, f.serial as usize);
                         p.add(layer, tick.saturating_add(1), -0.09, mix, f.serial as usize);
                         plate = false;
+                    }
+                    Cue::Choir(pair) => {
+                        // Two differently struck pieces of metal, separated far
+                        // enough to hear the second contact over a rifle report.
+                        p.add(Switch, tick, -0.22, 0.94, 0);
+                        p.add(Plate, tick.saturating_add(3), -0.19, 1., 1);
+                        if pair {
+                            p.add(Latch, tick.saturating_add(12), 0.23, 0.87, 0);
+                            p.add(Plate, tick.saturating_add(14), 0.25, 1., 2);
+                        }
                     }
                     Cue::BoltOpen => {
                         p.add(Ratchet, tick, 0.16, 0.72, 0);

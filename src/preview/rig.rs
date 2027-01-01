@@ -24,6 +24,7 @@ pub(super) enum Part {
     Seal,
     BurstRay(usize),
     Dent(usize),
+    Husk(usize),
     Runner(usize),
     Skid(usize, f32),
     Twin(usize, f32),
@@ -219,6 +220,10 @@ pub(super) fn setup(
     let pulse = meshes.add(band(MOON).mesh());
     let faces = [false, true].map(|w| meshes.add(relay_plate(w).mesh()));
     let dormant = meshes.add(signal_eye().mesh());
+    let hull = meshes.add(choir::hull().mesh());
+    for i in 0..2 {
+        cmds.spawn((Part::Husk(i), opaque(hull.clone()), Visibility::Hidden));
+    }
     let chip = meshes.add(marks::mesh());
     for i in 0..marks::CAPACITY {
         cmds.spawn((Part::Dent(i), opaque(chip.clone())));
@@ -1054,7 +1059,7 @@ pub(super) fn animate(
                 charge.unwrap_or_default()
             }
             Part::Cartridge(side, spent) => {
-                let shell = if slot == 1 {
+                let shell = if slot == 1 && (!spent || f.choir.seated(side)) {
                     works::chamber(&f.supply, side, spent, fork, wp.transform)
                 } else {
                     None
@@ -1066,6 +1071,11 @@ pub(super) fn animate(
             Part::Jacket(s) => jacket_pose(f.mechanism_age(), s, wp.action),
             #[cfg(test)]
             Part::Seal => pose(Vec3::new(0., 0., 129. + wp.slide * 6.), Quat::IDENTITY, 1.),
+            Part::Husk(i) => {
+                let pose = f.choir.pose(i, calm, eye);
+                visible = !f.ended() && pose.is_some();
+                pose.unwrap_or_default()
+            }
             Part::Dent(i) => {
                 let dent = f
                     .marks

@@ -13,7 +13,7 @@ pub(super) const BOLT_READY: f32 = 0.632;
 
 // Sight-plane slopes, ordered from the centre out. Opposite pairs keep
 // the pattern centred even when the shooter pitches straight down.
-const CONE: [(f32, f32); PELLETS] = [
+pub(super) const CONE: [(f32, f32); PELLETS] = [
     (0., 0.),
     (-0.033, -0.047),
     (0.033, 0.047),
@@ -110,6 +110,9 @@ impl Fight {
             self.rack.obstructed = true;
             self.muzzle = point;
         }
+        if !self.burst && barrel_block.is_none() && self.trick_shot(map, p, aim) {
+            return;
+        }
         let spread = if self.supply.tight { 0.25 } else { 1. };
         let range = if self.supply.tight {
             62.
@@ -167,10 +170,14 @@ impl Fight {
                 }
             }
         }
-        if hits.iter().any(Option::is_some) {
+        if self.pellet_hits(hits) {
             self.rack.obstructed = false;
             self.landed = self.landed.saturating_add(1);
         }
+    }
+
+    pub(super) fn pellet_hits(&mut self, hits: [Option<(usize, f32, Vec3, u32)>; PELLETS]) -> bool {
+        let landed = hits.iter().any(Option::is_some);
         // One strike per started group of three on the same machine.
         // Armour and repair range use that pellet's own contact and distance.
         let mut contacts = [0; 3];
@@ -182,6 +189,7 @@ impl Fight {
                 self.strike(i, d);
             }
         }
+        landed
     }
 }
 #[cfg(test)]

@@ -24,13 +24,17 @@ impl Stroke {
             return None;
         }
         let slot = f.weapon_slot();
-        let left = f.supply.loading as f32;
+        Some(Self::at(slot, f.supply.loading))
+    }
+
+    pub(super) fn at(slot: usize, left: u16) -> Self {
+        let left = left as f32;
         let u = if left > 16. {
             0.72 * (1. - (left - 16.) / (supply::LOAD[slot] as f32 - 16.))
         } else {
             1. - 0.28 * left / 16.
         };
-        Some(Self::new(slot, u))
+        Self::new(slot, u)
     }
 
     fn new(slot: usize, u: f32) -> Self {

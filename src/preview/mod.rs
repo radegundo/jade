@@ -7,6 +7,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
+mod choir;
 mod counter;
 mod drill;
 mod episode;
@@ -157,6 +158,7 @@ pub(super) struct Fight {
     swap_age: f32,
     wings: [Vec3; tool::PELLETS - 1],
     marks: marks::Marks,
+    choir: choir::Choir,
     pellet_walls: [bool; tool::PELLETS],
     lane_start: [f32; 3],
     lane_side: [f32; 3],
@@ -230,6 +232,7 @@ impl Default for Fight {
             swap_age: 10.,
             wings: [Vec3::ZERO; tool::PELLETS - 1],
             marks: marks::Marks::default(),
+            choir: default(),
             pellet_walls: [false; tool::PELLETS],
             lane_start: [0.; 3],
             lane_side: [1.; 3],
@@ -461,6 +464,7 @@ impl Fight {
             }
         }
         self.supplies(map, eye);
+        self.eject(map, eye, c.front.extend(c.pitch).normalize_or_zero());
         self.ordnance(map, eye);
         self.triggers(map, eye, c);
         self.trigger = false;

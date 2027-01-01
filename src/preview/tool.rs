@@ -1,8 +1,24 @@
-//! Grapnel fires three finite rays. They resolve against the same
+//! Grapnel fires nine finite rays. They resolve against the same
 //! set of targets before damage is applied, so a kill cannot pierce a second bot.
 use super::*;
 pub(super) const LOCK: f32 = 0.32;
 pub(super) const CYCLE: f32 = 0.65;
+pub(super) const PELLETS: usize = 9;
+
+// Sight-plane slopes, ordered from the centre out. Opposite pairs keep
+// the pattern centred even when the shooter pitches straight down.
+const CONE: [(f32, f32); PELLETS] = [
+    (0., 0.),
+    (-0.033, -0.047),
+    (0.033, 0.047),
+    (-0.090, 0.056),
+    (0.090, -0.056),
+    (-0.056, -0.090),
+    (0.056, 0.090),
+    (-0.158, -0.022),
+    (0.158, 0.022),
+];
+
 impl Fight {
     /// A newly drawn weapon is at rest, even if a different weapon is still cycling.
     pub(super) fn mechanism_age(&self) -> f32 {
@@ -70,9 +86,10 @@ impl Fight {
         }
         self.cues
             .push(if self.burst { Cue::Burst } else { Cue::Shot });
-        let side = Vec3::Z.cross(aim).normalize_or_zero();
+        let side = Vec3::Z.cross(aim).try_normalize().unwrap_or(Vec3::Y);
+        let up = aim.cross(side);
         // Capture the physical muzzle at discharge. A fast turn cannot drag
-        // a fired rail or one of the Kiln's three trails through another target.
+        // a fired rail or one of the Grapnel's trails through another target.
         let front = aim.xy().normalize_or_zero();
         let shooter = Transform::from_translation(p).looking_to(aim, Vec3::Z);
         self.muzzle = shooter.transform_point(
@@ -87,13 +104,7 @@ impl Fight {
             self.rack.obstructed = true;
             self.muzzle = point;
         }
-        let spread = if self.supply.tight {
-            0.018
-        } else if self.burst {
-            0.106
-        } else {
-            0.
-        };
+        let spread = if self.supply.tight { 0.25 } else { 1. };
         let range = if self.supply.tight {
             62.
         } else if self.burst {
@@ -101,10 +112,12 @@ impl Fight {
         } else {
             220.
         };
-        let count = if self.burst { 3 } else { 1 };
-        let mut hits = [None; 3];
-        for j in 0..count {
-            let ray = (aim + side * [0., -spread, spread][j]).normalize_or_zero();
+        let count = if self.burst { PELLETS } else { 1 };
+        let mut hits = [None; PELLETS];
+        self.pellet_walls.fill(false);
+        let mut wall_sparks = 0;
+        for (j, &(x, y)) in CONE[..count].iter().enumerate() {
+            let ray = (aim + (side * x + up * y) * spread).normalize_or_zero();
             let (point, victim, wall) = if let Some(point) = barrel_block {
                 (point, None, true)
             } else {
@@ -130,21 +143,33 @@ impl Fight {
             } else {
                 self.wings[j - 1] = point;
             }
-            hits[j] = victim;
             let seed = self.serial.wrapping_add(j as u32);
-            if let Some((i, _)) = victim {
-                self.contact[i] = point;
-                self.fx.burst(point, seed, fx::Kind::Hit);
+            if let Some((i, d)) = victim {
+                hits[j] = Some((i, d, point, seed));
             } else if wall {
-                self.fx.burst(point - ray * 0.05, seed, fx::Kind::Miss);
+                self.pellet_walls[j] = true;
+                // Wall marks keep every contact. Limit spark bursts to the
+                // old budget so fragments don't evict the entire FX pool.
+                if wall_sparks < 3 {
+                    self.fx.burst(point - ray * 0.05, seed, fx::Kind::Miss);
+                    wall_sparks += 1;
+                }
             }
         }
         if hits.iter().any(Option::is_some) {
             self.rack.obstructed = false;
             self.landed = self.landed.saturating_add(1);
         }
-        for (i, d) in hits.into_iter().flatten() {
-            self.strike(i, d);
+        // One strike per started group of three on the same machine.
+        // Armour and repair range use that pellet's own contact and distance.
+        let mut contacts = [0; 3];
+        for (i, d, point, seed) in hits.into_iter().flatten() {
+            contacts[i] += 1;
+            if matches!(contacts[i], 1 | 4 | 7) {
+                self.contact[i] = point;
+                self.fx.burst(point, seed, fx::Kind::Hit);
+                self.strike(i, d);
+            }
         }
     }
 }
@@ -290,6 +315,89 @@ mod tests {
         f.shoot(&m, Vec3::new(53., 29., 1.6), Vec3::X);
         assert_eq!(f.hp, [2, 3, 3]);
     }
+    #[test]
+    fn both_patterns_land_on_the_floor_and_only_the_centre_kicks() {
+        let map = world();
+        let eye = SPAWN.extend(1.6);
+        for tight in [false, true] {
+            let mut f = Fight {
+                burst: true,
+                want: true,
+                hp: [0; 3],
+                ..default()
+            };
+            f.supply.tight = tight;
+            f.shoot(&map, eye, Vec3::NEG_Z);
+            assert_eq!(f.pellet_walls, [true; PELLETS]);
+            assert_eq!((f.hull, f.taken), (94, 1));
+            assert!(f.aim_end.distance(SPAWN.extend(0.)) < 0.001);
+            for (end, &(x, y)) in f.wings.iter().zip(&CONE[1..]) {
+                let offset = Vec3::new(y, x, 0.) * if tight { 0.4 } else { 1.6 };
+                assert!(end.distance(f.aim_end + offset) < 0.001);
+            }
+        }
+    }
+
+    #[test]
+    fn split_blast_counts_each_machine_separately_and_choke_can_miss_between() {
+        let map = world();
+        let eye = SPAWN.extend(1.6);
+        for tight in [false, true] {
+            let mut f = Fight {
+                burst: true,
+                want: true,
+                hp: [6, 6, 0],
+                ..default()
+            };
+            f.centers[0] = eye + Vec3::new(15., 2.4, 0.);
+            f.centers[1] = eye + Vec3::new(15., -2.4, 0.);
+            f.supply.tight = tight;
+            f.shoot(&map, eye, Vec3::X);
+            assert_eq!(f.hp, if tight { [6, 6, 0] } else { [5, 5, 0] });
+            assert_eq!(f.landed, u32::from(!tight));
+        }
+    }
+
+    #[test]
+    fn one_side_of_the_pattern_stops_at_the_siding_post() {
+        let map = world();
+        // The post runs from (56, 26) to (61, 32). Aim just past its lip.
+        let eye = Vec3::new(50., 32.27, 1.6);
+        let mut f = Fight {
+            burst: true,
+            want: true,
+            hp: [6, 0, 0],
+            ..default()
+        };
+        f.centers[0] = eye + Vec3::X * 15.;
+        f.shoot(&map, eye, Vec3::X);
+        assert!(f.pellet_walls[7]);
+        assert!((f.wings[6].x - 56.).abs() < 0.001);
+        assert!(!f.pellet_walls[4]);
+        assert!((f.wings[3].distance(f.centers[0]) - RADIUS).abs() < 0.001);
+        assert!((4..=5).contains(&f.hp[0]));
+    }
+
+    #[test]
+    fn close_cone_caps_damage_and_a_kill_does_not_redirect_later_pellets() {
+        let map = world();
+        let eye = SPAWN.extend(1.6);
+        for health in [1, 8] {
+            let mut f = Fight {
+                burst: true,
+                want: true,
+                hp: [health, 6, 0],
+                ..default()
+            };
+            f.centers[0] = eye + Vec3::X * 6.;
+            f.centers[1] = eye + Vec3::X * 10.;
+            f.shoot(&map, eye, Vec3::X);
+            assert_eq!(f.hp, [health.saturating_sub(3), 6, 0]);
+            assert_eq!(f.pellet_walls, [false; PELLETS]);
+            assert!(f.wings.iter().all(|p| p.x < f.centers[0].x));
+        }
+    }
+
     #[test]
     fn pause_and_repeat_selection_never_restart_the_swap() {
         let mut f = Fight {

@@ -229,8 +229,8 @@ impl Fight {
         );
     }
     // Only the centre ray of a real discharge can kick the player up.
-    // The reticle must hit floor nearby. A jamb, a body, the other two
-    // rays and the second shell of a choke shot cannot add an impulse.
+    // The reticle must hit floor nearby. A jamb, a body, the outer eight
+    // pellets and the second shell of a choke shot cannot add an impulse.
     pub(super) fn grapnel_jump(&mut self, map: &Map, eye: Vec3, aim: Vec3, point: Vec3) {
         let level = trace::ground(map, point.xy());
         if aim.z > -0.68 || eye.z - point.z > 2.65 || (point.z - level).abs() > 0.035 {

@@ -84,7 +84,7 @@ fn input_events_land_on_their_own_simulation_tick_even_in_a_long_frame() {
     }
 }
 #[test]
-fn ten_primary_attacks_and_a_three_pellet_burst_have_one_strike_each() {
+fn ten_primary_attacks_and_a_shotgun_burst_have_one_strike_each() {
     let mut d = Director::default();
     let mut f = Fight {
         started: true,

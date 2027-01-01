@@ -57,13 +57,15 @@ Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the 
 | Slot | Gun | Right click |
 | --- | --- | --- |
 | 1 | Kestrel | Fan up to three rounds |
-| 2 | Grapnel | Fire both barrels through a narrow choke |
+| 2 | Grapnel | Fire a tighter nine-pellet group with both shells |
 | 3 | Riveter | Spend three rounds to pin a target |
 | 4 | Furnace | Detonate the oldest live rocket |
 | 5 | Dynamo | Clear nearby incoming bolts |
 | 6 | Sawbill | Redirect a flying disc toward the sight |
 | 7 | Trestle | Hold to use the 3× scope. Release to lower it. The bolt cycles in view after a shot. Keep holding to aim again. The brass marks count remaining rounds. |
 | 8 | Bellows | Kick backward to make space |
+
+Grapnel fires nine pellets. One stays on the crosshair. The others spread up, down and sideways. A wide shot can catch two machines. Hold your fire until a flank clears cover, or use the two-shell choke to put the pattern through a narrow opening. Only the centre pellet can trigger a shotgun jump.
 
 ## Watch the reload
 

@@ -218,8 +218,10 @@ pub(super) fn setup(
     let pulse = meshes.add(band(MOON).mesh());
     let faces = [false, true].map(|w| meshes.add(relay_plate(w).mesh()));
     let dormant = meshes.add(signal_eye().mesh());
-    for i in 0..2 {
+    for i in 0..tool::PELLETS - 1 {
         cmds.spawn((Part::BurstRay(i), opaque(mint.clone())));
+    }
+    for i in 0..2 {
         cmds.spawn((Part::Portal(i), opaque(doorway.clone())));
         for (index, face) in faces.iter().enumerate() {
             cmds.spawn((Part::Semaphore(i, index == 1), opaque(face.clone())));
@@ -1062,8 +1064,9 @@ pub(super) fn animate(
             Part::BurstRay(i) => {
                 let b = f.wings[i];
                 let age = f.fire_age;
-                let side = Vec3::Z.cross(f.aim_end - f.muzzle).normalize_or_zero();
-                let a = f.muzzle + side * [-0.057, 0.057][i];
+                // All nine trails share the physical muzzle and stop at
+                // their individual, depth-tested contacts.
+                let a = f.muzzle;
                 visible = f.fired_kiln
                     && !calm
                     && opt.prefs.flashes
@@ -1075,7 +1078,7 @@ pub(super) fn animate(
                     eye,
                     start,
                     b,
-                    (0.037 * tail(age, 0.142)).max(0.001),
+                    (0.022 * tail(age, 0.142)).max(0.001),
                     &mut visible,
                 )
             }
@@ -1247,7 +1250,7 @@ pub(super) fn animate(
                     && f.streak > 0.
                     && a.distance_squared(b) > 0.26;
                 let start = a.lerp(b, ease((f.fire_age - 0.022) / (last - 0.022)));
-                let w = if f.fired_kiln { 0.063 } else { 0.032 };
+                let w = if f.fired_kiln { 0.039 } else { 0.032 };
                 sight_line(
                     eye,
                     start,

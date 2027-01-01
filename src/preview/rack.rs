@@ -2,6 +2,8 @@
 //! on a real input edge. The arm changes its load only at the bottom of its travel.
 use super::*;
 
+mod grapple;
+
 pub(super) const SLOTS: usize = 8;
 // Combat and magazines keep their original indices. The wheel and bindings
 // use player slots with Shrike first and Kestrel last.
@@ -87,6 +89,11 @@ pub(super) struct Line {
     pub age: f32,
     pulled: bool,
     launch: f32,
+    solid: bool,
+    heading: Vec3,
+    reel: f32,
+    grounded: bool,
+    boosted: bool,
     home: Option<(Vec3, f32)>,
 }
 const PULL_WAIT: f32 = 102. * DT;
@@ -228,112 +235,6 @@ impl Fight {
         Transform::from_translation(eye)
             .looking_to(aim, Vec3::Z)
             .transform_point(pose.transform_point(local))
-    }
-    pub(super) fn haul(&mut self, map: &Map, p: &mut Vec2, c: Control) {
-        let requested = std::mem::take(&mut self.rack.hook_requested);
-        if !requested && self.rack.line.is_none() {
-            return;
-        }
-        let eye = self.player_eye(map, *p, c.eye);
-        let aim = c.front.extend(c.pitch).normalize_or_zero();
-        let hand = Transform::from_translation(eye).looking_to(aim, Vec3::Z);
-        let muzzle = hand.transform_point(wrist::port(0.));
-        if requested
-            && !self.drill
-            && self.swap_age >= tool::LOCK
-            && self.rack.hook_cool <= 1e-5
-            && self.rack.line.is_none()
-        {
-            let (mut end, hit, wall) = self.trace_round(map, eye, aim, 39.);
-            let mut attach = hit.map(|(i, _)| i);
-            let mut solid = wall || hit.is_some();
-            if trace::surface(map, eye, muzzle).is_some() {
-                self.rack.cool(20. * DT);
-                return;
-            }
-            if let Some(t) = trace::surface(map, muzzle, end) {
-                end = muzzle.lerp(end, t);
-                attach = None;
-                solid = true;
-            }
-            let distance = end.distance(muzzle);
-            let mut shoot = Line {
-                pulled: false,
-                end,
-                at: muzzle,
-                catch: attach,
-                age: 0.,
-                launch: (distance / 192.).clamp(0.042, 0.205),
-                home: None,
-            };
-            if !solid || end.xy().distance(*p) < 2.5 {
-                shoot.launch = -shoot.launch;
-            }
-            self.rack.line = Some(shoot);
-            self.cues.push(Cue::Winch);
-        }
-        let Some(mut line) = self.rack.line.take() else {
-            return;
-        };
-        let prev = line.age;
-        line.age += DT;
-        let muzzle = hand.transform_point(wrist::port(line.age));
-        if let Some(i) = line.catch {
-            if self.active(i) {
-                line.end = self.centers[i]
-            } else {
-                self.rack.finish(&mut line);
-            }
-        }
-        let travel = line.launch.abs();
-        if let Some((from, age)) = line.home {
-            let u = (line.age - age) / 0.106;
-            if u >= 1. {
-                return;
-            }
-            line.at = from.lerp(muzzle, ease(u));
-        } else if line.age < travel {
-            let next = muzzle.lerp(line.end, line.age / travel);
-            if let Some(t) = trace::surface(map, line.at, next) {
-                line.at = line.at.lerp(next, t);
-                self.rack.finish(&mut line)
-            } else {
-                line.at = next;
-            }
-        } else {
-            line.at = line.end;
-            let d = line.end.xy() - *p;
-            let len = d.length();
-            let gap = if line.catch.is_some() { 4.3 } else { 2.1 };
-            let stop = eye.lerp(line.end, 0.997);
-            if line.launch < 0.
-                || self.dash_age < BURST
-                || len <= gap
-                || line.age > travel + 0.52
-                || trace::surface(map, eye, stop).is_some()
-                || trace::surface(map, muzzle, stop).is_some()
-            {
-                self.rack.finish(&mut line);
-            } else {
-                line.pulled = true;
-                if prev < travel {
-                    if line.catch.is_some() {
-                        self.supply.flash(supply::Flash::Latch, 0);
-                    }
-                    self.fx.burst(line.end, self.serial, fx::Kind::Hit);
-                    self.cues.push(Cue::CatchLine);
-                    self.started = true;
-                    self.steam.armed = self.route.sheet.vent.is_some();
-                }
-                let old = *p;
-                let stride = (len - gap).min(76. * DT);
-                *p = self.walk(map, *p, d.normalize_or_zero() * stride);
-                if old.distance(*p) < stride * 0.25 || len - gap <= stride + 0.01 {
-                    self.rack.finish(&mut line);
-                }
-            }
-        }
-        self.rack.line = Some(line);
     }
     pub(super) fn hit_machine(&mut self, i: usize, at: Vec3, eye: Vec3, count: usize) {
         if !self.active(i) {

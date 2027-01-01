@@ -32,6 +32,11 @@ pub(super) struct Flight {
     wait: u8,
     scrape: u8,
     grace: u8,
+    // Real swept displacement, including the stride that led into a catch.
+    // Once the line lets go this becomes the starting velocity for air control.
+    pub(super) velocity: Vec2,
+    pub(super) coasting: bool,
+    pub(super) recent_leap: u8,
     drift: Vec2,
     extra: f32,
     facing: Vec2,
@@ -260,6 +265,32 @@ impl Flight {
         }
         normal
     }
+    fn coast(&mut self, wish: Vec2) -> Vec2 {
+        let velocity = self.velocity;
+        let speed = velocity.length();
+        let airborne = self.airborne();
+        let desired = if airborne && speed > RUN_SPEED && wish != Vec2::ZERO {
+            wish * (speed - 12. * DT).max(RUN_SPEED)
+        } else {
+            wish * RUN_SPEED
+        };
+        // Ease the whole velocity towards the new heading. In particular,
+        // releasing the keys in midair must not throw away the swing.
+        let rate = if !airborne {
+            200.
+        } else if wish == Vec2::ZERO {
+            10.
+        } else if wish.dot(velocity) < 0. {
+            135.
+        } else {
+            75.
+        };
+        let change = desired - velocity;
+        if change.length() <= rate * DT && desired.length() <= RUN_SPEED + 0.001 {
+            self.coasting = false;
+        }
+        velocity + change.clamp_length_max(rate * DT)
+    }
     fn slide_power(&self) -> f32 {
         ease(f32::from(self.remaining) / f32::from(SKID))
     }
@@ -379,6 +410,7 @@ impl Fight {
         f.wall = Vec2::ZERO;
         f.crouch = 0.;
         f.spring = -1.;
+        f.coasting = false;
         f.up = (vertical + 0.20 * f.up.max(0.)).min(29.);
         let kick = away.normalize_or_zero() * thrust + f.drift * f.extra * 0.35;
         f.drift = kick.normalize_or_zero();
@@ -393,6 +425,8 @@ impl Fight {
             return;
         }
         let f = &mut self.flight;
+        let ground_jump = f.lift == BUFFER && self.rack.jump_on_line(f.airborne());
+        f.recent_leap = f.recent_leap.saturating_sub(1);
         f.spring *= 0.86;
         f.scrape = f.scrape.saturating_sub(1);
         f.wait = f.wait.saturating_sub(1);
@@ -400,14 +434,29 @@ impl Fight {
             if !f.airborne() {
                 f.jumped_twice = false;
                 f.takeoff(c.motion, self.slide.weight);
+                f.recent_leap = 26;
                 self.slide.grip(false);
+                self.cues.push(Cue::Leap);
+            } else if ground_jump {
+                // The reel just lifted our feet. Honour the jump at the
+                // latch as a ground jump and leave the air step available.
+                f.up = f.up.max(TAKEOFF);
+                f.wall = Vec2::ZERO;
+                f.spring = -0.65;
+                f.lift = 0;
+                f.recent_leap = 26;
                 self.cues.push(Cue::Leap);
             } else if !f.jumped_twice && f.lift == BUFFER {
                 // A late tap queues the landing hop instead of spending the
                 // extra jump inches off the floor. Keep the slide's momentum.
                 let t = 10. * DT;
                 if f.up >= 0. || f.height + t * (f.up - 0.5 * GRAVITY * t) > 0. {
-                    f.up = TAKEOFF;
+                    f.up = if f.coasting {
+                        f.up.max(TAKEOFF)
+                    } else {
+                        TAKEOFF
+                    };
+                    f.recent_leap = 26;
                     f.spring = -0.5;
                     f.lift = 0;
                     f.jumped_twice = true;
@@ -467,6 +516,7 @@ impl Fight {
             && !self.jump
             && c.motion != Vec2::ZERO
         {
+            f.coasting = false;
             f.remaining = SKID;
             f.facing = c.motion;
             f.wait = SKID + 15;
@@ -524,6 +574,7 @@ impl Fight {
         self.dash_dir = dir;
         self.dash = DASH;
         self.dash_age = 0.;
+        self.flight.coasting = false;
         self.flight.remaining = 0;
         self.flight.extra = 0.;
         self.flight.grace = 0;
@@ -550,8 +601,22 @@ impl Fight {
     }
     pub(super) fn footwork(&mut self, map: &Map, p: &mut Vec2, v: Vec2, c: Control) {
         let old = *p;
+        let pull = self.line_velocity(map, old, c);
         let f = &mut self.flight;
-        let delta = if f.airborne() {
+        let delta = if let Some(velocity) = pull {
+            // One sweep for the entire step. Never stack a run on a pull.
+            f.remaining = 0;
+            f.extra = 0.;
+            f.grace = 0;
+            self.slide.grip(false);
+            velocity * DT
+        } else if f.coasting {
+            let mut stride = f.coast(v);
+            if f.wall != Vec2::ZERO {
+                stride -= f.wall * stride.dot(f.wall);
+            }
+            stride * DT
+        } else if f.airborne() {
             if v.dot(f.drift) < 0. {
                 f.extra = 0.;
             }
@@ -577,6 +642,7 @@ impl Fight {
             v * DT * (speed + carry)
         };
         *p = self.walk(map, *p, delta);
+        self.flight.velocity = (*p - old) / DT;
         if p.distance_squared(old) < 1e-8 && delta != Vec2::ZERO {
             self.slide.grip(false);
             self.flight.remaining = 0;

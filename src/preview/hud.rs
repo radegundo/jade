@@ -498,7 +498,7 @@ impl Draw<'_> {
             }
         };
         let hook = if f.rack.casting() {
-            format!("{} LINE", k(Hook))
+            format!("{} CUT", k(Hook))
         } else {
             status(Hook, "HOOK", f.rack.hook_cool)
         };

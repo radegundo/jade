@@ -48,6 +48,8 @@ pub(super) enum Cue {
     HookReady,
     Blast,
     Eject,
+    Grip,
+    Cylinder,
     Seat,
     Loaded,
     Dry,
@@ -615,6 +617,12 @@ impl Director {
                     Cue::CatchLine => p.add(Latch, tick, 0.04, 0.9, 0),
                     // Handle and contact noises come from the same recordings as
                     // the action. Leave the low-frequency impact for the shot.
+                    Cue::Grip => p.add(Latch, tick, 0.19, 0.48, 0),
+                    Cue::Cylinder => p.add(Ratchet, tick, 0.14, 0.62, 0),
+                    Cue::Eject if f.weapon_slot() == 0 => {
+                        // Lift now. The cylinder can only open after the catch.
+                        p.add(Switch, tick, 0.21, 0.69, 0);
+                    }
                     Cue::Eject => {
                         let slide = [Ratchet, Switch, Skid, Valve, Glide, Ratchet, Switch, Valve]
                             [f.weapon_slot()];

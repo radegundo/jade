@@ -45,7 +45,13 @@ impl Fight {
         ease(self.swap_age / 0.115) * tail((self.swap_age - 0.125).max(0.), LOCK - 0.125)
     }
     pub(super) fn chamber(&mut self) {
+        let before = self.swap_age;
         self.swap_age += DT;
+        // The finger catches Kestrel just before the wrist finishes settling.
+        let catch = 35. * DT;
+        if self.target_slot() == 0 && before < catch && self.swap_age >= catch {
+            self.cues.push(Cue::Grip);
+        }
         if self.weapon_slot() != self.target_slot() && self.swap_age >= 0.117 {
             self.rack.previous = Some(self.weapon_slot());
             self.rack.mounted = self.rack.draw;

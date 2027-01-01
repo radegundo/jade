@@ -387,6 +387,9 @@ impl Fight {
         }
         if s.loading > 0 {
             s.loading -= 1;
+            if i == 0 && s.loading == LOAD[0] - reload::KESTREL_TURN {
+                self.cues.push(Cue::Cylinder);
+            }
             if s.loading == 16 {
                 self.cues.push(Cue::Seat);
             }
@@ -482,6 +485,52 @@ mod tests {
         (m, f, SPAWN)
     }
     #[test]
+    fn kestrel_only_sounds_a_catch_and_opening_if_the_turn_reaches_them() {
+        let (map, mut f, mut pos) = run();
+        f.choose_slot(1);
+        for _ in 0..50 {
+            f.chamber();
+        }
+        f.cues.clear();
+        f.choose_slot(0);
+        for _ in 0..25 {
+            f.chamber();
+        }
+        f.choose_slot(1);
+        for _ in 0..60 {
+            f.chamber();
+        }
+        assert!(!f.cues.contains(&Cue::Grip));
+        f.cues.clear();
+        f.choose_slot(0);
+        for _ in 0..60 {
+            f.chamber();
+        }
+        assert_eq!(f.cues, [Cue::Swap, Cue::Grip]);
+        f.supply.mag[0] = 2;
+        f.supply.reload = true;
+        f.cues.clear();
+        for _ in 0..reload::KESTREL_TURN {
+            f.tick(&map, &mut pos, player());
+        }
+        assert_eq!(f.cues, [Cue::Eject]);
+        let (_, mut interrupted, mut other) = run();
+        interrupted.supply.mag[0] = 2;
+        interrupted.supply.reload = true;
+        for _ in 0..reload::KESTREL_TURN {
+            interrupted.tick(&map, &mut other, player());
+        }
+        assert_eq!(interrupted.cues, [Cue::Eject]);
+        f.tick(&map, &mut pos, player());
+        assert_eq!(f.cues, [Cue::Eject, Cue::Cylinder]);
+        interrupted.choose_slot(1);
+        for _ in 0..50 {
+            interrupted.tick(&map, &mut other, player());
+        }
+        assert!(!interrupted.cues.contains(&Cue::Cylinder));
+    }
+
+    #[test]
     fn reload_has_a_seat_and_a_stop_and_a_dry_trigger_is_rate_limited() {
         let (m, mut f, mut p) = run();
         f.supply.limited = true;
@@ -500,7 +549,7 @@ mod tests {
         for _ in 0..=LOAD[0] {
             f.tick(&m, &mut p, player());
         }
-        assert_eq!(f.cues, [Cue::Eject, Cue::Seat, Cue::Loaded]);
+        assert_eq!(f.cues, [Cue::Eject, Cue::Cylinder, Cue::Seat, Cue::Loaded]);
         assert_eq!((f.supply.mag[0], f.supply.reserve[0]), (3, 0));
         assert!(f.supply.seated > 0.);
         f.choose_slot(1);

@@ -6,6 +6,9 @@ struct Plate {
     ink: array<vec4<f32>,256>,
     night: array<vec4<f32>,24>,
     border: vec4<f32>,
+#ifdef JADE_CONTOUR
+    wreck: array<vec4<f32>,10>,
+#endif
 }
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var<uniform> plate: Plate;
@@ -275,6 +278,57 @@ fn margin(c:vec3<f32>,cell:vec2<u32>,extent:vec2<u32>)->vec3<f32>{
 
 
 #ifdef JADE_CONTOUR
+// A hot plate and its holes. The mesh ID comes from the depth-tested scene.
+// Project the actual contacts once and register each strike on its own beat.
+fn overprint(frame:vec4<f32>, p:vec2<i32>, step:i32, size:vec2<i32>, cell:vec2<u32>) -> vec3<f32> {
+    let v=plate.wreck[0];
+    let film=(vec2<f32>(p)-vec2<f32>(size)*0.5)*vec2<f32>(1.0,-1.0)/f32(size.y);
+    let centre=plate.wreck[1].xy;
+    let r=rank(cell);
+    let dist=length((film-centre)*vec2<f32>(0.84,1.14));
+    let tone=u32(clamp(20.3-3.1*dist+0.67*(r-0.5),16.0,20.0));
+    var ink=plate.night[tone].rgb;
+    if abs(frame.a-v.x)<1.25 {
+        let off=vec2<i32>(step,0);
+        let edge=array<vec2<i32>,4>(off,-off,off.yx,-off.yx);
+        var rim=false;
+        for(var i=0u;i<4u;i++) {
+            let neighbor=textureLoad(source,clamp(p+edge[i],vec2<i32>(0),size-1),0);
+            rim=rim || abs(neighbor.a-v.x)>1.5;
+        }
+        let hot=max(frame.r,frame.g);
+        // Keep facets of the machine in near-black with a bone outline.
+        ink=plate.night[select(0u,16u,hot>0.22+0.22*r)].rgb;
+        if hot>1.3 {ink=plate.night[13u].rgb;}
+        if rim {ink=plate.night[15u].rgb;}
+    }
+    let count=u32(v.z);
+    for(var j=0u; j<count; j++) {
+        let t=v.y-0.055-0.77*f32(j)/v.z;
+        if t<0.0 {break;}
+        let hit=plate.wreck[1u+j].xy;
+        let delta=(film-hit)*180.0;
+        // Narrow streak from the muzzle side, then a short split and rivet.
+        let ray=normalize(vec2<f32>(0.40,-0.57)-hit);
+        let along=dot(delta,ray);
+        let across=abs(dot(delta,vec2<f32>(-ray.y,ray.x)));
+        let heat=1.0-smoothstep(0.0,0.28,t);
+        let reach=(23.0+94.0*heat)*(1.0+0.12*f32(j%3u));
+        if along > -5.0*heat && along<reach && across<(1.0-along/reach)*(0.47+0.86*heat) {
+            ink=plate.night[select(17u,14u,heat>0.42)].rgb;
+        }
+        let size1=select(1.0,1.76,count==1u);
+        let q=delta/size1;
+        let d=length(q);
+        let arm=min(abs(q.x*0.66-q.y),abs(q.y*0.66+q.x));
+        if d<2.1+heat || (arm<0.57 && d<2.0+6.0*heat) {
+            ink=plate.night[select(0u,22u,heat>0.23)].rgb;
+        }
+        if d<1.26 || (heat>0.4 && arm<0.48 && d<3.6) {ink=plate.night[23u].rgb;}
+    }
+    return ink;
+}
+
 // Read one logical pixel to either side. Trace inside the depth-tested mask,
 // so a hidden plate can never tint the cover in front of it. Ignore mixed
 // motion-blur samples near the boundary instead of outlining their trails.
@@ -310,6 +364,11 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let cell=vec2<u32>(in.position.xy)/stride;
     let centre=min(cell*stride+stride/2u,size-1u);
     let frame=textureLoad(source,vec2<i32>(centre),0);
+#ifdef JADE_CONTOUR
+    if plate.wreck[0].w>0.0 {
+        return vec4<f32>(overprint(frame,vec2<i32>(centre),i32(stride),vec2<i32>(size),cell), min(1.0,frame.a));
+    }
+#endif
     var c=frame.rgb;
     if plate.settings.x>0.0 {
         if night {c=night_exposure(c,cell);}

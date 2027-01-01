@@ -93,6 +93,128 @@ impl Fight {
     }
 }
 
+// Keep mark coordinates and the captured colour attachment on the same camera.
+// A hard turn, a dash, a new shot, danger or a settings change ends the hold.
+#[derive(Default)]
+pub(super) struct View {
+    stamp: u16,
+    lens: Vec2,
+    pose: Transform,
+    shot: u32,
+    image: [Vec4; 10],
+}
+impl View {
+    pub fn frame(&mut self, f: &Fight, allow: bool, cam: &Transform, lens: Vec2) -> [Vec4; 10] {
+        let r = &f.wreck;
+        let photo = r.lead.and_then(|i| r.stills[i].map(|s| (i, s)));
+        let Some((i, s)) = photo else {
+            *self = Self::default();
+            return self.image;
+        };
+        let hide = !allow
+            || f.paused
+            || f.hull == 0
+            || f.damage > 0.27
+            || r.elapsed >= 0.19
+            || f.centers[i].distance(cam.translation) < 1.65;
+        if self.stamp != r.serial {
+            self.stamp = r.serial;
+            self.pose = *cam;
+            self.lens = lens;
+            self.shot = f.serial;
+            self.image = [Vec4::ZERO; 10];
+            if !hide {
+                let mut n = 0;
+                for &at in &s.sites[..s.count] {
+                    let p = cam.rotation.inverse() * (at - cam.translation);
+                    if p.z >= -0.02 {
+                        continue;
+                    }
+                    let q = p.xy() * (lens.x / -p.z);
+                    if q.x.abs() > lens.y * 0.5 || q.y.abs() > 0.5 {
+                        continue;
+                    }
+                    n += 1;
+                    self.image[n] = Vec4::new(q.x, q.y, 0., 0.);
+                }
+                if n != 0 {
+                    self.image[0] = Vec4::new(
+                        4. * (i + 1) as f32,
+                        0.,
+                        n as f32,
+                        65536. + f32::from(self.stamp),
+                    );
+                }
+            }
+        }
+        if hide
+            || self.pose.rotation.dot(cam.rotation).abs() < 0.999
+            || self.pose.translation.distance_squared(cam.translation) > 3.24
+            // The shotgun pulses the lens on the frame after discharge.
+            // Retain the registered picture through recoil. Release it for
+            // an actual scope change or a new window aspect.
+            || self.lens.y != lens.y
+            || (self.lens.x - lens.x).abs() > 0.1 * self.lens.x
+            || self.shot != f.serial
+        {
+            self.image = [Vec4::ZERO; 10];
+        }
+        if self.image[0].x > 0. {
+            self.image[0].y = (s.ticks as f32 / TICKS as f32).max(r.elapsed / 0.19);
+        }
+        self.image
+    }
+}
+
+#[cfg(test)]
+mod print_tests {
+    use super::*;
+    #[test]
+    fn print_keeps_real_visible_points_and_releases_on_camera_motion() {
+        let mut f = Fight::default();
+        let cam = Transform::IDENTITY;
+        let mut view = View::default();
+        let lens = Vec2::new(1., 16. / 9.);
+        f.centers[2] = Vec3::NEG_Z * 8.;
+        f.wreck.expose(
+            2,
+            &[
+                Vec3::X * 2. + f.centers[2],
+                Vec3::Z,
+                Vec3::new(20., 0., -2.),
+                f.centers[2],
+            ],
+        );
+        let pic = view.frame(&f, true, &cam, lens);
+        assert_eq!(pic[0], Vec4::new(12., 0., 2., 65537.));
+        assert_eq!(pic[1].xy(), Vec2::new(0.25, 0.));
+        assert_eq!(pic[2].xy(), Vec2::ZERO);
+        f.wreck.advance(0.06);
+        let slight = Transform::from_xyz(0.05, 0., 0.);
+        let shifted = view.frame(&f, true, &slight, Vec2::new(0.963, lens.y));
+        assert_eq!(pic[1..], shifted[1..]);
+        assert!(shifted[0].y > 0.3);
+        let moved = Transform::from_rotation(Quat::from_rotation_y(0.25));
+        assert_eq!(view.frame(&f, true, &moved, lens)[0], Vec4::ZERO);
+        assert_eq!(view.frame(&f, true, &cam, lens)[0], Vec4::ZERO);
+    }
+    #[test]
+    fn a_rejected_flash_cannot_reappear_or_stay_up_during_slow_motion() {
+        let mut f = Fight::default();
+        let lens = Vec2::new(1., 16. / 9.);
+        let cam = Transform::IDENTITY;
+        f.wreck.expose(0, &[Vec3::NEG_Z * 10.]);
+        f.centers[0] = Vec3::NEG_Z * 10.;
+        let mut view = View::default();
+        assert_eq!(view.frame(&f, false, &cam, lens)[0], Vec4::ZERO);
+        assert_eq!(view.frame(&f, true, &cam, lens)[0], Vec4::ZERO);
+        let mut view = View::default();
+        assert!(view.frame(&f, true, &cam, lens)[0].w > 65536.);
+        f.wreck.advance(0.19);
+        assert_eq!(view.frame(&f, true, &cam, lens)[0], Vec4::ZERO);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

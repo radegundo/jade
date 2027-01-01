@@ -171,7 +171,7 @@ fn impression(f: &Fight, opt: &Options, i: usize) -> Impression {
 fn coating(f: &Fight, opt: &Options, i: usize) -> Impression {
     let coat = impression(f, opt, i);
     #[cfg(feature = "preview")]
-    if f.active(i) {
+    if f.active(i) || f.wreck.held(i) {
         // Leave headroom for bloom and antialiased coverage. A unique value per
         // machine keeps the front silhouette when two rigs cross.
         return Impression {

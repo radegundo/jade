@@ -101,6 +101,8 @@ pub(super) struct Plate {
     ink: [Vec4; 256],
     night: [Vec4; 24],
     border: Vec4,
+    #[cfg(feature = "preview")]
+    wreck: [Vec4; 10],
 }
 
 pub(super) fn camera() -> impl Bundle {
@@ -111,6 +113,8 @@ pub(super) fn camera() -> impl Bundle {
             ink: swatches(),
             night: night_inks(),
             border: Vec4::ZERO,
+            #[cfg(feature = "preview")]
+            wreck: [Vec4::ZERO; 10],
         },
         Bloom {
             intensity: 0.,
@@ -169,6 +173,7 @@ pub(super) fn expose(
     book: Res<profile::Book>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut state: Local<impact::Exposure>,
+    #[cfg(feature = "preview")] mut hold: Local<wreck::View>,
     lens: Single<(&mut Plate, &mut Bloom, &Transform, &Projection), With<Camera3d>>,
 ) {
     let (mut plate, mut bloom, cam, projection) = lens.into_inner();
@@ -182,6 +187,19 @@ pub(super) fn expose(
     plate.border = margin(&f, &opt, active);
     plate.settings.x = if light { 1. } else { 0. };
     plate.settings.y = state.kind();
+    #[cfg(feature = "preview")]
+    {
+        let lens = Vec2::new(scale, window.width() / window.height().max(1.));
+        let allow = active && !opt.calm && opt.prefs.flashes && state.kind() < 4.;
+        plate.wreck = hold.frame(&f, allow, cam, lens);
+        if plate.wreck[0].w > 0. {
+            plate.contact.w = plate.wreck[0].w;
+        }
+        // Breakup releases straight to live play, without a second flash.
+        if state.kind() == 2. && f.wreck.lead.is_some_and(|i| f.busted[i] < 0.108) {
+            plate.settings.y = 0.;
+        }
+    }
     plate.settings.z = f32::from(opt.edition == press::DEFAULT);
     bloom.intensity = if light { 0.095 } else { 0. };
 }

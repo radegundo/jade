@@ -335,6 +335,7 @@ impl Fight {
         self.supply.braced > 0.
             && self.weapon_slot() == 6
             && self.target_slot() == 6
+            && self.supply.loading == 0
             && !self.paused
             && !self.ended()
             && !self.drill

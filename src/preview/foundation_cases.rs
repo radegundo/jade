@@ -1101,17 +1101,19 @@ fn trestle_cycles_in_view_and_only_reacquires_a_held_binding() {
         frame(&mut app);
         let f = app.world().resource::<Fight>();
         assert!(!f.scoped() && f.supply.aim_held);
-        assert_eq!((f.serial, f.supply.mag[6]), (1, 2));
+        assert_eq!((f.serial, f.supply.mag[6]), (1, 0));
+        assert!(f.supply.aim_held, "the aim binding survives the shot");
         app.world_mut()
             .resource_mut::<ButtonInput<MouseButton>>()
             .release(MouseButton::Left);
-        for i in 0..100 {
+        for i in 0..supply::LOAD[6] + 30 {
             if release && i == 19 {
                 keys(&mut app, &[]);
             }
             frame(&mut app);
             let f = app.world().resource::<Fight>();
-            assert_eq!(f.scoped(), !release && i >= 75, "tick {i}");
+            assert_eq!(f.scoped(), !release && i >= supply::LOAD[6], "tick {i}");
+            assert_eq!(f.supply.mag[6], u8::from(i >= supply::LOAD[6]), "tick {i}");
             assert_eq!(f.serial, 1);
         }
         let opt = app.world().resource::<Options>();
@@ -1128,21 +1130,19 @@ fn trestle_drops_on_reload_and_does_not_inherit_aim_from_another_slot() {
     for _ in 0..60 {
         frame(&mut app);
     }
-    app.world_mut().resource_mut::<Fight>().supply.mag[6] = 1;
+    app.world_mut().resource_mut::<Fight>().supply.mag[6] = 0;
     app.world_mut()
         .resource_mut::<ButtonInput<MouseButton>>()
         .press(MouseButton::Right);
     frame(&mut app);
-    assert!(app.world().resource::<Fight>().scoped());
-    keys(&mut app, &[KeyCode::KeyR]);
-    frame(&mut app);
     assert!(!app.world().resource::<Fight>().scoped());
-    for _ in 0..100 {
+    assert!(app.world().resource::<Fight>().supply.aim_held);
+    for _ in 0..supply::LOAD[6] + 16 {
         frame(&mut app);
     }
     let f = app.world().resource::<Fight>();
     assert!(f.scoped());
-    assert_eq!(f.supply.mag[6], 3);
+    assert_eq!(f.supply.mag[6], 1);
     for key in [KeyCode::Digit1, KeyCode::Digit7] {
         keys(&mut app, &[key]);
         for _ in 0..50 {

@@ -3,13 +3,13 @@
 use super::{geo::*, *};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-const MAG_SEAT: Vec3 = Vec3::new(0., -41., -104.);
+const CHAMBER: Vec3 = Vec3::new(-17., 2., -168.);
 const AXLE: Vec3 = Vec3::new(0., 3., -188.);
-const RELEASE: f32 = 0.24;
+const RELEASE: f32 = 0.20;
 // Only the closed-gun lead-in changes. Keep the audible seat at 16 left
 // and the whole latch, loader withdrawal and recovery on the original clock.
 pub(super) const KESTREL_TURN: u16 = 24;
-const SEATED: f32 = 0.73;
+const SEATED: f32 = 0.78;
 
 /// Map the fixed simulation clock to a common mechanical lock point. The
 /// last 16 ticks are always the seat sound, the follow-through and recovery.
@@ -123,11 +123,24 @@ impl Stroke {
                 [-29. * o, 12. * o + 14. * k, 45. * o - 19. * lock],
                 [0.08 * o, 0.71 * o - 0.11 * k, -0.28 * o - 0.22 * flick],
             ),
-            // Trestle. Roll the magazine well into view, rack the side bolt.
-            6 => (
-                [-52. * o, 30. * o + 10. * k, 30. * o + 15. * lock],
-                [0.09 * o - 0.13 * lock, 0.31 * o, -1.20 * o + 0.19 * lock],
-            ),
+            // Trestle. Cant the receiver toward the left hand; turn the side
+            // chamber into view, then re-shoulder only after the bolt locks.
+            6 => {
+                let chamber = ease((u - 0.12) / 0.16) * tail(u - 0.33, 0.14);
+                let seat = ease((u - 0.69) / 0.12) * tail(u - 0.84, 0.13);
+                (
+                    [
+                        -46. * o + 8. * seat,
+                        25. * o + 12. * chamber - 9. * seat,
+                        28. * o + 16. * lock,
+                    ],
+                    [
+                        0.13 * o - 0.20 * seat,
+                        0.25 * o - 0.08 * seat,
+                        -0.91 * o + 0.26 * lock,
+                    ],
+                )
+            }
             // Bellows. Compress, breathe in, and lock the pressure lever.
             _ => (
                 [
@@ -213,12 +226,64 @@ impl Stroke {
             }
             (5, "carriage") => t.translation.z += 48. * pull,
             (5, "port" | "starboard") => t.translation.x += side * 21. * o,
-            (6, "port" | "portVent") => t.translation.z += 96. * pull,
-            (6, "starboard" | "starboardVent") => t.translation.z += 26. * k,
+
+            (6, "barrel" | "brake") => {
+                // Short recoil of the inner tube. The shroud stays planted.
+                t.translation.z += 38. * ease(u / 0.038) * tail(u - 0.045, 0.12);
+            }
+            (6, "port" | "portVent" | "bolt" | "handle") => {
+                let extract = ease((u - 0.075) / 0.16);
+                let close = ease((u - 0.71) / 0.145);
+                let slide = extract * (1. - close);
+                let lift = ease((u - 0.05) / 0.08) * tail(u - 0.805, 0.125);
+                if g.name == "handle" {
+                    t = pivot(
+                        Vec3::new(-24., 1., -134.),
+                        Quat::from_rotation_z(-0.65 * lift),
+                    );
+                }
+                t.translation.z += 84. * slide;
+            }
+            (6, "starboard" | "starboardVent") => t.translation.z += 9. * k,
+            (6, "smokeA" | "smokeB" | "smokeC") => {
+                // Three drifting puffs leave the port in sequence. Positive X
+                // on the rolled gun points down, so vent across the left rail.
+                let n = match g.name {
+                    "smokeA" => 0.,
+                    "smokeB" => 1.,
+                    _ => 2.,
+                };
+                let age = ((u - 0.135 - n * 0.066) / 0.49).clamp(0., 1.);
+                let curl = (age * 5.2 + n * 2.1).sin();
+                let fade = ease(age / 0.148) * tail(age - 0.56, 0.44);
+                t.translation = Vec3::new(
+                    -31. - 86. * age + curl * 15. * age,
+                    8. + 98. * age + 14. * n * age,
+                    -184. + n * 9. + 20. * curl * age,
+                );
+                t.rotation = Quat::from_euler(
+                    EulerRot::XYZ,
+                    1.14 + 0.76 * age,
+                    -0.5 + 0.9 * curl,
+                    n * 1.1 + age * 1.8,
+                );
+                t.scale = Vec3::new(1.2, 0.93, 1.58) * ((0.8 + 3.2 * age) * fade);
+            }
+            (6, "spentCase") => {
+                let age = ((u - 0.175) / 0.39).clamp(0., 1.);
+                t.translation = Vec3::new(
+                    -21. - 226. * age,
+                    6. + 166. * age - 375. * age * age,
+                    -174. + 131. * age,
+                );
+                t.rotation = Quat::from_euler(EulerRot::XYZ, 6.7 * age, -2.95 * age, 3.1 * age);
+                t.scale = Vec3::splat(ease(age / 0.04) * tail(age - 0.8, 0.2));
+            }
+            (6, "liveRound") => t = self.feed(Transform::IDENTITY),
             (6, "dial") => {
                 t = pivot(
-                    Vec3::new(-2., 73., -27.),
-                    Quat::from_rotation_y(FRAC_PI_2 * o),
+                    Vec3::new(0., 85., -27.),
+                    Quat::from_rotation_y(FRAC_PI_2 * k),
                 )
             }
             (7, "valveL" | "valveR") => {
@@ -267,7 +332,7 @@ impl Stroke {
             3 => (Vec3::new(0., 6., 79.), Vec3::Z),
             4 => (Vec3::new(-45., 20., -100.), Vec3::NEG_X),
             5 => (AXLE, Vec3::NEG_X),
-            6 => (MAG_SEAT, Vec3::NEG_Y),
+            6 => (CHAMBER, Vec3::NEG_X),
             _ => (Vec3::new(0., 41., 78.), Vec3::Z),
         }
     }
@@ -311,7 +376,7 @@ impl Stroke {
             4 => Vec3::new(-17., -3., 8.),
             // Push against the near hub, clear of the tooth ring.
             5 => Vec3::new(-33., -6., 1.),
-            6 => Vec3::new(-16., -27., 13.),
+            6 => Vec3::new(-8., -7., 3.),
             _ => Vec3::new(-20., -12., 10.),
         };
         let contact = feed.transform_point(edge);
@@ -336,67 +401,18 @@ impl Stroke {
             7 => 0.93,
             _ => 0.,
         } * tail(u - 0.34, 0.38);
-        Transform::from_translation(gun.rotation.inverse() * (at - gun.translation) / gun.scale)
-            .with_rotation(
-                Quat::from_euler(EulerRot::XYZ, -0.26 * bank, 0.20 * bank, 0.41 * bank)
-                    * Quat::from_axis_angle(out, twist),
-            )
-    }
-}
-
-/// One physical magazine from firing through ejection. The old and incoming
-/// counts differ whenever a reload is possible, so each needs just one mesh.
-pub(super) fn magazine_pose(
-    supply: &supply::Supply,
-    stroke: Option<Stroke>,
-    gun: Transform,
-    rounds: u8,
-) -> Option<Transform> {
-    let count = supply.mag[6].min(supply::CLIP[6]);
-    let seated = Transform::from_translation(MAG_SEAT);
-    let Some(s) = stroke.filter(|s| s.u >= RELEASE && supply.refill(6) > 0) else {
-        return (count == rounds).then_some(seated);
-    };
-    if count == rounds {
-        return s.eject(gun);
-    }
-    if rounds != count + supply.refill(6) {
-        return None;
-    }
-    if s.inserting() {
-        Some(s.feed(gun))
-    } else {
-        (s.u >= SEATED).then_some(seated)
-    }
-}
-
-/// A stamped recess in each side shows the remaining rounds. Offset the
-/// edge strip toward the muzzle so the thumb leaves the marks visible.
-pub(super) fn magazine(rounds: u8) -> Geo {
-    let mut m = Geo::default();
-    let band = if rounds == 0 { DUSK } else { LIVERY };
-    m.slab([0., -9., 0.], [41., 79., 65.], 5., DECK);
-    m.slab([0., -43., 0.], [48., 14., 72.], 3., WINE);
-    m.slab([0., -34., 0.], [45., 6., 67.], 2., band);
-    m.slab([0., 23., 0.], [44., 9., 68.], 2., BRONZE);
-    for side in [-1., 1.] {
-        m.slab([side * 21., -6., 0.], [4., 46., 15.], 1., BLACK);
-        for n in 0..rounds {
-            m.slab(
-                [side * 23., 7. - f32::from(n) * 13., 0.],
-                [3., 7., 9.],
-                1.,
-                HONEY,
-            );
+        let mut load = Transform::from_translation(
+            gun.rotation.inverse() * (at - gun.translation) / gun.scale,
+        )
+        .with_rotation(
+            Quat::from_euler(EulerRot::XYZ, -0.26 * bank, 0.20 * bank, 0.41 * bank)
+                * Quat::from_axis_angle(out, twist),
+        );
+        if self.slot == 6 {
+            load.scale = Vec3::splat(ease((u - 0.34) / 0.06) * tail(u - 0.72, SEATED - 0.72));
         }
-        m.slab([side * 21., -6., 19.], [3., 49., 5.], 1., EDGE);
+        load
     }
-    // A single cartridge at the lips, under spring pressure.
-    if rounds > 0 {
-        m.wheel([0., 34., 0.], 9., 0., 59., 8, HONEY);
-        m.wheel([0., 34., 27.], 10., 0., 4., 8, BRONZE);
-    }
-    m
 }
 
 /// Attachments travel in receiver space. Keep the glove separate from the
@@ -503,45 +519,56 @@ mod tests {
     }
 
     #[test]
-    fn trestle_drops_an_empty_magazine_and_seats_a_loaded_one() {
-        let full = magazine(3);
-        let empty = magazine(0);
-        assert!(empty.pos.iter().all(|p| p[1] <= 30.5));
-        assert!(full.pos.iter().any(|p| p[1] > 40.));
-        assert!(full.pos.len() > empty.pos.len());
-    }
 
+    fn trestle_presents_one_cartridge_and_extracts_before_seating() {
+        let find = |name| {
+            works::GROUPS
+                .iter()
+                .find(|p| p.slot == 6 && p.name == name)
+                .unwrap()
+        };
+        let port = find("port");
+        let spent = find("spentCase");
+        let live = find("liveRound");
+        assert_eq!(supply::CLIP[6], 1);
+        let empty = Stroke::new(6, 0.32);
+        assert!(empty.part(port).translation.z > 80.);
+        assert!(empty.part(spent).scale.x > 0.95);
+        assert_eq!(empty.part(live).scale.x, 0.);
+        let fresh = Stroke::new(6, 0.72);
+        assert_eq!(fresh.part(spent).scale.x, 0.);
+        assert_eq!(fresh.part(live).translation, CHAMBER);
+        assert_eq!(fresh.part(live).scale, Vec3::ONE);
+        let shut = Stroke::new(6, 0.96);
+        assert_eq!(shut.part(port).translation, Vec3::ZERO);
+        assert_eq!(shut.part(live).scale, Vec3::ZERO);
+    }
     #[test]
-    fn magazine_marks_follow_partial_loads_retention_and_overflow() {
-        let mut s = supply::Supply::default();
-        s.limited = true;
-        for held in 0..=6 {
-            for reserve in 0..=3 {
-                s.mag[6] = held;
-                s.reserve[6] = reserve;
-                for u in [0., 0.18, 0.24, 0.37, 0.58, 0.72, 0.73, 0.91, 1.] {
-                    let poses =
-                        |n| magazine_pose(&s, Some(Stroke::new(6, u)), Transform::IDENTITY, n);
-                    let old = held.min(3);
-                    let new = (held + reserve).min(3);
-                    let visible: Vec<_> = (0..=3).filter(|&n| poses(n).is_some()).collect();
-                    if u < 0.26 || old == new {
-                        assert_eq!(visible, [old]);
-                    } else if u < 0.54 {
-                        assert_eq!(visible, [old, new]);
-                    } else {
-                        assert_eq!(visible, [new]);
-                    }
-                    if u >= 0.72 {
-                        assert!(poses(new).unwrap().translation.distance(MAG_SEAT) < 0.001);
-                    }
-                }
-                let cancel = magazine_pose(&s, None, Transform::IDENTITY, held.min(3));
-                assert_eq!(cancel, Some(Transform::from_translation(MAG_SEAT)));
+    fn one_round_tracks_the_loading_glove_and_never_appears_at_rest() {
+        let mut f = Fight::default();
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        let opt = Options::default();
+        for left in 0..=supply::LOAD[6] {
+            f.supply.loading = left;
+            let Some(stroke) = Stroke::current(&f, &opt) else {
+                assert_eq!(left, 0);
+                continue;
+            };
+            let gun = rig::display_pose(&f, &opt, Vec2::X).transform;
+            let load = stroke.feed(gun);
+            if (0.35..0.72).contains(&stroke.u) {
+                let hand = stroke.grip(gun);
+                assert!(
+                    hand.transform_point(Vec3::new(-38., 14., 22.))
+                        .distance(load.transform_point(Vec3::new(-8., -7., 3.)))
+                        < 0.001
+                );
+            }
+            if stroke.u < 0.26 || stroke.u >= SEATED {
+                assert_eq!(load.scale.x, 0.);
             }
         }
-        assert!(magazine(1).pos.len() < magazine(2).pos.len());
-        assert!(magazine(2).pos.len() < magazine(3).pos.len());
     }
 
     #[test]
@@ -562,8 +589,8 @@ mod tests {
                 assert!((stroke.fork() - 0.348).abs() < 0.0001);
             } else {
                 if i == 6 {
-                    for rounds in 0..=supply::CLIP[6] {
-                        magazine(rounds).verify();
+                    for group in works::GROUPS.iter().filter(|g| g.slot == 6) {
+                        group.shape().verify();
                     }
                 } else {
                     for spent in [true, false] {
@@ -631,6 +658,60 @@ mod tests {
             let sample = sample.unwrap();
             assert!(!paths.contains(&sample));
             paths.push(sample);
+        }
+    }
+}
+
+#[cfg(test)]
+mod trestle_authored_cases {
+    use super::*;
+
+    #[test]
+    fn trestle_smoke_vents_only_during_open_chamber_and_tapers_out() {
+        for name in ["smokeA", "smokeB", "smokeC"] {
+            let group = works::GROUPS
+                .iter()
+                .find(|g| g.slot == 6 && g.name == name)
+                .unwrap();
+            let before = Stroke::new(6, 0.12).part(group);
+            let peak = Stroke::new(6, 0.37).part(group);
+            let closed = Stroke::new(6, 0.90).part(group);
+            assert!(before.scale.length_squared() < 0.01, "{name} before vent");
+            assert!(
+                peak.scale.length_squared() > 0.1,
+                "{name} missing at chamber open"
+            );
+            assert!(
+                closed.scale.length_squared() < 0.01,
+                "{name} survived chamber close"
+            );
+            assert!(peak.translation.y > before.translation.y);
+        }
+    }
+
+    #[test]
+    fn trestle_case_and_round_are_never_static_during_their_handoffs() {
+        let groups = ["spentCase", "liveRound"];
+        for name in groups {
+            let group = works::GROUPS
+                .iter()
+                .find(|g| g.slot == 6 && g.name == name)
+                .unwrap();
+            let poses: Vec<_> = [0.20, 0.34, 0.52, 0.68, 0.80]
+                .into_iter()
+                .map(|u| Stroke::new(6, u).part(group))
+                .collect();
+            assert!(
+                poses
+                    .windows(2)
+                    .any(|p| p[0].translation.distance(p[1].translation) > 0.002),
+                "{name} frozen"
+            );
+            assert!(
+                poses
+                    .iter()
+                    .all(|p| p.translation.is_finite() && p.scale.is_finite())
+            );
         }
     }
 }

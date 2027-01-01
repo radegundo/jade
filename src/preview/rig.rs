@@ -21,7 +21,6 @@ pub(super) enum Part {
     Magazine,
     ReloadPalm,
     Charge(usize, bool),
-    TrestleClip(u8),
     ReloadLink(usize),
     #[cfg(test)]
     Jacket(f32),
@@ -137,14 +136,6 @@ pub(super) fn setup(
         Visibility::Hidden,
         gear.tool(works::palm(), &mut meshes),
     ));
-    for rounds in 0..=supply::CLIP[6] {
-        cmds.spawn((
-            ChildOf(weapon),
-            Part::TrestleClip(rounds),
-            Visibility::Hidden,
-            gear.tool(reload::magazine(rounds), &mut meshes),
-        ));
-    }
     for slot in (0..SHRIKE).filter(|&i| !matches!(i, 1 | 6)) {
         for spent in [false, true] {
             cmds.spawn((
@@ -1178,13 +1169,26 @@ pub(super) fn animate(
             Part::Housing => Transform::IDENTITY,
             Part::Group(j) => {
                 let group = &works::GROUPS[j];
+                let reload_only = matches!(
+                    group.name,
+                    "liveRound" | "spentCase" | "smokeA" | "smokeB" | "smokeC"
+                );
                 visible = f.weapon_slot() == group.slot
                     && group.name != "hook"
+                    && (!reload_only || stroke.is_some())
                     && !stroke.is_some_and(|s| s.detached(group));
                 if !visible {
                     Transform::IDENTITY
                 } else if let Some(stroke) = stroke {
-                    stroke.part(group)
+                    let part = if slot == 6 && group.name == "liveRound" {
+                        stroke.feed(wp.transform)
+                    } else {
+                        stroke.part(group)
+                    };
+                    if reload_only && part.scale.x < 0.001 {
+                        visible = false;
+                    }
+                    part
                 } else {
                     group.sample(if calm || !opt.prefs.kick || slot == 1 {
                         0.
@@ -1208,15 +1212,6 @@ pub(super) fn animate(
             Part::ReloadPalm => {
                 visible = grip.is_some();
                 grip.unwrap_or_default()
-            }
-            Part::TrestleClip(rounds) => {
-                let pose = if slot == 6 {
-                    reload::magazine_pose(&f.supply, stroke, wp.transform, rounds)
-                } else {
-                    None
-                };
-                visible = pose.is_some();
-                pose.unwrap_or_default()
             }
             Part::Charge(index, spent) => {
                 let charge = if index != slot {

@@ -617,7 +617,6 @@ pub(super) fn expose(
             | Part::Dial
             | Part::Group(_)
             | Part::Cartridge(_, _)
-            | Part::TrestleClip(_)
             | Part::Housing
             | Part::Hand => {
                 if !opt.calm

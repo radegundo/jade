@@ -78,7 +78,7 @@ fn held_fire_obeys_each_cycle_and_releasing_does_not_queue_another_shot() {
         hold: true,
         ..forward()
     };
-    for (slot, cycle) in [16, 78, 16, 90, 53, 47, 102].into_iter().enumerate() {
+    for (slot, cycle) in [16, 78, 16, 90, 53, 47, 127].into_iter().enumerate() {
         let mut f = armed(slot);
         let mut p = SPAWN;
         f.tick(&map, &mut p, held);
@@ -221,10 +221,18 @@ fn trestle_bolt_sounds_once_at_each_stop_and_yields_to_reload_and_stow() {
     let from = eye(39., 29.);
     for interrupt in [None, Some(TRESTLE), Some(KESTREL)] {
         let mut f = armed(TRESTLE);
-        f.supply.mag[TRESTLE] -= 1;
-        f.shoot(&m, from, Vec3::X);
+        f.supply.mag[TRESTLE] = 1;
+        f.triggers(
+            &m,
+            from,
+            Control {
+                hold: true,
+                ..forward()
+            },
+        );
+        assert_eq!(f.supply.mag[TRESTLE], 0);
         let mut action = Vec::new();
-        for n in 1..=105 {
+        for n in 1..=supply::LOAD[TRESTLE] + 2 {
             if n == 33 {
                 match interrupt {
                     Some(TRESTLE) => f.supply.reload = true,
@@ -241,11 +249,20 @@ fn trestle_bolt_sounds_once_at_each_stop_and_yields_to_reload_and_stow() {
                 }
             }
         }
-        let mut expected = vec![(21, Cue::BoltOpen)];
-        if interrupt.is_none() {
-            expected.push((56, Cue::BoltLock));
+        // R during a live stroke never restarts it. Stowing it leaves an empty chamber.
+        if interrupt == Some(KESTREL) {
+            assert!(action.is_empty());
+            assert_eq!(f.supply.mag[TRESTLE], 0);
+        } else {
+            assert_eq!(
+                action,
+                vec![
+                    (34, Cue::BoltOpen),
+                    (supply::LOAD[TRESTLE] - 8, Cue::BoltLock)
+                ]
+            );
+            assert_eq!(f.supply.mag[TRESTLE], 1);
         }
-        assert_eq!(action, expected);
     }
 }
 

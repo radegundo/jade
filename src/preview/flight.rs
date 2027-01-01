@@ -323,7 +323,8 @@ impl Fight {
     }
 
     pub(super) fn focus_ring(&self) -> bool {
-        self.flight.aimed_aloft
+        self.supply.loading == 0
+            && self.flight.aimed_aloft
             && self.flight.airborne()
             && self.flight.takeoff_age + 1e-8 >= LIFT_DELAY
             && self.supply.aim_held
@@ -1161,5 +1162,37 @@ mod tests {
             f.tick(&map, &mut pos, control(Vec2::ZERO));
             assert_eq!(f.hull, if high { 80 } else { 100 });
         }
+    }
+}
+
+#[cfg(test)]
+mod trestle_reload_scope_cases {
+    use super::*;
+
+    #[test]
+    fn held_scope_is_hidden_during_cycle_and_reacquires_without_rearming_air_focus() {
+        let mut f = Fight::default();
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        f.supply.aim_held = true;
+        f.supply.braced = supply::SETTLE;
+        f.flight.height = 1.;
+        f.flight.takeoff_age = LIFT_DELAY;
+        f.flight.aimed_aloft = true;
+        f.supply.loading = 1;
+        assert!(!f.scoped() && !f.focus_ring());
+        let left = f.flight.focus_left();
+        assert_eq!(f.combat_delta(0.20, false), 0.20);
+        assert_eq!(f.flight.focus_left(), left);
+        f.supply.loading = 0;
+        f.supply.braced = 0.;
+        assert!(f.supply.aim_held && f.flight.aimed_aloft);
+        assert!(
+            !f.scoped() && !f.focus_ring(),
+            "bracing delay starts after action"
+        );
+        f.supply.braced = supply::SETTLE;
+        assert!(f.scoped() && f.focus_ring());
+        assert_eq!(f.flight.focus_left(), left);
     }
 }

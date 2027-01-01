@@ -3,8 +3,8 @@
 use super::geo::*;
 use super::*;
 pub(super) const SETTLE: f32 = 0.14;
-pub(super) const CLIP: [u8; 8] = [6, 2, 18, 4, 8, 6, 3, 5];
-pub(super) const LOAD: [u16; 8] = [66, 76, 71, 90, 73, 70, 95, 85];
+pub(super) const CLIP: [u8; 8] = [6, 2, 18, 4, 8, 6, 1, 5];
+pub(super) const LOAD: [u16; 8] = [66, 76, 71, 90, 73, 70, 126, 85];
 pub(super) const CRATES: usize = 5;
 pub(super) const WINDOW: f32 = 0.2;
 
@@ -262,12 +262,24 @@ impl Fight {
         if self.drill || self.supply.paid {
             return;
         }
-        let i = self.ammo_recipient();
+        let mut i = self.ammo_recipient();
+        if i == 6 && !self.supply.limited {
+            // In Unlimited an extra reserve cartridge would be meaningless.
+            // Send it to the most depleted other firearm instead.
+            i = rack::guns()
+                .filter(|&j| j != 6)
+                .min_by_key(|&j| 100 * u16::from(self.supply.mag[j]) / u16::from(CLIP[j]))
+                .unwrap();
+        }
         let s = &mut self.supply;
         let reward = CLIP[i].div_ceil(2);
         // A dodge can overfill the chamber by half a magazine. Never throw
         // rounds away just because the player timed it at full capacity.
-        let added = reward.min((CLIP[i] + reward).saturating_sub(s.mag[i]));
+        let added = if i == 6 {
+            0
+        } else {
+            reward.min((CLIP[i] + reward).saturating_sub(s.mag[i]))
+        };
         s.mag[i] += added;
         let extra = if s.limited {
             (reward - added).min((3 * CLIP[i]).saturating_sub(s.reserve[i]))
@@ -281,7 +293,7 @@ impl Fight {
         s.paid = true;
         s.ground = None;
         s.rush = None;
-        if s.mag[i] >= CLIP[i] {
+        if i == self.rack.mounted && s.mag[i] >= CLIP[i] {
             s.loading = 0;
         }
         s.flash(Flash::Dodge, added + extra);
@@ -363,7 +375,11 @@ impl Fight {
                 })
                 .unwrap();
             for j in [feed, needy] {
-                let left = CLIP[j].saturating_sub(s.mag[j]);
+                let left = if j == 6 {
+                    0
+                } else {
+                    CLIP[j].saturating_sub(s.mag[j])
+                };
                 s.mag[j] += left;
                 add += left;
                 if s.limited {
@@ -375,7 +391,9 @@ impl Fight {
             if add > 0 {
                 s.dry[k] = 18.;
                 s.collected = s.collected.saturating_add(1);
-                s.loading = 0;
+                if i != 6 {
+                    s.loading = 0;
+                }
                 s.flash(Flash::Pickup, add);
                 self.cues.push(Cue::Pickup);
                 self.fx.return_energy(pos + Vec3::Z * 0.75);
@@ -389,6 +407,14 @@ impl Fight {
             s.loading -= 1;
             if i == 0 && s.loading == LOAD[0] - reload::KESTREL_TURN {
                 self.cues.push(Cue::Cylinder);
+            }
+            if i == 6 {
+                // Timed to the extraction stroke, then the final handle return.
+                match s.loading {
+                    n if n == LOAD[6] - 33 => self.cues.push(Cue::BoltOpen),
+                    9 => self.cues.push(Cue::BoltLock),
+                    _ => {}
+                }
             }
             if s.loading == 16 {
                 self.cues.push(Cue::Seat);
@@ -404,7 +430,7 @@ impl Fight {
             }
         }
         let manual = std::mem::take(&mut s.reload);
-        if (manual || s.mag[i] == 0 && self.trigger)
+        if (manual || s.mag[i] == 0 && (self.trigger || i == 6 && (!s.limited || s.reserve[i] > 0)))
             && s.mag[i] < CLIP[i]
             && self.swap_age >= tool::LOCK
             && s.loading == 0
@@ -421,20 +447,8 @@ impl Fight {
                 self.cues.push(Cue::Eject);
             }
         }
-        // Trestle's bolt returns at 632 ms. Keep that action in view,
-        // then let a held aim settle before the rifle can fire again.
+        // Only reopen the sight if the player is still holding aim.
         let cycling = self.rack.fired == 6 && self.fire_age < tool::BOLT_READY;
-        if cycling && i == 6 && self.rack.draw == 6 && s.loading == 0 && self.swap_age >= tool::LOCK
-        {
-            for (at, cue) in [
-                (tool::BOLT_OPEN, Cue::BoltOpen),
-                (tool::BOLT_LOCK, Cue::BoltLock),
-            ] {
-                if self.fire_age - DT < at && self.fire_age >= at {
-                    self.cues.push(cue);
-                }
-            }
-        }
         if s.aim_held && i == 6 && self.swap_age >= tool::LOCK && s.loading == 0 && !cycling {
             if s.braced == 0. {
                 self.cues.push(Cue::Swap);
@@ -651,10 +665,12 @@ mod tests {
             for i in [2, 4, 5] {
                 f.supply.mag[i] = 0;
             }
-            f.supply.mag[6] = 1;
+            f.supply.mag[6] = 0;
             assert_eq!(f.ammo_recipient(), 6);
             f.pay_dodge(p.extend(crate::EYE_OFFSET));
-            assert_eq!(f.supply.mag[6], CLIP[6]);
+            assert_eq!(f.supply.mag[6], 0);
+            assert_eq!(f.supply.reserve[6], u8::from(limited));
+            f.supply.mag[6] = CLIP[6];
             f.rack.previous = Some(1);
             f.supply.mag[1] = 0;
             f.supply.mag[3] = 1;
@@ -777,5 +793,65 @@ mod tests {
                 _ => unreachable!(),
             }
         }
+    }
+    #[test]
+    fn a_crate_and_a_perfect_dodge_never_chamber_a_second_rifle_round() {
+        for limited in [false, true] {
+            let (m, mut f, _) = run();
+            f.rack.mounted = 6;
+            f.rack.draw = 6;
+            f.supply.mag[6] = 0;
+            f.supply.limited = limited;
+            f.supply.reserve[6] = 1;
+            f.supply.mag[1] = 0;
+            let at = f.supply.crates[0].unwrap() + Vec3::Z * crate::EYE_OFFSET;
+            f.supply.loading = 49;
+            f.pay_dodge(at);
+            assert_eq!(f.supply.mag[6], 0);
+            assert_eq!(f.supply.loading, 49);
+            assert_eq!(f.supply.reserve[6], if limited { 2 } else { 1 });
+            f.supplies(&m, at);
+            assert_eq!((f.supply.loading, f.supply.mag[6]), (48, 0));
+            assert_eq!(f.supply.reserve[6], if limited { 3 } else { 1 });
+            for _ in 0..48 {
+                f.supplies(&m, at);
+            }
+            assert_eq!(f.supply.mag[6], 1);
+            f.supply.paid = false;
+            f.pay_dodge(at);
+            assert_eq!(f.supply.mag[6], 1);
+        }
+    }
+
+    #[test]
+    fn trestle_single_round_shot_auto_loads_one_and_respects_reserve_and_r() {
+        let (map, mut f, _) = run();
+        let eye = Vec3::new(500., 500., crate::EYE_OFFSET);
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        f.supply.limited = true;
+        f.supply.mag[6] = 0;
+        f.supply.reserve[6] = 1;
+        f.trigger = true;
+        f.supplies(&map, eye);
+        assert_eq!((f.supply.mag[6], f.supply.loading), (0, LOAD[6]));
+        for _ in 0..LOAD[6] {
+            f.supplies(&map, eye);
+        }
+        assert_eq!(
+            (f.supply.mag[6], f.supply.reserve[6], f.supply.loading),
+            (1, 0, 0)
+        );
+
+        f.supply.mag[6] = 1;
+        f.supply.reload = true;
+        f.supplies(&map, eye);
+        assert_eq!(f.supply.loading, 0, "R cannot cycle a full chamber");
+
+        f.supply.mag[6] = 0;
+        f.supply.reserve[6] = 0;
+        f.trigger = true;
+        f.supplies(&map, eye);
+        assert_eq!((f.supply.mag[6], f.supply.loading), (0, 0));
     }
 }

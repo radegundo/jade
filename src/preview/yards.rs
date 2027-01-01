@@ -149,70 +149,184 @@ fn stairs(g: &mut Geo, map: &Map, s: &crate::map::Sector, e: &LineDef) {
         last = top;
     }
 }
-fn load(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, style: usize) {
+// Plates are laid onto the collision hull, with the same bevels and top.
+// A pair of bright cuts runs round a climbable edge onto the roof.
+pub(super) fn load(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, style: usize) {
     let h = top - bottom;
+    cap(g, v, bottom, BLACK);
+    cap(g, v, top, if style == 4 { DECK } else { MIST });
+    let large = h > 6.1;
+    let low = h <= 2.1;
     for (&a, &b) in v.iter().zip(v.iter().cycle().skip(1)) {
-        let u = (b - a).normalize();
-        let n = u.perp();
         let w = a.distance(b);
+        let u = (b - a) / w;
+        let n = u.perp();
+        let bright = n.y > 0.5 || n.x < -0.5;
+        let body = if bright { DECK } else { SHADE };
+        wall(g, a, b, bottom, top, BLACK);
+        // Keep clipped corners black and leave their mitres clear.
         if w < 2.1 {
+            wall(
+                g,
+                a + n * 0.016,
+                b + n * 0.016,
+                bottom + 0.12,
+                top - 0.18,
+                body,
+            );
             continue;
         }
-        let lift = n * 0.043;
-        let c = if h <= 2.1 { HONEY } else { BRONZE };
-        if h <= 6.1 {
-            let p = (a + b) * 0.5 + lift;
-            for side in [-1., 1.] {
-                let l = p + u * side * 0.17;
-                let r = p + u * side * (w * 0.28).min(1.65);
-                wall(g, l, r, top - 0.19, top - 0.035, c);
-                paint(
-                    g,
-                    l - lift - n * 0.25,
-                    r - lift - n * 0.25,
-                    0.22,
-                    top + 0.023,
-                    c,
-                );
-            }
-            if style == 4 {
-                for j in 1..w as i32 {
-                    let p = a + u * j as f32 + lift;
-                    wall(
+        let c = (a + b) * 0.5;
+        let span = w * 0.5;
+        let at = |x: f32, d: f32| c + u * x + n * d;
+        let offset = |layer: f32| 0.016 * layer;
+        let rect = |g: &mut Geo, x: f32, y: f32, z: f32, t: f32, d: f32, col: Ink| {
+            wall(
+                g,
+                at(x, offset(d)),
+                at(y, offset(d)),
+                bottom + z,
+                bottom + t,
+                col,
+            )
+        };
+        let stripe = |g: &mut Geo, x: f32, y: f32, z: f32, t: f32, w: f32, col: Ink| {
+            let p = at(x, 0.065).extend(bottom + z);
+            let q = at(y, 0.065).extend(bottom + t);
+            let side = (u * w).extend(0.);
+            g.face(&[p, p + side, q + side, q], col)
+        };
+        let l = span - 0.18;
+        rect(g, -l, l, 0.16, h - 0.26, 1., body);
+        rect(
+            g,
+            -span,
+            span,
+            h - 0.21,
+            h - 0.12,
+            1.,
+            if bright { EDGE } else { DECK },
+        );
+        match style {
+            4 => {
+                // Dark weathered corrugations. The sliding door has a pair
+                // of brass locking bars, a waybill and one enamel kick plate.
+                let ribs = (w / 0.85).floor() as usize;
+                for i in 1..ribs {
+                    let k = w * (i as f32 / ribs as f32 - 0.5);
+                    rect(g, k - 0.13, k + 0.04, 0.22, h - 0.31, 2., DUSK);
+                    rect(
                         g,
-                        p,
-                        p + u * 0.078,
-                        bottom + h * 0.14,
-                        top - h * 0.21,
-                        BLACK,
+                        k + 0.04,
+                        k + 0.11,
+                        0.22,
+                        h - 0.31,
+                        2.,
+                        if bright { MIST } else { DECK },
                     );
                 }
+                let door = (l * 0.58).min(2.15);
+                rect(g, -door, door, 0.16, h - 0.24, 3., BLACK);
+                for sign in [-1., 1.] {
+                    let k = door * sign;
+                    rect(
+                        g,
+                        k * 0.05,
+                        k * 0.94,
+                        0.22,
+                        h - 0.32,
+                        4.,
+                        if low { SHADE } else { PATINA },
+                    );
+                    rect(
+                        g,
+                        k * 0.26,
+                        k * 0.32,
+                        0.26,
+                        h - 0.37,
+                        5.,
+                        if bright { BRONZE } else { MIST },
+                    );
+                    rect(g, k * 0.19, k * 0.47, 0.63, 0.75, 6., BLACK);
+                }
+                if w > 5. {
+                    rect(g, door * 0.5, door * 0.86, h - 0.88, h - 0.54, 5., HONEY);
+                    rect(g, -l + 0.07, -door - 0.12, 0.18, 0.34, 3., WINE);
+                }
             }
-        } else if style == 5 {
-            let p = (a + b) * 0.5 + lift;
-            wall(g, p - u * 0.83, p + u * 0.83, bottom + 1., top - 1.6, BLACK);
-            for j in 0..(2. * h - 6.) as i32 {
-                let at = p - u * 0.83 + lift;
-                let tick = bottom + 1.25 + j as f32 * 0.5;
-                wall(
+            5 => {
+                // Deep intake slots below the high-water mark. A porcelain
+                // staff gauge on each tall pump makes its height readable.
+                rect(g, -l, l, h - 0.58, h - 0.36, 2., DUSK);
+                let steps = (h - 0.92).floor() as i32;
+                for step in 0..steps {
+                    let z = 0.36 + step as f32;
+                    rect(g, -l + 0.16, l - 0.16, z, z + 0.35, 2., BLACK);
+                    rect(g, -l + 0.16, l - 0.16, z + 0.35, z + 0.46, 2., MIST);
+                }
+                if large {
+                    let r = (span * 0.52).min(0.94);
+                    rect(g, -r, r, 0.2, h - 0.12, 3., DUSK);
+                    for i in 0..(2. * h - 2.) as i32 {
+                        let z = 0.49 + i as f32 * 0.5;
+                        let major = i % 4 == 0;
+                        rect(
+                            g,
+                            -r * 0.8,
+                            r * if major { 0.72 } else { -0.18 },
+                            z,
+                            z + 0.15,
+                            4.,
+                            if major { HONEY } else { MIST },
+                        );
+                    }
+                    rect(g, -r * 0.82, r * 0.82, h - 0.57, h - 0.37, 5., LIGHT);
+                } else if w > 4. {
+                    rect(g, -0.87, 0.87, 0.18, h - 0.26, 3., DUSK);
+                    for k in [-0.38, 0., 0.38] {
+                        rect(g, k - 0.11, k + 0.11, 0.37, h - 0.46, 4., MIST);
+                    }
+                }
+            }
+            _ => {
+                // The diagonal of the bridge truss continues down its piers.
+                if w > 3.1 {
+                    let count = (w / 6.).ceil() as usize;
+                    for k in 0..count {
+                        let step = (2. * l) / count as f32;
+                        let x = k as f32 * step - l;
+                        rect(g, x, x + 0.22, 0.16, h - 0.26, 2., DUSK);
+                        let (a, b) = (x + 0.24, x + step - 0.36);
+                        let (s, t) = if k % 2 == 0 { (a, b) } else { (b, a) };
+                        stripe(g, s, t, 0.18, h - 0.27, 0.29, BLACK);
+                    }
+                }
+                if large {
+                    rect(g, -l, l, h - 1.42, h - 0.87, 5., BLACK);
+                    rect(g, -l + 0.07, l - 0.07, h - 1.28, h - 1.07, 6., HONEY);
+                }
+            }
+        }
+        if !large {
+            let paint_ink = if low { LIGHT } else { HONEY };
+            let mark = (span * 0.58).min(1.65);
+            for sign in [-1., 1.] {
+                rect(
                     g,
-                    at,
-                    at + u * if j % 4 == 0 { 1.3 } else { 0.56 },
-                    tick,
-                    tick + 0.135,
-                    if j % 4 == 0 { HONEY } else { MIST },
+                    0.14 * sign,
+                    mark * sign,
+                    h - 0.19,
+                    h - 0.045,
+                    4.,
+                    paint_ink,
                 );
-            }
-        } else {
-            for side in [-1., 1.] {
-                let mid = (a + b) * 0.5 + lift;
-                let j = mid + u * side * (w * 0.33);
-                cord(
+                paint(
                     g,
-                    j.extend(bottom + 0.6).to_array(),
-                    (2. * mid - j).extend(top - 1.6).to_array(),
-                    0.24,
-                    DUSK,
+                    at(0.14 * sign, -0.23),
+                    at(mark * sign, -0.23),
+                    0.23,
+                    top + 0.021,
+                    paint_ink,
                 );
             }
         }
@@ -227,11 +341,6 @@ pub(super) fn paving(g: &mut Geo, map: &Map, s: &crate::map::Sector, i: usize) {
     lining(g, &v, cross.perp(), lo + 0.006, 9.);
     for e in &s.walls {
         stairs(g, map, s, e);
-    }
-    for o in &s.obstacles {
-        if o.bottom == lo {
-            load(g, &plan(map, &o.edges), o.bottom, o.top, i);
-        }
     }
     if v.len() == 4 {
         let mid = (v[0] + v[2]) * 0.5;

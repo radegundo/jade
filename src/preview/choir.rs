@@ -2,7 +2,22 @@
 //! screen-space targeting: the fork, hulls and pellet hits use combat time.
 use super::{geo::*, *};
 
-const RADIUS: f32 = 0.235;
+const RADIUS: f32 = 0.275;
+// Give a fast flick about three degrees of leeway. A true hit uses the
+// front of the brass. A near miss pays the full depth to its centre, so
+// the assist cannot reach forward and steal a hit on a nearer machine.
+fn catch_depth(eye: Vec3, aim: Vec3, pos: Vec3) -> Option<f32> {
+    let v = pos - eye;
+    let d = v.dot(aim);
+    if d <= 0. || v.length_squared() < 0.45 * 0.45 {
+        return None;
+    }
+    let reach = (RADIUS + d * 0.056).min(0.68);
+    if (v - d * aim).length_squared() > reach * reach {
+        return None;
+    }
+    Some(trace::sphere(eye, aim, pos, RADIUS).unwrap_or(d))
+}
 #[derive(Clone, Copy)]
 pub(super) struct Hull {
     pub pos: Vec3,
@@ -36,6 +51,7 @@ pub(super) struct Choir {
     pub spent: u8,
     pub flying: [Option<Hull>; 2],
     pub notice: f32,
+    pub aligned: u8,
     pub trick: Trick,
 }
 
@@ -65,7 +81,7 @@ impl Choir {
             side * (0.48 + h.age * if calm { 1. } else { 8. }),
             h.age * 3.,
         );
-        let scale = 0.002 + 0.006 * ease(h.age / 0.265);
+        let scale = 0.002 + 0.008 * ease(h.age / 0.24);
         Some(
             Transform::from_translation(h.pos)
                 .with_rotation(rotation)
@@ -75,7 +91,7 @@ impl Choir {
 }
 
 impl Fight {
-    pub(super) fn eject(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
+    pub(super) fn eject(&mut self, map: &Map, eye: Vec3, aim: Vec3, drift: Vec2) {
         let c = &mut self.choir;
         c.notice = (c.notice - DT).max(0.);
         for entry in &mut c.flying {
@@ -103,7 +119,7 @@ impl Fight {
         let up = right.cross(aim);
         // Keep the sight point when the breech opens. Moving sideways or
         // turning to catch a hull does not drag the far end of either cone.
-        let focus = self.trace_round(map, eye, aim, 19.).0;
+        let focus = self.trace_round(map, eye, aim, 56.).0;
         let spent = std::mem::take(&mut self.choir.spent);
         for (i, slot) in self.choir.flying.iter_mut().enumerate() {
             if spent & (1 << i) == 0 {
@@ -115,15 +131,65 @@ impl Fight {
             if trace::surface(map, eye, pos).is_some() {
                 continue;
             }
-            // The spring sends the two cases through the same sight line at
-            // different depths. Gravity continues to act after the crossing.
+            // Carry the run at ejection, never the player's later turns.
+            // A shallower arc keeps both rims together near the sight for
+            // long enough to finish a switch and fire either follow-up.
             *slot = Some(Hull {
                 pos,
                 age: 0.,
                 focus,
-                velocity: aim * (6.45 + side * 0.96) + up * 4.99 + out * 1.88,
-                acceleration: -Vec3::Z * 11.5 - out * 4.70,
+                velocity: drift.clamp_length_max(RUN_SPEED).extend(0.)
+                    + aim * (6.45 + side * 0.96)
+                    + up * 3.2
+                    + out * 1.24,
+                acceleration: -Vec3::Z * 6.75 - out * 3.,
             });
+        }
+    }
+
+    fn hulls_in_line(
+        &self,
+        map: &Map,
+        eye: Vec3,
+        aim: Vec3,
+        muzzle: Vec3,
+        limit: f32,
+    ) -> [(f32, usize); 2] {
+        let mut order = [(f32::INFINITY, 0); 2];
+        for (i, entry) in self.choir.flying.iter().enumerate() {
+            let Some(h) = entry else { continue };
+            let Some(d) = catch_depth(eye, aim, h.pos) else {
+                continue;
+            };
+            if d > 0.
+                && d < limit
+                && trace::surface(map, eye, h.pos).is_none()
+                && (eye == muzzle || trace::surface(map, muzzle, h.pos).is_none())
+            {
+                order[i] = (d, i);
+            }
+        }
+        order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        order
+    }
+    pub(super) fn sight_brass(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
+        self.choir.aligned = 0;
+        if !matches!(self.weapon_slot(), 0 | 6)
+            || self.choir.flying.iter().all(Option::is_none)
+            || self.swap_age < tool::LOCK
+            || self.supply.loading > 0
+            || self.fire > 0.
+            || self.supply.mag[self.weapon_slot()] == 0
+        {
+            return;
+        }
+        let limit = self.trace_round(map, eye, aim, 220.).0.distance(eye);
+        let [(first, _), (second, _)] = self.hulls_in_line(map, eye, aim, eye, limit);
+        if first.is_finite()
+            && self.core_target(map, eye, aim, first).is_none()
+            && self.return_target(map, eye, aim, first).is_none()
+        {
+            self.choir.aligned = 1 + u8::from(self.weapon_slot() == 6 && second.is_finite());
         }
     }
 
@@ -136,21 +202,7 @@ impl Fight {
         }
         let pierce = self.weapon_slot() == 6;
         let limit = self.trace_round(map, eye, aim, 220.).0.distance(eye);
-        let mut order = [(f32::INFINITY, 0); 2];
-        for (i, entry) in self.choir.flying.iter().enumerate() {
-            let Some(h) = entry else { continue };
-            let Some(d) = trace::sphere(eye, aim, h.pos, RADIUS) else {
-                continue;
-            };
-            if d > 0.
-                && d < limit
-                && trace::surface(map, eye, h.pos).is_none()
-                && trace::surface(map, self.muzzle, h.pos).is_none()
-            {
-                order[i] = (d, i);
-            }
-        }
-        order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let order = self.hulls_in_line(map, eye, aim, self.muzzle, limit);
         // The near face wins across cases, returns, hot cores and cover.
         let nearest = limit.min(order[0].0);
         let core = self.core_target(map, eye, aim, nearest);
@@ -192,7 +244,7 @@ impl Fight {
             let mut hits = [None; tool::PELLETS];
             for (j, &(x, y)) in tool::CONE.iter().enumerate() {
                 let ray = (dir + (across * x + up * y) * 0.92).normalize_or_zero();
-                let (point, victim, wall) = self.trace_round(map, h.pos, ray, 34.);
+                let (point, victim, wall) = self.trace_round(map, h.pos, ray, 56.);
                 self.rack
                     .streak(h.pos, point, if j == 0 { 0.045 } else { 0.029 }, 0.24);
                 let seed = self.serial.wrapping_add((i * tool::PELLETS + j) as u32);
@@ -243,14 +295,14 @@ mod tests {
     fn open(map: &Map, f: &mut Fight) {
         for _ in 0..50 {
             f.supplies(map, EYE);
-            f.eject(map, EYE, Vec3::X);
+            f.eject(map, EYE, Vec3::X, Vec2::ZERO);
         }
         assert_eq!(f.choir.spent, 0);
     }
     fn crossing(map: &Map, f: &mut Fight) {
         open(map, f);
         for _ in 0..91 {
-            f.eject(map, EYE, Vec3::X);
+            f.eject(map, EYE, Vec3::X, Vec2::ZERO);
         }
     }
 
@@ -259,7 +311,7 @@ mod tests {
         let (map, mut f) = fire(false);
         for _ in 0..15 {
             f.supplies(&map, EYE);
-            f.eject(&map, EYE, Vec3::X);
+            f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
         }
         assert!(f.choir.flying.iter().all(Option::is_none));
         f.supply.cancel();
@@ -272,7 +324,7 @@ mod tests {
         open(&map, &mut f);
         assert!(f.choir.flying[1].unwrap().pos.x > at.x + 2.);
         for _ in 0..200 {
-            f.eject(&map, EYE, Vec3::X);
+            f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
         }
         assert!(f.choir.flying.iter().all(Option::is_none));
     }
@@ -313,7 +365,80 @@ mod tests {
         for h in f.choir.flying.iter_mut().flatten() {
             h.pos = Vec3::new(55.99, 29., 1.6);
         }
-        f.eject(&map, EYE, Vec3::X);
+        f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
         assert!(f.choir.flying.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn both_hulls_stay_in_reach_for_a_real_reaction_after_switching() {
+        let (map, mut f) = fire(true);
+        open(&map, &mut f);
+        // The hulls also start near the muzzle, while the shotgun is
+        // still in hand. Follow the actual draw before measuring the fall.
+        f.choose_slot(6);
+        f.fire = 0.;
+        let mut window = Vec::new();
+        for n in 0..178 {
+            f.chamber();
+            f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+            f.sight_brass(&map, EYE, Vec3::X);
+            if f.choir.aligned == 2 {
+                window.push(n);
+            }
+        }
+        assert!(window.len() >= 40 && window.len() <= 65, "{window:?}");
+        assert_eq!(window.last().unwrap() - window[0] + 1, window.len());
+        assert_eq!(f.choir.aligned, 0);
+    }
+    #[test]
+    fn leeway_is_bounded_and_never_takes_a_shortcut_through_a_target() {
+        let (map, mut f) = fire(false);
+        crossing(&map, &mut f);
+        rack(0, &mut f);
+        let h = f.choir.flying[1].as_mut().unwrap();
+        h.pos = EYE + Vec3::new(6., 0.52, 0.);
+        assert_eq!(catch_depth(EYE, Vec3::X, h.pos), Some(6.));
+        assert_eq!(
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(6., 0.73, 0.)),
+            None
+        );
+        assert_eq!(
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(19., 0.75, 0.)),
+            None
+        );
+        assert_eq!(
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(-1., 0., 0.)),
+            None
+        );
+        assert_eq!(
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(0.44, 0., 0.)),
+            None
+        );
+        assert!(
+            f.hulls_in_line(&map, EYE, Vec3::X, EYE, 5.95)[0]
+                .0
+                .is_infinite()
+        );
+        assert_eq!(f.hulls_in_line(&map, EYE, Vec3::X, EYE, 6.1)[0].0, 6.);
+        f.shoot(&map, EYE, Vec3::X);
+        assert_eq!(f.cues.last(), Some(&Cue::Choir(false)));
+    }
+    #[test]
+    fn moving_cases_take_one_velocity_sample_and_stay_in_the_world() {
+        let (map, mut f) = fire(false);
+        let dir = Vec2::Y * 8.;
+        let mut eye = EYE;
+        for _ in 0..50 {
+            f.supplies(&map, eye);
+            f.eject(&map, eye, Vec3::X, dir);
+            eye += dir.extend(0.) * DT;
+        }
+        for _ in 0..91 {
+            f.eject(&map, eye, Vec3::X, -dir);
+            eye += dir.extend(0.) * DT;
+        }
+        let h = f.choir.flying[1].unwrap();
+        assert!(catch_depth(eye, Vec3::X, h.pos).is_some());
+        assert!(catch_depth(EYE, Vec3::X, h.pos).is_none());
     }
 }

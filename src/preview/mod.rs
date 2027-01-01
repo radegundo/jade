@@ -494,9 +494,11 @@ impl Fight {
             }
         }
         self.supplies(map, eye);
-        self.eject(map, eye, c.front.extend(c.pitch).normalize_or_zero());
+        let aim = c.front.extend(c.pitch).normalize_or_zero();
+        self.eject(map, eye, aim, (*p - old) / DT);
         self.ordnance(map, eye);
         self.triggers(map, eye, c);
+        self.sight_brass(map, eye, aim);
         self.trigger = false;
         self.aimed_trigger = None;
         // A self-inflicted loss resolves before an incoming bolt. Defer

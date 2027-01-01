@@ -595,6 +595,14 @@ impl Draw<'_> {
     }
     fn hit_ticks(&mut self, f: &Fight, calm: bool) {
         let (x, y) = (319, 179);
+        // Brass tabs under the sight mirror the number of cases a shot
+        // can reach. Leave the centre dot and both scope axes untouched.
+        for i in 0..i32::from(f.choir.aligned) {
+            let at = x + 7 * i - if f.choir.aligned == 2 { 5 } else { 2 };
+            self.rect(at - 1, y + 12, 7, 5, BLACK);
+            self.rect(at, y + 13, 5, 3, press::HONEY);
+            self.rect(at + 1, y + 13, 3, 1, BONE);
+        }
         if f.choir.notice > 0. {
             self.label(137, f.choir.trick.name(), press::HONEY);
         }

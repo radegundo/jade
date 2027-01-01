@@ -49,11 +49,11 @@ impl Gait {
     }
 }
 
-// The sight on a heavy mount follows the physical yaw of the barrel. A
+// The original eye or a heavy mount follows the physical yaw of the barrel. A
 // cross at point-blank range can run past it. Remember that miss in the
 // wind-up instead of snapping the target back onto the player on release.
 pub(super) fn barrel_mark(id: u8, pivot: Vec3, target: Vec3, yaw: f32) -> Vec3 {
-    if !matches!(id, 12 | 14 | 16) {
+    if !matches!(id, 0 | 12 | 14 | 16) {
         return target;
     }
     let lane = target.xy() - pivot.xy();

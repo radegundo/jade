@@ -832,6 +832,8 @@ fn weapon_range_and_recovery_bound_the_number_of_ticks_to_kill() {
         let recovery = if burst { 78 } else { 16 };
         for distance in [3., 8., 12., 15., 16., 17., 22., 30., 32., 33., 42.] {
             let (mut f, mut pos, held) = weapon_lane(&map, burst, distance);
+            // Isolate weapon falloff and recovery from the bird closing the range.
+            f.supply.pin[0] = 3.;
             let mut fired = Vec::new();
             for tick in 0..=240 {
                 let serial = f.serial;
@@ -1008,7 +1010,7 @@ fn the_current_dash_key_carries_only_while_held_in_both_view_modes() {
     use KeyCode::*;
     for calm in [false, true] {
         for hold in [false, true] {
-            let (mut app, player, _) = play_fixture(room("nightfall"), SPAWN);
+            let (mut app, player, _) = play_fixture(room("nightfall"), SPAWN + Vec2::Y * 5.);
             {
                 let mut o = app.world_mut().resource_mut::<Options>();
                 o.calm = calm;

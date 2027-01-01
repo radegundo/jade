@@ -411,28 +411,6 @@ impl Fight {
             }
         }
     }
-    pub(super) fn walk(&mut self, map: &Map, p: Vec2, delta: Vec2) -> Vec2 {
-        let mut at = p;
-        for axis in [Vec2::X * delta.x, Vec2::Y * delta.y] {
-            if axis == Vec2::ZERO {
-                continue;
-            }
-            let step = self.flight.clip_axis(map, at, axis);
-            let tops = self.route.platform.is_some();
-            let feet = self.flight.pass_height(map, at, tops);
-            let next = collision::walk_above(map, at, step, feet, |a, b| {
-                if self.steam.armed
-                    && let Some(plate) = self.route.sheet.vent
-                {
-                    self.steam.observe(plate, a, b);
-                }
-                self.crossing(a, b);
-            });
-            self.flight.follow_floor(map, at, next, tops);
-            at = next;
-        }
-        at
-    }
     pub(super) fn update_route(&mut self, p: Vec2) {
         for t in &mut self.route.pulse {
             *t += DT;
@@ -457,22 +435,6 @@ impl Fight {
             }
         } else {
             self.route.exit_age = 0.;
-        }
-    }
-    pub(super) fn shift(&mut self, i: usize, map: &Map) {
-        let actor = &self.route.sheet.actors[i];
-        if !self.started || self.hp[i] == 0 || actor.kind != Kind::Flanker || self.sleeping(i) {
-            return;
-        }
-        // A flanker covers its short, validated lane in the first half of a cycle
-        // and stops to aim. The final warning always comes from a stationary eye.
-        self.lane_time[i] += DT;
-        let u = ease((self.lane_time[i] - 0.18) / 0.70);
-        let target = actor.at.y + self.lane_side[i] * actor.lane;
-        let y = self.lane_start[i] + (target - self.lane_start[i]) * u;
-        if self.centers[i].y != y {
-            let at = Vec2::new(actor.at.x, y);
-            self.centers[i] = at.extend(trace::ground(map, at) + actor.kind.center_height());
         }
     }
     pub(super) fn arm_lane(&mut self, i: usize) {

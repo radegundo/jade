@@ -5,6 +5,7 @@ mod cadence;
 mod gait;
 mod machinery;
 mod sense;
+mod skirmish;
 mod support;
 mod traffic;
 
@@ -81,6 +82,7 @@ enum Report {
 pub(super) struct Agent {
     report: Option<Report>,
     pub stride: f32,
+    pub tuck: f32,
     pub velocity: Vec2,
     // Velocity commanded by ordinary locomotion, independent of hit impulses.
     walk_velocity: Vec2,
@@ -95,6 +97,7 @@ pub(super) struct Agent {
     sight_ticks: u8,
     step: Vec2,
     traffic: traffic::Track,
+    pass: skirmish::Pass,
     next: u32,
     pub hit: bool,
     // Contact ends a ram. A successful dodge leaves the original lane open.
@@ -180,6 +183,23 @@ fn cutting(id: u8, age: f32) -> bool {
 fn drive(id: u8, age: f32) -> bool {
     id != 4 || age < 0.26
 }
+// A diving Needle must use the same height on the actual pass and the
+// projected counter window. Blades are only live on the lower leg.
+fn flight_base(id: u8, base: f32, room: f32, clock: f32, age: f32) -> f32 {
+    let height = match id {
+        5 => 2.45 + 0.58 * (clock * 5.4).sin(),
+        6 => {
+            let drop = ease((age - 0.033) / 0.17) * tail((age - 0.38).max(0.), 0.42);
+            3.74 + 0.5 * (clock * 3.).sin() * (1. - drop) - 2.08 * drop
+        }
+        7 => 3.86 + 0.53 * (clock * 2.88).sin(),
+        8 => 2.9 + 0.35 * (clock * 3.3).sin(),
+        _ => 2.6,
+    };
+    let min = if id == 7 { 2.55 } else { 1.55 };
+    let h = height.clamp(min, (room - 1.42).max(min));
+    base + (h - base).clamp(-0.15, 0.076)
+}
 fn charge(id: u8, round: u16) -> (f32, f32) {
     // Speed and active period of a committed rush. A miss cannot turn around.
     match id {
@@ -200,6 +220,7 @@ impl Agent {
             || f.sent[i]
                 < time
                     + match id {
+                        0 => 0.48,
                         // Hold the tripod through a return from maximum range.
                         9 => 0.85,
                         10 => 0.67,
@@ -242,16 +263,13 @@ impl Fight {
         let paths = self.hunt.paths.take();
         self.hunt = Hunt {
             mode,
-            paths: paths.or_else(|| (mode != 0).then(|| paths::Paths::new(map))),
+            paths: paths.or_else(|| Some(paths::Paths::new(map))),
             ..default()
         };
-        if mode == 0 {
-            return;
-        }
         for i in 0..3 {
             let id = if let Some(ids) = crew.or(self.route.sheet.lineup) {
                 ids[i]
-            } else if mode == 1 {
+            } else if mode <= 1 {
                 0
             } else {
                 1 + ((mode - 2) / 4) * 4 + ((mode - 2 + i as u8) % 4)
@@ -317,7 +335,6 @@ impl Fight {
         if self.ready_to_leave()
             && let Some(exit) = self.route.sheet.exit
         {
-            // Classic has no enemy graph. Build one only for its last walk.
             let paths = self
                 .hunt
                 .paths
@@ -359,6 +376,11 @@ impl Fight {
     }
 
     pub(super) fn hunt_move(&mut self, map: &Map, eye: Vec3, front: Vec2) {
+        // Classic and Original share one motor. Leave the fixed lesson out
+        // of the graph entirely and keep Classic's mode and save identity.
+        if self.hunt.mode == 0 && self.hunt.paths.is_none() {
+            self.deploy(map, 0, None);
+        }
         self.update_boarding(map, eye.xy());
         let Some(paths) = self.hunt.paths.as_ref() else {
             return;
@@ -378,6 +400,9 @@ impl Fight {
             let p = q.xy();
             let id = self.hunt.id[i];
             let flanker = self.flanker(i);
+            if id == 0 && !flanker {
+                self.hunt.actors[i].tuck = tail((q.distance(eye) - 2.64).max(0.), 1.65);
+            }
             let mut a = self.hunt.actors[i];
             let home = self.route.sheet.actors[i].at;
             if !self.started {
@@ -423,8 +448,13 @@ impl Fight {
             let toward = (target - p).normalize_or_zero();
             let range = p.distance(target);
             let sideward = toward.perp() * side;
-            let radius = if flanker { 11. } else { 18. };
-            let mut desired = if !visible {
+            let on_lane = id == 0 && flanker && (p.x - home.x).abs() < 0.01;
+            if on_lane && self.supply.pin[i] <= 0. {
+                self.lane_time[i] += DT;
+            }
+            let mut desired = if id == 0 {
+                a.bird_goal(self, map, paths, i, attention)
+            } else if !visible {
                 target
             } else {
                 match id {
@@ -461,7 +491,7 @@ impl Fight {
                     15 => target - toward * 14. + sideward * if a.stolen { 26. } else { 13. },
                     16 if a.rounds.is_multiple_of(2) => target - toward * 10. + sideward * 2.7,
                     16 => target - toward * 17. + sideward * 10.,
-                    _ => target - toward * radius + sideward * if flanker { 13. } else { 5.7 },
+                    _ => home,
                 }
             };
             if let Some(j) = self.patient(i) {
@@ -491,25 +521,33 @@ impl Fight {
                 15 => 13.6,
                 16 => 7.1,
                 _ if flanker => 13.8,
-                _ => 8.7,
+                _ => [10.6, 12.2, 11.3][i],
             };
-            let ground = !matches!(id, 5..=8 | 14);
+            let ground = !on_lane && !matches!(id, 5..=8 | 14);
             if ground && a.traffic.changed(self, i, target, lost || a.next == 0) {
                 a.next = 0;
             }
-            if !a.traffic.escaping()
+            if on_lane {
+                a.step = desired;
+                a.goal = desired;
+            } else if !a.traffic.escaping()
                 && (self.combat_ticks >= a.next
                     || lost
                     || (p.distance(a.step) < 0.42 && p.distance(desired) > 1.))
             {
                 a.next = self.combat_ticks.saturating_add(32 + i as u32 * 3);
                 a.goal = desired;
-                a.step = paths.hunt_turn(map, self, i, desired, attention, speed);
+                a.step = if id == 0 && paths.clear(p, desired) && !self.steam.armed {
+                    desired
+                } else {
+                    paths.hunt_turn(map, self, i, desired, attention, speed)
+                };
             }
             let (burst, time) = charge(id, a.rounds);
             let attack =
                 a.recoil.is_none() && self.sent[i] >= STEP_IN && self.sent[i] < STEP_IN + time;
-            let frozen = self.supply.pin[i] > 0. || self.hurt[i] < 0.11;
+            let frozen =
+                self.supply.pin[i] > 0. || self.hurt[i] < 0.11 || id == 0 && a.settling(self, i);
             let braced = a.braced(self, i);
             let too_close = visible && range < 4.2;
             let steering = if ground
@@ -538,7 +576,7 @@ impl Fight {
             };
             if let Some(at) = steering {
                 v = (at - p).clamp_length_max(1.) * speed;
-            } else if !attack && !braced {
+            } else if !attack && !braced && !on_lane {
                 for j in 0..3 {
                     if j == i || !self.active(j) {
                         continue;
@@ -596,6 +634,7 @@ impl Fight {
                 let allowed = |at: Vec2| {
                     paths.clear(p, at)
                         && (attack
+                            || !self.meets_player(i, q, eye)
                             || at.distance_squared(eye.xy())
                                 >= p.distance_squared(eye.xy()).min(3.2 * 3.2))
                         && (0..3).all(|j| {
@@ -607,6 +646,7 @@ impl Fight {
                         })
                 };
                 for step in [delta, delta.perp() * side, -delta.perp() * side] {
+                    let step = self.actor_step(i, q, eye, step);
                     if allowed(p + step) {
                         pos = p + step;
                         break;
@@ -615,7 +655,7 @@ impl Fight {
                         a.recoil = Some(Vec2::ZERO);
                         break;
                     }
-                    if attack || steering.is_some() {
+                    if attack || steering.is_some() || on_lane {
                         break;
                     }
                 }
@@ -629,9 +669,10 @@ impl Fight {
             let moving = a.velocity.length_squared() > 1.;
             let look = if let Some(j) = a.link {
                 self.centers[j].xy() - p
-            } else if a.locked || attack {
+            } else if a.locked || attack || id == 0 && self.sent[i] < 0.33 {
                 a.aim.xy()
-            } else if (visible || id == 12 && a.memory > 0.) && (self.timers[i] < 0.96 || braced)
+            } else if (visible || id == 12 && a.memory > 0. || id == 0 && attention.is_some())
+                && (self.timers[i] < if id == 0 { 1.06 } else { 0.96 } || braced)
                 || a.answering() && range > 1.
             {
                 toward
@@ -665,25 +706,13 @@ impl Fight {
                 gait.yaw,
             );
             let floor = trace::ground(map, pos);
-            if matches!(id, 5..=8 | 14) {
+            // No vertical drift while lining up a shot.
+            if matches!(id, 5..=8 | 14) && self.timers[i] > 0.60 && !frozen {
                 let ceiling = crate::map::find_player_sector(pos, map)
                     .map_or(floor + 5., |k| map.sectors[k].ceiling_height);
-                let height = match id {
-                    5 => 2.45 + 0.58 * (self.age * 5.4).sin(),
-                    6 => {
-                        let drop = ease((self.sent[i] - 0.033) / 0.17)
-                            * tail((self.sent[i] - 0.38).max(0.), 0.42);
-                        3.74 + 0.5 * (self.age * 3.).sin() * (1. - drop) - 2.08 * drop
-                    }
-                    7 => 3.86 + 0.53 * (self.age * 2.88).sin(),
-                    8 => 2.9 + 0.35 * (self.age * 3.3).sin(),
-                    _ => 2.6,
-                };
-                let min = if id == 7 { 2.55 } else { 1.55 };
-                let h = height.clamp(min, (ceiling - floor - 1.42).max(min));
-                // No vertical drift while lining up a shot.
-                if self.timers[i] > 0.60 && !frozen {
-                    a.base += (h - a.base).clamp(-0.15, 0.076);
+                let next = flight_base(id, a.base, ceiling - floor, self.age, self.sent[i]);
+                if self.air_clear(i, pos.extend(floor + next), eye) {
+                    a.base = next;
                 }
             }
             self.centers[i] = pos.extend(floor + a.base);
@@ -745,6 +774,8 @@ impl Fight {
         }
         let dir = a.aim.xy().normalize_or_zero();
         let mut at = q.xy();
+        let mut base = a.base;
+        let mut center = q;
         for tick in launch + 1..=ticks {
             age += DT;
             if id == 11 {
@@ -760,19 +791,37 @@ impl Fight {
             if age >= STEP_IN + period {
                 return None;
             }
-            if age < STEP_IN {
-                continue;
+            let free = self.hurt[i] + f32::from(tick) * DT >= 0.11;
+            if free && age >= STEP_IN && drive(id, age) {
+                at += self.actor_step(i, center, eye, dir * speed * DT);
             }
-            if drive(id, age) && self.hurt[i] + f32::from(tick) * DT >= 0.11 {
-                at += dir * speed * DT;
+            let floor = trace::ground(map, at);
+            if id == 6 && free {
+                let ceiling = crate::map::find_player_sector(at, map)
+                    .map_or(floor + 5., |k| map.sectors[k].ceiling_height);
+                let next = flight_base(
+                    id,
+                    base,
+                    ceiling - floor,
+                    self.age + DT * f32::from(tick),
+                    age,
+                );
+                if self.air_clear(i, at.extend(floor + next), eye) {
+                    base = next;
+                }
             }
-            if cutting(id, age) && at.distance_squared(eye.xy()) < reach_on_contact(id).powi(2) {
+            center = at.extend(floor + base);
+            if age >= STEP_IN
+                && cutting(id, age)
+                && self.meets_player(i, center, eye)
+                && at.distance_squared(eye.xy()) < reach_on_contact(id).powi(2)
+            {
                 if self
                     .hunt
                     .paths
                     .as_ref()
                     .is_some_and(|paths| !paths.clear(q.xy(), at))
-                    || trace::surface(map, q, eye).is_some()
+                    || trace::surface(map, center, eye).is_some()
                 {
                     return None;
                 }
@@ -907,6 +956,7 @@ impl Fight {
                     && age >= STEP_IN
                     && age < STEP_IN + rush
                     && cutting(id, age)
+                    && self.meets_player(i, q, eye)
                     && distance < reach_on_contact(id)
             };
             if contact {
@@ -986,6 +1036,7 @@ impl Fight {
                 a.marked = actual;
                 if left
                     <= match id {
+                        0 => 0.22,
                         2 | 11 | 16 => 0.26,
                         9 => BEAM_LOCK,
                         12 => 0.32,
@@ -999,6 +1050,9 @@ impl Fight {
                 self.machine_tell(i, map, &mut a);
             }
             if left <= 1e-5 {
+                if id == 0 {
+                    self.arm_lane(i);
+                }
                 self.sent[i] = 0.;
                 a.rounds = a.rounds.wrapping_add(1);
                 a.next = 0;
@@ -1775,14 +1829,18 @@ mod tests {
         (m, f, eye)
     }
     #[test]
-    fn charge_contacts_recoil_but_a_dodge_leaves_the_lane_open() {
+    fn charge_contacts_recoil_but_a_head_on_dodge_blocks_without_double_damage() {
         for id in [1, 2, 4, 6, 16] {
             for mode in 0..3 {
                 let (m, mut f, eye) = crew(id);
                 f.hp[1] = 0;
                 f.hp[2] = 0;
                 f.hull = 63;
-                f.centers[0] = eye + Vec3::X * 2.26;
+                // Inside melee range, outside even the large mount's chassis.
+                if id == 6 {
+                    f.hunt.actors[0].base = 1.66;
+                }
+                f.centers[0] = (eye.xy() + Vec2::X * 2.40).extend(f.hunt.actors[0].base);
                 f.hunt.actors[0].aim = Vec3::NEG_X;
                 f.hunt.actors[0].rounds = 1;
                 f.sent[0] = 0.06;
@@ -1810,11 +1868,14 @@ mod tests {
                     assert_eq!(f.hunt_attack(0, &m, eye, Vec2::X), 0);
                     f.sent[0] += DT;
                 }
-                assert!(match mode {
-                    0 => last > eye.x + 4.,
-                    1 => last > eye.x + 5.,
-                    _ => last < eye.x,
-                });
+                assert!(
+                    match mode {
+                        0 => last > eye.x + 4.,
+                        1 => last > eye.x + 5.,
+                        _ => last > eye.x && last <= eye.x + 2.40,
+                    },
+                    "id {id} mode {mode} end={last}"
+                );
             }
         }
     }

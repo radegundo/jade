@@ -8,6 +8,7 @@ use bevy::{
 };
 
 mod blade;
+mod body_contact;
 mod choir;
 mod clapper;
 mod counter;
@@ -456,6 +457,7 @@ impl Fight {
         }
         let v = if self.drill { Vec2::ZERO } else { c.motion };
         self.vertical_step(map, *p, c);
+        self.vertical_contact(map, *p, start);
         self.start_burst(map, *p, c, v);
         if self.dash_age < BURST {
             let d = dash_distance(self.dash_age + DT) - dash_distance(self.dash_age);
@@ -479,21 +481,8 @@ impl Fight {
         self.run += (sat(stride / (DT * RUN_SPEED)) - self.run) * 0.13;
         self.lean += (v.dot(c.front.perp()) - self.lean) * 0.11;
         let eye = self.player_eye(map, *p, c.eye);
-        if self.hunt.mode != 0 {
+        if !self.drill {
             self.hunt_move(map, eye, c.front);
-        } else {
-            self.update_boarding(map, *p);
-            for i in 0..3 {
-                if self.active(i) {
-                    if self.supply.pin[i] <= 0. {
-                        self.shift(i, map);
-                    }
-                    let d = *p - self.centers[i].xy();
-                    if d.length_squared() > 0.01 {
-                        self.facing[i] = d.to_angle();
-                    }
-                }
-            }
         }
         self.supplies(map, eye);
         let aim = c.front.extend(c.pitch).normalize_or_zero();
@@ -533,7 +522,7 @@ impl Fight {
             if self.supply.pin[i] > 0. {
                 continue;
             }
-            if self.hunt.mode != 0 {
+            if !self.drill {
                 hits += self.hunt_attack(i, map, eye, c.front);
                 if self.ended() {
                     self.clear_projectiles();
@@ -562,8 +551,7 @@ impl Fight {
             if self.timers[i] <= 1e-5 {
                 // On the fixed pad a far return can take longer than the
                 // normal firing interval. Leave the lane clear until it lands.
-                self.timers[i] += if self.drill { 3.15 } else { 2.15 };
-                self.arm_lane(i);
+                self.timers[i] += 3.15;
                 if trace::surface(map, q, eye).is_none() && self.shots.len() < 12 {
                     let dir = (eye - q).normalize_or_zero();
                     self.shots.push(Bolt {

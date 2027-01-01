@@ -687,7 +687,7 @@ mod tests {
         let (map, _) = episode::level("nightfall", 0.).unwrap();
         for hz in [30, 60, 120, 240] {
             let mut f = Fight::default();
-            let mut pos = SPAWN;
+            let mut pos = SPAWN + Vec2::Y * 5.;
             f.flight.input(true, false, false);
             let mut apex = 0f32;
             for step in 0..hz {

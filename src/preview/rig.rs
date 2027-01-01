@@ -918,7 +918,19 @@ pub(super) fn neck_pose(f: &Fight, i: usize, calm: bool) -> Transform {
         -0.23 * power * w - 5. * power * t,
         0.1 * power * fire,
     );
-    pose(p * power, rot, tail((t - 0.19).max(0.), 0.54).max(0.001))
+    let mut at = p * power;
+    // The bill reaches beyond the breast on the bird's left. Draw the
+    // neck in near the player, keeping the visible lens and hit sensor
+    // together. The wings and the physical collision radius stay free.
+    let tuck = f.hunt.actors[i].tuck * tail(t, 0.19);
+    if tuck > 0. {
+        let root = body(f, i, calm);
+        let tip = root.transform_point(at + rot * Vec3::new(2.05, -0.34, 1.30));
+        let span = (tip - f.centers[i]).xy();
+        let pull = span - span.clamp_length_max(1.84);
+        at -= root.rotation.inverse() * pull.extend(0.) * tuck;
+    }
+    pose(at, rot, tail((t - 0.19).max(0.), 0.54).max(0.001))
 }
 pub(super) fn foot_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
     let k = if calm { 0.08 } else { 1. };

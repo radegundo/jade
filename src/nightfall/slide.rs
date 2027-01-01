@@ -91,7 +91,7 @@ mod tests {
                     ..default()
                 };
                 f.slide.grip(held);
-                let mut p = SPAWN;
+                let mut p = SPAWN + Vec2::Y * 5.;
                 for _ in 0..hz {
                     f.advance(1. / f64::from(hz), &map, &mut p, ride());
                 }

@@ -50,7 +50,8 @@ fn faster_stride_crosses_thirty_units_and_the_dash_rearms_at_tick_105() {
     let m = map();
     for hz in [30u32, 60, 120, 165, 240] {
         let mut f = Fight::default();
-        let mut p = SPAWN;
+        // Measure the stride on a clear parallel lane. Iris now blocks y=50.
+        let mut p = Vec2::new(50., 55.);
         let c = Control {
             front: Vec2::X,
             motion: Vec2::X,
@@ -60,7 +61,7 @@ fn faster_stride_crosses_thirty_units_and_the_dash_rearms_at_tick_105() {
         for _ in 0..hz {
             f.advance(1. / hz as f64, &m, &mut p, c);
         }
-        assert!(p.distance(Vec2::new(80., 50.)) < 0.0001, "{hz} {p}");
+        assert!(p.distance(Vec2::new(80., 55.)) < 0.0001, "{hz} {p}");
         assert_eq!(f.stage(), Stage::Scout);
     }
     let mut f = Fight {

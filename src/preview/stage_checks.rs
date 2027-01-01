@@ -564,9 +564,17 @@ fn the_siding_can_be_skipped_or_walked_from_either_throat() {
             assert_eq!(f.practice_row(), Some(drill::YARD));
             let mut p = f.route.sheet.spawn;
             let (a, b) = if reverse { (95., 61.) } else { (61., 95.) };
+            // Step around Bell while crossing the main hall in either direction.
+            let around = [[67., 53.], [78., 53.]];
             let mut points = Vec::new();
+            if lane == 0. || reverse {
+                points.extend(around);
+            }
             if lane > 0. {
                 points.extend([[a, 50.], [a, lane], [b, lane], [b, 50.]]);
+                if reverse {
+                    points.extend(around);
+                }
             }
             points.push([108., 50.]);
             for end in points {

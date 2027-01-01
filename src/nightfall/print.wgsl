@@ -320,20 +320,44 @@ fn overprint(frame:vec4<f32>, p:vec2<i32>, step:i32, size:vec2<i32>, cell:vec2<u
         }
         return ink;
     }
+    let from_core=plate.wreck[1].w>0.0;
+    if from_core {
+        let origin=plate.wreck[2].xy;
+        let here=(film-origin)*180.0;
+        let age=v.y;
+        for(var lane=0u;lane<12u;lane++) {
+            let pair=plate.wreck[3u+lane/2u];
+            let end=select(pair.xy,pair.zw,(lane&1u)!=0u)*180.0;
+            let run=length(end);
+            let dir=end/max(run,0.001);
+            let along=dot(here,dir);
+            let crosshair=abs(dot(here,vec2<f32>(dir.y,-dir.x)));
+            let head=min(run,age*260.0);
+            let width=select(0.65,1.34,lane==0u);
+            if along>=0.0 && along<head && crosshair<width*(1.0-along/(run+12.0)) {
+                ink=plate.night[select(17u,14u,along>head-27.0 && age<0.7)].rgb;
+            }
+        }
+        let radius=length(here);
+        if abs(radius-(3.0+age*18.0))<0.85 && age<0.75 {ink=plate.night[22u].rgb;}
+        if radius<4.0*(1.0-age) {ink=plate.night[23u].rgb;}
+    }
     let count=u32(v.z);
     for(var j=0u; j<count; j++) {
         // Nine pellets fit nine separate 60 Hz beats after the first frame.
-        let start=select((1.0+f32(j))/(1.0+v.z),0.055,count==1u);
+        let direct=select(0.055,0.29,from_core);
+        let start=select((1.0+f32(j))/(1.0+v.z),direct,count==1u);
         let t=v.y-start;
         if t<0.0 {break;}
         let hit=plate.wreck[1u+j].xy;
         let delta=(film-hit)*180.0;
         // Narrow streak from the muzzle side, then a short split and rivet.
-        let ray=normalize(vec2<f32>(0.40,-0.57)-hit);
+        let origin=select(vec2<f32>(0.40,-0.57),plate.wreck[2].xy,from_core);
+        let ray=(origin-hit)/max(length(origin-hit),0.001);
         let along=dot(delta,ray);
         let across=abs(dot(delta,vec2<f32>(-ray.y,ray.x)));
         let heat=1.0-smoothstep(0.0,0.28,t);
-        let reach=(23.0+94.0*heat)*(1.0+0.12*f32(j%3u));
+        let reach=select((23.0+94.0*heat)*(1.0+0.12*f32(j%3u)),max(1.0,length(origin-hit)*180.0),from_core);
         if along > -5.0*heat && along<reach && across<(1.0-along/reach)*(0.47+0.86*heat) {
             ink=plate.night[select(17u,14u,heat>0.42)].rgb;
         }

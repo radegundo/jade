@@ -148,8 +148,8 @@ impl Fight {
             self.rack.streak(
                 from,
                 from + ray * stop,
-                if lane == 0 { 0.105 } else { 0.031 },
-                0.22,
+                if lane == 0 { 0.105 } else { 0.039 },
+                0.36,
             );
             for (j, scored) in hit.iter_mut().enumerate() {
                 if *scored || !self.active(j) {
@@ -164,6 +164,9 @@ impl Fight {
                 }
                 *scored = true;
                 self.hit_machine(j, point, eye, if lane == 0 { 4 } else { 2 });
+                if let Some(hold) = &mut self.wreck.stills[j] {
+                    hold.core = Some(from);
+                }
             }
         }
         if hit.contains(&true) {
@@ -213,6 +216,9 @@ mod tests {
         assert_eq!(f.supply.mag[0], rounds - 1);
         assert_eq!(f.choir.trick, choir::Trick::Encore);
         assert!(f.wreck.held(1) && f.wreck.held(2));
+        for j in [1, 2] {
+            assert_eq!(f.wreck.stills[j].unwrap().core, Some(f.centers[0]));
+        }
     }
     #[test]
     fn a_fresh_core_needs_a_fresh_shot_and_lands_if_ignored() {

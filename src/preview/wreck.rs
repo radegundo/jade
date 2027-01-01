@@ -8,6 +8,7 @@ pub(super) struct Exposure {
     pub ticks: u8,
     pub count: usize,
     pub cut: f32,
+    pub core: Option<Vec3>,
     pub sites: [Vec3; tool::PELLETS],
 }
 
@@ -29,6 +30,7 @@ impl Reel {
             ticks: 0,
             count: sites.len(),
             cut: 0.,
+            core: None,
             sites: [Vec3::ZERO; tool::PELLETS],
         };
         impact.sites[..sites.len()].copy_from_slice(sites);
@@ -140,6 +142,39 @@ impl View {
                     n += 1;
                     self.image[n] = Vec4::new(q.x, q.y, s.cut, 0.);
                 }
+                if n == 1
+                    && let Some(from) = s.core
+                {
+                    // A core has one contact per victim. Reuse the spare
+                    // pellet slots to hold six pairs of world-space rays.
+                    let local = |p| cam.rotation.inverse() * (p - cam.translation);
+                    let source: Vec3 = local(from);
+                    if source.z < -0.02 {
+                        let origin = source.xy() * (lens.x / -source.z);
+                        self.image[1].w = 1.;
+                        self.image[2] = origin.extend(0.).extend(0.);
+                        for (j, tracer) in f
+                            .rack
+                            .trails
+                            .iter()
+                            .filter(|r| r.start == from)
+                            .take(12)
+                            .enumerate()
+                        {
+                            let tip = local(tracer.end);
+                            let u = if tip.z >= -0.02 {
+                                source.lerp(tip, (-0.02 - source.z) / (tip.z - source.z))
+                            } else {
+                                tip
+                            };
+                            let offset = u.xy() * (lens.x / -u.z) - origin;
+                            let row = &mut self.image[3 + j / 2];
+                            let col = (j % 2) * 2;
+                            row[col] = offset.x;
+                            row[col + 1] = offset.y;
+                        }
+                    }
+                }
                 if n != 0 {
                     self.image[0] = Vec4::new(
                         4. * (i + 1) as f32,
@@ -201,6 +236,28 @@ mod print_tests {
         assert_eq!(view.frame(&f, true, &moved, lens)[0], Vec4::ZERO);
         assert_eq!(view.frame(&f, true, &cam, lens)[0], Vec4::ZERO);
     }
+    #[test]
+    fn the_fragment_plate_projects_twelve_real_rays_and_clips_at_the_eye() {
+        let mut f = Fight::default();
+        let cam = Transform::IDENTITY;
+        let mut view = View::default();
+        let lens = Vec2::new(1., 16. / 9.);
+        let from = Vec3::NEG_Z * 4.;
+        f.centers[0] = Vec3::new(2., 0., -8.);
+        f.wreck.expose(0, &[f.centers[0]]);
+        f.wreck.stills[0].as_mut().unwrap().core = Some(from);
+        for j in 0..12 {
+            let at = Vec3::new(0.5, j as f32, if j == 11 { 1. } else { -2. });
+            f.rack.streak(from, at, 0.04, 0.36);
+        }
+        let pic = view.frame(&f, true, &cam, lens);
+        assert!(pic.iter().all(|v| v.is_finite()));
+        assert_eq!(pic[1], Vec4::new(0.25, 0., 0., 1.));
+        assert_eq!(pic[3], Vec4::new(0.25, 0., 0.25, 0.5));
+        assert_eq!(pic[8].y, 5.);
+        assert!(pic[8].w > 10.);
+    }
+
     #[test]
     fn a_rejected_flash_cannot_reappear_or_stay_up_during_slow_motion() {
         let mut f = Fight::default();

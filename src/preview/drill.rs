@@ -4,12 +4,14 @@ use super::*;
 
 pub(super) const ROW: usize = episode::CHAPTERS.len();
 pub(super) const YARD: usize = ROW + 1;
+pub(super) const HIGH: usize = YARD + 1;
 pub(super) const SIDING: &str = "nf_siding";
 
 pub(super) fn level(row: usize) -> &'static str {
     match row {
         ROW => episode::CHAPTERS[0],
         YARD => SIDING,
+        i if i >= HIGH => highline::NAMES[i - HIGH],
         _ => episode::CHAPTERS[row],
     }
 }
@@ -66,6 +68,11 @@ impl Fight {
             Some(ROW)
         } else if self.route.sheet.map == SIDING {
             Some(YARD)
+        } else if let Some(i) = highline::NAMES
+            .iter()
+            .position(|&n| n == self.route.sheet.map)
+        {
+            Some(HIGH + i)
         } else {
             self.route.sheet.ordinal()
         }

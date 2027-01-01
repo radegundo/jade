@@ -1119,6 +1119,27 @@ impl Draw<'_> {
             );
             return;
         }
+        if let Some(run) = &f.route.run {
+            let at = format!("{}   {}/3", s.title, run.crew + 1);
+            let wide = 8 * at.len() as i32 + 17;
+            self.rect(12, 9, wide, 19, BLACK);
+            self.print(19, 15, &at, 1, BONE);
+            for j in 0..3 {
+                self.rect(
+                    12 + j * 23,
+                    28,
+                    21,
+                    2,
+                    if (j as usize) < run.crew || (j as usize == run.crew && f.ready_to_leave()) {
+                        press::HONEY
+                    } else if j as usize == run.crew {
+                        press::LIVERY
+                    } else {
+                        SHADE
+                    },
+                );
+            }
+        }
         if s.deadline > 0. {
             let time = (f.deadline() - f.elapsed).max(0.);
             let clock = format!("{time:04.1} S");
@@ -1159,13 +1180,27 @@ impl Draw<'_> {
             };
             self.label(y, &text, if wakes { SIGNAL } else { BONE });
         } else if f.ready_to_leave() {
-            if words && let Some(q) = s.exit {
+            if (words || f.route.run.is_some())
+                && let Some(q) = s.exit
+            {
+                let name = if f.relay() { "RELAY" } else { "TRAIN" };
                 if let Some(turn) = f.boarding_hint() {
-                    self.label(y, &boarding_label(player, turn, q), BONE);
+                    let guide = boarding_label(player, turn, q);
+                    if f.relay() {
+                        self.label(
+                            y,
+                            &guide
+                                .replace("TO TRAIN", "TO RELAY")
+                                .replace("BOARD  /", "RELAY  /"),
+                            press::HONEY,
+                        );
+                    } else {
+                        self.label(y, &guide, BONE);
+                    }
                 } else if f.boarding_blocked() {
                     self.label(
                         y,
-                        &format!("TRAIN {}  /  FIND A GAP", bearing(player, q.extend(0.))),
+                        &format!("{name} {}  /  FIND A GAP", bearing(player, q.extend(0.))),
                         BONE,
                     );
                 }
@@ -1193,6 +1228,19 @@ impl Draw<'_> {
             );
         } else if !f.started && pref.tutorial && f.age > 0.38 {
             match s.ordinal() {
+                _ if f.route.run.is_some() => {
+                    self.label(18, "GOLD EDGES  /  JUMP ONTO THE ROOFS", BONE);
+                    self.label(
+                        35,
+                        &format!(
+                            "{} TWICE FOR AIR STEP    {} HOOK    {} DASH",
+                            pref.label(Jump),
+                            pref.label(Hook),
+                            pref.label(Dash)
+                        ),
+                        MOON,
+                    );
+                }
                 Some(1 | 2) if !words => {}
                 None if s.map == drill::SIDING && !words => {}
                 Some(1) => self.label(18, "LOWER PASSAGE  /  COVERED ROUTE", BONE),
@@ -1311,8 +1359,10 @@ impl Draw<'_> {
         let win = f.stage() == Stage::Cleared;
         if book.practice {
             self.button(124, 516, 247, &format!("{}  PRACTICE AGAIN", k(Use)), true);
-        } else if win && f.route.sheet.ordinal().is_some() {
-            let destination = if f.route.sheet.next().is_some() {
+        } else if win && (f.route.sheet.ordinal().is_some() || f.express().is_some()) {
+            let destination = if f.route.sheet.next().is_some()
+                || f.express().is_some_and(|n| n + 1 < highline::NAMES.len())
+            {
                 "NEXT STATION"
             } else {
                 "NEW RUN"
@@ -1343,7 +1393,9 @@ impl Draw<'_> {
                 "DRILL CLEAR"
             }
         } else if win {
-            if s.next().is_none() && s.ordinal().is_some() {
+            if f.express() == Some(highline::NAMES.len() - 1) {
+                "LINE CLEAR"
+            } else if s.next().is_none() && s.ordinal().is_some() {
                 "ON BOARD"
             } else {
                 "ALL CLEAR"
@@ -1395,6 +1447,8 @@ impl Draw<'_> {
             "SIGNAL DRILL"
         } else if book.practice {
             "PRACTICE"
+        } else if f.express().is_some() {
+            "HIGH LINE"
         } else if book.continued {
             "CONTINUED"
         } else if f.assisted() || f.route.prior_help {
@@ -1539,6 +1593,8 @@ impl Draw<'_> {
                     .to_string(),
                     SIGNAL,
                 )
+            } else if let Some(n) = f.express() {
+                (format!("HIGH LINE   /   {} OF 3 STATIONS", n + 1), BONE)
             } else if book.practice {
                 ("PRACTICE   /   RECORDS UNCHANGED".to_string(), MOON)
             } else if book.error {
@@ -1577,7 +1633,9 @@ impl Draw<'_> {
                 (split(f.elapsed, book.previous), BONE)
             };
             self.centered(y + 130, &line, 1, ink);
-            let detail = if book.continued {
+            let detail = if f.express().is_some() {
+                "CAMPAIGN SAVE UNCHANGED"
+            } else if book.continued {
                 "CONTINUED   /   ROOM TIMES ONLY"
             } else if f.assisted() || f.route.prior_help {
                 "ASSISTED JOURNEY   /   SEPARATE TIMES"

@@ -488,6 +488,16 @@ pub(super) fn level(name: &str, prior: f32) -> Result<(Map, Fight), String> {
     let fight = Fight::load_sheet(sheet, &map, prior);
     Ok((map, fight))
 }
+pub(super) fn express_level(station: usize, prior: f32) -> Result<(Map, Fight), String> {
+    let (map, mut run) = level(highline::NAMES[station], prior)?;
+    if !run.board_line(&map, None) {
+        return Err(
+            "The High Line needs its original map and encounter. Open custom work in Practice."
+                .into(),
+        );
+    }
+    Ok((map, run))
+}
 pub(super) fn travel(
     f: &mut Fight,
     player: &mut Transform,
@@ -507,7 +517,12 @@ pub(super) fn travel(
     } else {
         f.route.prior + f.elapsed
     };
-    match level(CHAPTERS[n], committed) {
+    let trip = if f.express().is_some() {
+        express_level(n, committed)
+    } else {
+        level(CHAPTERS[n], committed)
+    };
+    match trip {
         Ok((next, run)) => {
             *map = next;
             let with_help = n != 0 && (f.route.prior_help || f.assisted());

@@ -6,8 +6,10 @@ pub(in crate::nightfall) fn title_pick(p: Vec2, resumable: bool) -> Option<usize
     if !(28.0..289.0).contains(&p.x) {
         return None;
     }
-    if (181.0..210.0).contains(&p.y) {
+    if (157.0..184.0).contains(&p.y) {
         Some(0)
+    } else if (185.0..211.0).contains(&p.y) {
+        Some(7)
     } else if resumable && (212.0..238.0).contains(&p.y) {
         Some(1)
     } else if (273.0..301.0).contains(&p.y) {
@@ -383,8 +385,14 @@ impl Draw<'_> {
         self.rect(210, 58, 77, 2, LIVERY);
         self.wordmark();
         let checkpoint = b.checkpoint();
-        for row in 0..(1 + usize::from(checkpoint.is_some())) {
-            let y = 187 + 31 * row as i32;
+        for (row, y, label) in [
+            (0, 163, "NEW RUN"),
+            (7, 191, "HIGH LINE"),
+            (1, 218, "CONTINUE"),
+        ] {
+            if row == 1 && checkpoint.is_none() {
+                continue;
+            }
             let selected = row == b.row;
             if selected {
                 self.cut(
@@ -394,14 +402,9 @@ impl Draw<'_> {
                 self.rect(28, y - 6, 3, 28, press::HONEY);
                 self.feather(36, y - 2, 1.);
             }
-            self.print(
-                67,
-                y,
-                if row == 0 { "NEW RUN" } else { "CONTINUE" },
-                2,
-                if selected { BONE } else { MOON },
-            );
+            self.print(67, y, label, 2, if selected { BONE } else { MOON });
         }
+        self.print(248, 195, "F7", 1, press::HONEY);
         if checkpoint.is_none() {
             self.print(33, 221, "ARROWS MOVE   /   ENTER SELECT", 1, MOON);
         }
@@ -448,6 +451,7 @@ impl Draw<'_> {
                     3 => "F3  PICK A STATION   /   NO SAVE",
                     4 => "F4  THE HERON LINE",
                     5 => "REMAP KEYS AND MOUSE BUTTONS",
+                    7 => "3 LARGE STATIONS   /   9 CREWS",
                     _ => "RETURN TO THE DESKTOP",
                 },
                 1,
@@ -506,7 +510,10 @@ mod tests {
     use super::*;
     #[test]
     fn title_uses_the_same_inks_and_never_targets_a_missing_checkpoint() {
-        assert_eq!(title_pick(Vec2::new(54., 193.), false), Some(0));
+        assert_eq!(title_pick(Vec2::new(54., 167.), false), Some(0));
+        for save in [true, false] {
+            assert_eq!(title_pick(Vec2::new(54., 193.), save), Some(7));
+        }
         assert_eq!(title_pick(Vec2::new(76., 221.), false), None);
         assert_eq!(title_pick(Vec2::new(76., 221.), true), Some(1));
         assert_eq!(title_pick(Vec2::new(410., 208.), true), None);

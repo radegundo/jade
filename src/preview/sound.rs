@@ -417,7 +417,7 @@ impl Director {
         let levels = opt.prefs.levels;
         let pause = !title && f.paused;
         let transfer = !title && f.route.travel_to.is_some();
-        let room = f.route.sheet.ordinal().unwrap_or(0);
+        let room = f.route.sheet.ordinal().or(f.route.platform).unwrap_or(0);
         let reset = self.age > f.age + 0.001 || room != self.room || self.title != title;
         let remaining = (f.deadline() - f.elapsed).max(0.).ceil() as i32;
         let ready = f.ready_to_leave() && !f.ended();

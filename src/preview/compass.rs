@@ -41,6 +41,17 @@ fn warning(f: &Fight, from: Vec2, to: Vec2) -> bool {
 }
 
 // Eleven pixels wide. The off-axis arrows face right and mirror to the left.
+const RELAY: [&str; 9] = [
+    "     #     ",
+    "    ###    ",
+    "   ## ##   ",
+    "  ##   ##  ",
+    " ##  #  ## ",
+    "  ##   ##  ",
+    "   ## ##   ",
+    "    ###    ",
+    "     #     ",
+];
 const ARROW: [&str; 9] = [
     "     ##    ",
     "    ####   ",
@@ -138,6 +149,21 @@ impl Draw<'_> {
             self.rect(C - 3 + i, 4 + i, 7 - 2 * i, 1, SIGNAL);
         }
         self.rect(C, 8, 1, 2, SIGNAL);
+        // The large yards have several blind approaches. Keep a small notch
+        // for each live machine, including the ones beyond the screen edge.
+        if f.route.run.is_some() && !f.ready_to_leave() {
+            for i in 0..3 {
+                if !f.active(i) {
+                    continue;
+                }
+                let angle = front.angle_to(f.centers[i].xy() - player.translation.xy());
+                let (x, _) = project(angle, limit, false);
+                self.rect(x - 2, 10, 5, 3, press::LIVERY);
+                if angle.abs() > limit {
+                    self.rect(x - 1, 12, 3, 2, press::HONEY);
+                }
+            }
+        }
         let (Some(turn), Some(exit)) = (f.boarding_hint(), f.route.sheet.exit) else {
             return;
         };
@@ -150,13 +176,14 @@ impl Draw<'_> {
             Mark::Turn => &ARROW,
             Mark::Edge => &EDGE_ARROW,
             Mark::Reverse => &BACK,
+            Mark::Train if f.relay() => &RELAY,
             Mark::Train => &TRAIN,
         };
         self.symbol(
             x,
             rows,
             x < C && matches!(mark, Mark::Edge | Mark::Reverse),
-            BONE,
+            if f.relay() { press::HONEY } else { BONE },
         );
         if warning(f, here, turn) {
             self.symbol(

@@ -274,3 +274,60 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod station_checks {
+    use super::*;
+    #[test]
+    fn express_travel_changes_platform_and_never_uses_the_campaign_list() {
+        let (mut map, mut f) = episode::express_level(0, 0.).unwrap();
+        let mut player = Transform::IDENTITY;
+        let mut view = ViewInfo::default();
+        for i in [1, 2, 0] {
+            f.elapsed = 12.;
+            f.route.travel_to = Some(i);
+            assert!(episode::travel(
+                &mut f,
+                &mut player,
+                &mut view,
+                &mut map,
+                0.5
+            ));
+            assert_eq!(f.route.sheet.map, NAMES[i]);
+            assert_eq!(f.express(), Some(i));
+            assert_eq!(f.route.prior, 12. * i as f32);
+            assert_eq!(f.practice_row(), Some(drill::HIGH + i));
+            assert_eq!(f.hunt.id, LINE[i].crews[0]);
+            assert_eq!(f.weapon_slot(), 7);
+            assert_eq!(view.eye_height, [0., 4., 1.][i] + crate::EYE_OFFSET);
+        }
+    }
+    #[test]
+    fn practice_click_and_keyboard_agree_for_every_station() {
+        use settings::{Desk, MenuResult::Start, Page::Practice};
+        for k in 0..drill::HIGH + NAMES.len() {
+            let mut d = Desk::default();
+            d.show(Practice, None);
+            let mut b = ButtonInput::default();
+            b.press(MouseButton::Left);
+            let mut o = Options::default();
+            assert_eq!(
+                d.take(
+                    &default(),
+                    &b,
+                    Some(Vec2::new(175., Practice.y(k) as f32 + 7.)),
+                    &mut o
+                ),
+                Start(k)
+            );
+            if k >= drill::HIGH {
+                assert_eq!(drill::level(k), NAMES[k - drill::HIGH]);
+            }
+            d.show(Practice, None);
+            d.row = k;
+            let mut keys = ButtonInput::default();
+            keys.press(KeyCode::Enter);
+            assert_eq!(d.take(&keys, &default(), None, &mut o), Start(k));
+        }
+    }
+}

@@ -973,9 +973,9 @@ pub(super) fn play(
         }
         book.mouse = xy;
         let rows: &[usize] = if book.checkpoint().is_some() {
-            &[0, 1, 2, 3, 4, 5, 6]
+            &[0, 7, 1, 2, 3, 4, 5, 6]
         } else {
-            &[0, 2, 3, 4, 5, 6]
+            &[0, 7, 2, 3, 4, 5, 6]
         };
         let active = rows.iter().position(|k| *k == book.row).unwrap_or(0);
         let reverse = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
@@ -995,15 +995,18 @@ pub(super) fn play(
             }
         }
         let resume = keys.just_pressed(KeyCode::KeyC) && book.checkpoint().is_some();
+        let high =
+            practice.is_none() && !resume && (keys.just_pressed(KeyCode::F7) || book.row == 7);
         if !(keys.just_pressed(KeyCode::Enter)
             || keys.just_pressed(KeyCode::Space)
             || clicked && hit.is_some()
             || resume
+            || keys.just_pressed(KeyCode::F7)
             || practice.is_some())
         {
             return;
         }
-        if !resume && practice.is_none() && book.row >= 2 {
+        if !resume && !high && practice.is_none() && book.row >= 2 {
             let page = match book.row {
                 2 => Page::Audio,
                 3 => Page::Practice,
@@ -1014,26 +1017,33 @@ pub(super) fn play(
             book.desk.show(page, pointer);
             return;
         }
-        let continuing = practice.is_none() && (resume || book.row == 1);
+        let continuing = !high && practice.is_none() && (resume || book.row == 1);
         if !book.check_content() && continuing {
             return;
         }
         let (i, prior) = if let Some(i) = practice {
             (i, 0.)
-        } else if resume || book.row == 1 {
+        } else if continuing {
             book.checkpoint().unwrap_or((0, 0.))
         } else {
             (0, 0.)
         };
         let lesson = practice == Some(drill::ROW);
-        match episode::level(drill::level(i), prior) {
+        let trip = if high {
+            episode::express_level(0, 0.)
+        } else {
+            episode::level(drill::level(i), prior)
+        };
+        match trip {
             Ok((world, run)) => {
                 *map = world;
                 *f = run;
                 f.set_drill(lesson);
                 if practice.is_some() && !lesson {
                     f.supply.limited = book.desk.limited;
-                    f.set_hunt(&map, book.desk.quarry);
+                    if !f.board_line(&map, Some(book.desk.quarry)) {
+                        f.set_hunt(&map, book.desk.quarry);
+                    }
                 }
                 f.guard.interrupt();
                 f.route.support = options.prefs.support;
@@ -1099,13 +1109,16 @@ pub(super) fn play(
         f.rack.hook_requested = false;
         f.paused = !f.paused;
     }
-    if focused
-        && !book.practice
-        && use_room
-        && f.stage() == Stage::Cleared
-        && let Some(i) = f.route.sheet.ordinal()
-    {
-        f.route.travel_to = Some((i + 1) % episode::CHAPTERS.len());
+    if focused && !book.practice && use_room && f.stage() == Stage::Cleared {
+        f.route.travel_to = f
+            .express()
+            .map(|i| (i + 1) % highline::NAMES.len())
+            .or_else(|| {
+                f.route
+                    .sheet
+                    .ordinal()
+                    .map(|i| (i + 1) % episode::CHAPTERS.len())
+            });
     }
     if focused && !reset && f.route.travel_to.is_some() {
         // Only a committed room change invalidates all static geometry.

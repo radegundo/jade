@@ -129,7 +129,13 @@ impl Draw<'_> {
                 continue;
             }
             if selected {
-                let height = if page.title() { 26 } else { 15 };
+                let height = if page == Page::Practice {
+                    23
+                } else if page.title() {
+                    26
+                } else {
+                    15
+                };
                 self.rect(115, y - 4, 410, height, SHADE);
                 self.rect(115, y - 4, 4, height, SUN);
             }
@@ -138,6 +144,8 @@ impl Draw<'_> {
                 if page == Page::Practice {
                     let (note, ink) = if i == drill::ROW {
                         ("COUNTERS".into(), SIGNAL)
+                    } else if i >= drill::HIGH {
+                        (format!("HIGH LINE  {}", i + 1 - drill::HIGH), press::HONEY)
                     } else if i == drill::YARD {
                         ("SIDING".into(), MOON)
                     } else {

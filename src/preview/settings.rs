@@ -529,7 +529,7 @@ impl Page {
             Motion => VIEW_LABELS.len(),
             Mouse => 6,
             Keys => HANDS.len() + ARMORY.len(),
-            Practice => drill::YARD + 1,
+            Practice => drill::HIGH + highline::NAMES.len(),
             Credits => 0,
             Quit => 2,
         }
@@ -551,7 +551,7 @@ impl Page {
             Motion => 88 + VIEW_ROW_HEIGHT * r as i32,
             Audio => 92 + 23 * r as i32,
             Mouse => 92 + 29 * r as i32,
-            Practice => 89 + 36 * r as i32,
+            Practice => 84 + 23 * r as i32,
             Quit => 157 + 40 * r as i32,
             Credits => 0,
         }
@@ -577,6 +577,9 @@ impl Page {
                 "LAST PLATFORM",
                 "SIGNAL DRILL",
                 "STEAM SIDING",
+                "FREIGHT YARD",
+                "SPILLWAY",
+                "VIADUCT",
             ][k],
             Quit => ["BACK TO TITLE", "QUIT GAME"][k],
             Credits => "",
@@ -959,6 +962,8 @@ impl Desk {
             }
             let h = if self.page == Motion {
                 VIEW_ROW_HEIGHT as f32
+            } else if self.page == Practice {
+                23.
             } else if self.page.title() {
                 30.
             } else {
@@ -1220,7 +1225,10 @@ mod tests {
         assert!(!o.calm);
         assert_eq!(o.prefs, before);
         for &(bind, _) in BINDS {
-            assert!(!matches!(bind, K(KeyM | KeyT | KeyV | F2 | F3 | F4 | F6)));
+            assert!(!matches!(
+                bind,
+                K(KeyM | KeyT | KeyV | F2 | F3 | F4 | F6 | F7)
+            ));
         }
     }
 

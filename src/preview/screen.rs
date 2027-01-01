@@ -87,7 +87,8 @@ pub(super) fn ticket_at(p: Vec2, f: &Fight, book: &profile::Book) -> Option<Tick
         return None;
     }
     if (242.0..261.0).contains(&p.y) {
-        let travel = f.stage() == Stage::Cleared && f.route.sheet.ordinal().is_some();
+        let travel = f.stage() == Stage::Cleared
+            && (f.route.sheet.ordinal().is_some() || f.express().is_some());
         return Some(if book.practice || travel && p.x < 345. {
             Use
         } else {

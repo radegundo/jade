@@ -198,6 +198,72 @@ fn the_offset_barrel_and_its_path_to_the_sight_can_each_hit_a_jamb() {
 }
 
 #[test]
+fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
+    let map = boiler();
+    let mut f = armed(TRESTLE);
+    f.supply.aim_held = true;
+    f.supply.braced = supply::SETTLE;
+    f.centers = [eye(44., 29.), eye(51., 29.), eye(63., 29.)];
+    f.run = 1.;
+    let moving = f.rifle_spread();
+    assert!(moving > 0.);
+    f.flight.height = 0.5;
+    let jumping = f.rifle_spread();
+    assert!(jumping > moving);
+    f.flight.height = 0.;
+    let from = eye(39., 29.);
+    let mut pos = from.xy();
+    f.supply.pin = [2.; 3];
+    for _ in 0..10 {
+        f.tick(&map, &mut pos, forward());
+    }
+    assert_eq!(f.rifle_spread(), 0.);
+    f.triggers(
+        &map,
+        from,
+        Control {
+            hold: true,
+            ..forward()
+        },
+    );
+    assert_eq!(f.hp, [0, 0, 3]);
+    assert_eq!(f.serial, 1);
+    assert!((f.aim_end - eye(56., 29.)).length() < 0.001);
+    assert!(f.rifle_spread() > moving);
+}
+
+#[test]
+fn trestle_unsteady_shots_stay_inside_the_displayed_cone() {
+    let map = boiler();
+    let mut f = armed(TRESTLE);
+    f.centers = [eye(45., 48.), eye(59., 41.), eye(69., 63.)];
+    let origin = eye(39., 29.);
+    let hip = f.rifle_spread();
+    assert!(hip > 0.);
+    let mut sides = [false; 4];
+    for n in 0..64 {
+        f.serial = n;
+        f.fire = 0.;
+        f.supply.mag[TRESTLE] = 3;
+        f.triggers(
+            &map,
+            origin,
+            Control {
+                hold: true,
+                ..forward()
+            },
+        );
+        let v = f.aim_end - origin;
+        let r = v.yz().length() / v.x;
+        assert!(v.x > 0. && r > 0. && r <= hip + 1e-5);
+        sides[usize::from(v.y > 0.) + 2 * usize::from(v.z > 0.)] = true;
+        assert_eq!(f.serial, n + 1);
+    }
+    assert!(sides.into_iter().all(|v| v));
+    assert_eq!(armed(KESTREL).rifle_spread(), 0.);
+}
+
+#[test]
 fn trestle_pierces_two_bodies_but_stops_before_a_third_behind_the_press() {
     let map = boiler();
     let mut f = armed(TRESTLE);

@@ -569,8 +569,10 @@ impl Draw<'_> {
         } else {
             (tail(f.fire_age, 0.12) * 2.).round() as i32
         };
+        let focal = H as f32 * 0.5 / (0.5 * PerspectiveProjection::default().fov).tan();
+        let gap = pull + (f.rifle_spread() * focal).round() as i32;
         for s in [-1, 1] {
-            let r = if s < 0 { 312 - pull } else { 325 + pull };
+            let r = if s < 0 { 312 - gap } else { 325 + gap };
             self.rect(r - 1, y - 1, 5, 3, BLACK);
             self.rect(r, y, 3, 1, MOON);
         }

@@ -47,7 +47,7 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | Dash / wall slide | Left Shift dashes from the floor or a wall. Steer into a wall while falling to slide down it. |
 | Grapple | F. Aim at a machine or the scenery. |
 
-Parry a bolt to regain health. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Press **2** to spread nine pellets across a group. Right click spends both shells on a tighter shot. Press **7** and hold right click for Trestle’s 3× scope. Let go to lower it, or keep holding through the bolt cycle to aim again.
+Parry a bolt to regain health. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Press **2** to spread nine pellets across a group. Right click spends both shells on a tighter shot. Press **7** and hold right click for Trestle’s 3× scope. Let go to lower it, or keep holding through the bolt cycle to aim again. Stop and let the sight close for an accurate shot.
 
 **Watch the reload.** Fire one shot with **7**, then press **R**. The magazine coming out has two brass marks. The full one going in has three. Try **6** to see Sawbill’s wheel brake, come off the axle and turn in the glove.
 

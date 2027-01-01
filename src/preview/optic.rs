@@ -84,18 +84,24 @@ impl Draw<'_> {
 
         // Fine black wires above bone edges stay visible over soot and lamps.
         // Leave the centre open for hit ticks and the parry signal.
+        let focal = H as f32 * 0.5 / (0.5 * vfx::camera_fov(f, opt)).tan();
+        let gap = 12 + (focal * f.rifle_spread()).round() as i32;
         for sign in [-1, 1] {
             let at = |d: i32| if sign < 0 { -d - 1 } else { d };
-            let start = at(12).min(at(146));
-            self.rect(X + start, Y - 1, 135, 2, BLACK);
-            self.rect(X - 1, Y + start, 2, 135, BLACK);
-            self.rect(X + start, Y, 135, 1, MOON);
-            self.rect(X, Y + start, 1, 135, MOON);
+            let start = at(gap).min(at(146));
+            self.rect(X + start, Y - 1, 147 - gap, 2, BLACK);
+            self.rect(X - 1, Y + start, 2, 147 - gap, BLACK);
+            self.rect(X + start, Y, 147 - gap, 1, MOON);
+            self.rect(X, Y + start, 1, 147 - gap, MOON);
             // At full power, one interval spans a 1 m target at 100 m.
             let step =
                 (H as f32 * 0.5 * 3.) / (0.5 * PerspectiveProjection::default().fov).tan() * 0.01;
             for k in 2..=10 {
-                let d = at((k as f32 * step).round() as i32);
+                let notch = (k as f32 * step).round() as i32;
+                if notch < gap {
+                    continue;
+                }
+                let d = at(notch);
                 let h = if k % 5 == 0 { 7 } else { 3 };
                 self.rect(X + d - 1, Y - h, 3, 2 * h, BLACK);
                 self.rect(X + d, Y - h + 1, 1, 2 * h - 2, MOON);

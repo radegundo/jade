@@ -627,6 +627,38 @@ pub(super) const MOVES: [&str; 8] = [
     "FAN", "CHOKE", "PIN", "FUSE", "GROUND", "RECALL", "SCOPE", "KICK",
 ];
 impl Fight {
+    // Tangent of the cone half-angle. Share it with the sight. At 120 Hz
+    // the stride filter drops below a quarter in ten ticks after a stop.
+    pub(super) fn rifle_spread(&self) -> f32 {
+        if self.weapon_slot() != 6 {
+            return 0.;
+        }
+        let movement = if self.flight.airborne() {
+            0.029
+        } else if self.dash_age < BURST || self.flight.sliding() {
+            0.019
+        } else {
+            0.013 * ease((self.run - 0.25) / 0.75)
+        };
+        let loose = 1. - ease(self.supply.braced / supply::SETTLE);
+        movement + 0.032 * loose
+    }
+
+    fn rifle_direction(&self, aim: Vec3) -> Vec3 {
+        let spread = self.rifle_spread();
+        if spread == 0. {
+            return aim;
+        }
+        // One repeatable sample per discharge. A pause or a different
+        // display rate must never reroll a rifle shot.
+        let seed = self.serial.wrapping_add(1).wrapping_mul(0x9e37_79b9);
+        let turn = (seed >> 16) as f32 * (std::f32::consts::TAU / 65536.);
+        let radius = (((seed & 0xffff) as f32 + 0.5) / 65536.).sqrt() * spread;
+        let side = Vec3::Z.cross(aim).try_normalize().unwrap_or(Vec3::Y);
+        let up = aim.cross(side);
+        (aim + (side * turn.cos() + up * turn.sin()) * radius).normalize_or_zero()
+    }
+
     /// A secondary press is consumed only once even on a long render frame.
     /// F operates the cable separately from either trigger and any magazine.
     pub(super) fn triggers(&mut self, map: &Map, eye: Vec3, c: Control) {
@@ -727,7 +759,12 @@ impl Fight {
         }
         self.supply.tight = special && i == 1;
         self.supply.rivet = special && i == 2;
-        self.shoot(map, eye, aim);
+        let round = if i == 6 {
+            self.rifle_direction(aim)
+        } else {
+            aim
+        };
+        self.shoot(map, eye, round);
         if c.hold && self.supply.mag[i] == 0 {
             self.supply.reload = true;
         }

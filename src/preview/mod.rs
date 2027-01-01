@@ -400,6 +400,13 @@ impl Fight {
         self.fire_age += DT;
         self.chamber();
         self.marks.tick();
+        self.sword.motion.tick(DT);
+        self.sword.loose = sat(self.sword.loose
+            + if self.rack.line.is_some() {
+                DT / 0.078
+            } else {
+                -DT / 0.152
+            });
         let cooling = self.rack.hook_cool > 0.;
         self.rack.tick();
         if cooling && self.rack.hook_cool == 0. && !self.ended() {

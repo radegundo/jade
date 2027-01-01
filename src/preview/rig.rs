@@ -8,7 +8,10 @@ use std::f32::consts::PI;
 pub(super) enum Part {
     Weapon,
     Blade,
+    SwordGrip,
     Sleeve,
+    PommelGrip,
+    LeftSleeve,
     CutEdge(usize),
     Housing,
     Group(usize),
@@ -192,6 +195,18 @@ pub(super) fn setup(
         Visibility::Hidden,
         gear.tool(blade::sleeve(), &mut meshes),
     ));
+    for (part, shape) in [
+        (Part::SwordGrip, blade::gauntlet()),
+        (Part::PommelGrip, blade::offhand()),
+        (Part::LeftSleeve, blade::sleeve()),
+    ] {
+        cmds.spawn((
+            ChildOf(cam),
+            part,
+            Visibility::Hidden,
+            gear.tool(shape, &mut meshes),
+        ));
+    }
     for index in 0..wrist::N {
         cmds.spawn((
             ChildOf(cam),
@@ -1040,6 +1055,11 @@ pub(super) fn animate(
     let slot = f.weapon_slot();
     let fork = stroke.map_or(0., |s| s.fork());
     let free = f.rack.line.is_none();
+    let blade_hand = if slot == SHRIKE {
+        f.blade_pose(0., &opt)
+    } else {
+        Transform::IDENTITY
+    };
     let loading = free && slot == 1 && (0.201..0.473).contains(&fork);
     let grip = stroke
         .filter(|s| slot != 1 && free && s.holding())
@@ -1074,13 +1094,26 @@ pub(super) fn animate(
                 a.scale *= 0.18;
                 a
             }
-            Part::Blade | Part::Sleeve => {
+            Part::Blade => {
                 visible = slot == SHRIKE;
-                let hand = f.blade_pose(0., calm);
-                if matches!(part, Part::Sleeve) {
-                    blade::arm(hand)
+                blade_hand
+            }
+            Part::SwordGrip => {
+                visible = slot == SHRIKE;
+                blade::grip(blade_hand)
+            }
+            Part::Sleeve => {
+                visible = slot == SHRIKE;
+                blade::arm(blade_hand)
+            }
+            Part::PommelGrip | Part::LeftSleeve => {
+                // Both the hook and this grip use the player's left hand.
+                visible = slot == SHRIKE && free;
+                let glove = blade::support(blade_hand);
+                if matches!(part, Part::LeftSleeve) {
+                    blade::arm_at(glove, true)
                 } else {
-                    hand
+                    glove
                 }
             }
             Part::CutEdge(i) => {
@@ -1090,7 +1123,7 @@ pub(super) fn animate(
                     && opt.prefs.streaks
                     && (9..=20).contains(&f.sword.frame);
                 if visible {
-                    let [a, b] = blade::edge(f.blade_pose((i + 1) as f32 * 0.012, calm));
+                    let [a, b] = blade::edge(f.blade_pose((i + 1) as f32 * 0.012, &opt));
                     emit_segment(a.lerp(b, 0.07 * i as f32), b, 0.0007 - 0.00017 * i as f32)
                 } else {
                     Transform::IDENTITY
@@ -1761,6 +1794,9 @@ pub(super) fn animate(
                 part,
                 Part::Weapon
                     | Part::Blade
+                    | Part::SwordGrip
+                    | Part::PommelGrip
+                    | Part::LeftSleeve
                     | Part::Sleeve
                     | Part::CutEdge(_)
                     | Part::Winch(_)

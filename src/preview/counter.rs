@@ -190,7 +190,8 @@ impl Fight {
         if self.guard.open == OPEN {
             self.guard.raised_at = Some(self.age);
             // The fast blade turn releases a live cable through its normal cooldown.
-            self.sword.cancel();
+            self.sword.stop_cut();
+            self.sword.motion.start(blade::Action::Brace);
             self.rack.release();
         }
         let Some(i) = self.incoming(map, eye, aim) else {
@@ -213,6 +214,7 @@ impl Fight {
         self.supply.flash(supply::Flash::Parry, 0);
         self.guard.open = 0;
         self.guard.cooldown = FOLLOW_THROUGH;
+        self.sword.motion.start(blade::Action::Deflect);
         self.dash = 0.;
         self.fx.burst(bolt.pos, self.guard.caught, fx::Kind::Hit);
         // Keep the exact contact and reverse the velocity, without tracking.
@@ -267,6 +269,7 @@ impl Fight {
         let contact = eye - normal * 1.35;
         self.guard.open = 0;
         self.guard.cooldown = FOLLOW_THROUGH;
+        self.sword.motion.start(blade::Action::Deflect);
         self.guard.contact = Some((
             self.age,
             Bolt {

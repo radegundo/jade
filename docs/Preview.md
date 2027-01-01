@@ -52,7 +52,7 @@ Hold **F1** to read the directions. If a guard wakes, the route mark returns whe
 
 ## Attack and switch
 
-Left click attacks. Shrike cuts diagonally through nearby targets. Hold to alternate the downward and rising strokes. You can attack in the air or while pulling yourself toward a machine. Use **1–8** or scroll to switch. Tap **Q** to return to the last weapon. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current weapon. Escape cancels.
+Left click attacks. Shrike starts low in both hands. The first cut comes down from the right shoulder and finishes to the left. A parry interrupts the cut at its current angle. Watch the hilt kick back on a catch and carry the bolt away. Hold to alternate the downward and rising strokes. You can attack in the air or while pulling yourself toward a machine. Use **1–8** or scroll to switch. Tap **Q** to return to the last weapon. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current weapon. Escape cancels.
 
 | Slot | Weapon | Right click |
 | --- | --- | --- |

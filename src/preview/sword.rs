@@ -22,6 +22,8 @@ pub(super) struct Sword {
     pub rising: bool,
     pub swings: u32,
     pub cuts: u32,
+    pub motion: blade::Motion,
+    pub loose: f32,
     queued: bool,
 }
 impl Default for Sword {
@@ -31,6 +33,8 @@ impl Default for Sword {
             rising: false,
             swings: 0,
             cuts: 0,
+            motion: default(),
+            loose: 0.,
             queued: false,
         }
     }
@@ -38,6 +42,10 @@ impl Default for Sword {
 
 impl Sword {
     pub fn cancel(&mut self) {
+        self.motion = default();
+        self.stop_cut();
+    }
+    pub fn stop_cut(&mut self) {
         self.queued = false;
         self.frame = IDLE;
     }
@@ -55,22 +63,33 @@ impl Fight {
         self.weapon_slot() == SHRIKE && self.target_slot() == SHRIKE
     }
 
-    pub(super) fn blade_pose(&self, after: f32, calm: bool) -> Transform {
-        let age = f32::from(self.sword.frame) * DT;
-        let guard = self
-            .guard
-            .raised_at
-            .map(|t| self.age - t)
-            .filter(|&t| t < 0.34);
-        blade::pose(
-            (age - after).max(0.),
-            self.sword.rising,
-            guard,
-            self.lower(),
-            self.step,
-            self.run,
-            calm,
-        )
+    pub(super) fn blade_pose(&self, trail: f32, opt: &Options) -> Transform {
+        let moving = opt.prefs.bob && !opt.calm;
+        let idle = if moving { (self.age * 2.35).sin() } else { 0. };
+        let (s, c) = self.step.sin_cos();
+        let stride = if moving { self.run } else { 0. };
+        let air = if moving {
+            self.flight.spring + 0.32 * (self.flight.up / 18.).clamp(-1., 1.)
+        } else {
+            0.
+        };
+        let pan = if moving { self.sway } else { Vec2::ZERO };
+        // The elbow opens to free the left gauntlet for a cast. The
+        // pommel dips under the frame again as the free hand returns.
+        let cable = ease(self.sword.loose);
+        let shift = Vec3::new(
+            8. * s * stride - 65. * pan.x + 68. * cable,
+            2.8 * idle + 6. * (0.45 - c.abs()) * stride - 30. * air - 70. * pan.y - 66. * cable,
+            3. * idle + 4. * c * stride - 12. * cable,
+        );
+        let turn = Vec3::new(
+            0.9 * idle + 1.6 * c * stride - 17. * pan.x + 6. * cable,
+            -0.5 * idle - 1.6 * s * stride + 9. * air + 13. * pan.y - 9. * cable,
+            1.8 * s * stride - 17. * pan.x,
+        );
+        self.sword
+            .motion
+            .pose(trail, self.lower(), opt.calm, shift, turn)
     }
 
     pub(super) fn ammo_recipient(&self) -> usize {
@@ -96,7 +115,7 @@ impl Fight {
         // A parry always wins, even on the contact tick. Neither a pause nor
         // a swap can bank an unresolved slash for a different weapon.
         if self.guard.busy() || self.guard.raised_at.is_some_and(|t| self.age - t < 0.18) {
-            self.sword.cancel();
+            self.sword.stop_cut();
             return;
         }
         let sword = &mut self.sword;
@@ -109,6 +128,11 @@ impl Fight {
             sword.rising = sword.swings % 2 == 1;
             sword.swings = sword.swings.wrapping_add(1);
             sword.frame = 0;
+            sword.motion.start(if sword.rising {
+                blade::Action::Lift
+            } else {
+                blade::Action::Cut
+            });
             self.started = true;
             self.steam.armed = self.route.sheet.vent.is_some();
             self.cues.push(Cue::Swing(sword.rising));
@@ -162,6 +186,7 @@ impl Fight {
             }
         }
         if connected {
+            self.sword.motion.contact = true;
             self.sword.cuts = self.sword.cuts.saturating_add(1);
             self.cues.push(Cue::Shear);
         } else if let Some(t) = trace::surface(map, eye, eye + aim * 6.4) {
@@ -170,6 +195,7 @@ impl Fight {
                 self.sword.swings,
                 fx::Kind::Miss,
             );
+            self.sword.motion.contact = true;
             self.cues.push(Cue::CatchLine);
         }
     }

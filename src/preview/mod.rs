@@ -43,6 +43,7 @@ mod rack;
 mod reload;
 mod rig;
 mod screen;
+mod sensor;
 mod settings;
 #[path = "../nightfall/shutter.rs"]
 mod shutter;
@@ -159,6 +160,7 @@ pub(super) struct Fight {
     wings: [Vec3; tool::PELLETS - 1],
     marks: marks::Marks,
     choir: choir::Choir,
+    sensor_calm: bool,
     pellet_walls: [bool; tool::PELLETS],
     lane_start: [f32; 3],
     lane_side: [f32; 3],
@@ -233,6 +235,7 @@ impl Default for Fight {
             wings: [Vec3::ZERO; tool::PELLETS - 1],
             marks: marks::Marks::default(),
             choir: default(),
+            sensor_calm: false,
             pellet_walls: [false; tool::PELLETS],
             lane_start: [0.; 3],
             lane_side: [1.; 3],
@@ -616,6 +619,7 @@ impl Fight {
         if self.paused {
             return;
         }
+        self.sensor_calm = opt.calm;
         let dt = self.pad_step(dt);
         // Count integer ticks, retaining fractional time when rendering faster than 120 Hz.
         self.carry += dt.clamp(0., 0.25) * 120.;

@@ -523,7 +523,10 @@ impl Fight {
                     if !self.active(i) {
                         continue;
                     }
-                    let Some(t) = self.sight(i, eye, aim) else {
+                    // A tall sentry's pupil can sit outside its forgiving body
+                    // sphere. Test the live model once on an actual rifle shot.
+                    let head = self.head_contact(i, eye, aim);
+                    let Some(t) = head.or_else(|| self.sight(i, eye, aim)) else {
                         continue;
                     };
                     let at = eye + t * aim;
@@ -533,7 +536,11 @@ impl Fight {
                     if t > (rail - eye).dot(aim) || trace::surface(map, source, at).is_some() {
                         self.rack.obstructed = true;
                     } else {
+                        let hp = self.hp[i];
                         self.hit_machine(i, at, eye, 3);
+                        if head.is_some() && self.hp[i] < hp {
+                            self.cues.push(Cue::Headshot);
+                        }
                         self.rack.ring(at, aim, 1.6);
                         landed = true;
                     }

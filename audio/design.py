@@ -468,7 +468,16 @@ mechanical('glide',.281,[
     (0.,'9227ba',5.829,.19,.81,.94,62,1620),
     (.004,'2204ba',.235,.322,1.14,.91,95,2410),
     (.021,'c63a83',.339,.342,1.38,.46,680,6150)],1.32)
-assert len(report['clips'])==61
+# A socket hit rings well above the rifle's report. Keep both of the
+# recorded plate's close upper partials, with a much shorter hammer tick.
+rim=[
+    (0.,'f9efd4',0.,.079,1.81,.57,1700,7400),
+    (.002,'6c4f16',.036,.574,1.13,.97,1710,2550),
+    (.004,'6c4f16',.028,1.270,2.93,.74,1150,1440)]
+bell,metal=mechanical_layers(.444,rim,.98)
+master('headshot',bell*np.exp(-time(.444)*6.7),metal)
+report['clips']['headshot'].update(edits=rim,decay=6.7)
+assert len(report['clips'])==62
 assert set(credits)==set(k for c in report['clips'].values() for k in c.get('inputs',[]))
 assert all(c.get('attackSample',0)<800 for c in report['clips'].values()),[(n,c['attackSample']) for n,c in report['clips'].items() if c.get('attackSample',0)>=800]
 report['credits']=dict(sorted(credits.items()))

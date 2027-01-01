@@ -673,7 +673,88 @@ pub(super) fn windup(f: &Fight, i: usize) -> f32 {
     // Compress, spread the feathers and hold a split warning for the last 160 ms.
     ease(t / 0.44)
 }
-fn body(f: &Fight, i: usize, calm: bool) -> Transform {
+pub(super) fn quarry_pose(
+    f: &Fight,
+    i: usize,
+    j: usize,
+    group: &specimens::Group,
+    calm: bool,
+) -> Transform {
+    let id = group.id;
+    let a = f.hunt.actors[i];
+    let motion = specimens::Motion {
+        clock: if f.sleeping(i) {
+            0.
+        } else {
+            f.age + 0.61 * i as f32
+        },
+        stride: a.stride,
+        speed: sat(a.velocity.length() / 9.),
+        charge: if f.shutters(i) {
+            windup(f, i).max(0.78)
+        } else {
+            windup(f, i)
+        },
+        shot: f.sent[i],
+        hurt: f.hurt[i],
+        fall: if f.hp[i] == 0 { f.busted[i] } else { 10. },
+        calm: calm || f.sleeping(i),
+    };
+    // Parts 0–2 are the rails and drive. The turret and its
+    // two stacks continue tracking as the chassis changes course.
+    let yaw = if id == 16 && j >= 3 {
+        a.turret
+    } else {
+        f.facing[i]
+    };
+    let anchor = pose(f.centers[i], basis(yaw), 1.);
+    anchor.mul_transform(group.sample(motion))
+}
+
+pub(super) fn twin_pose(f: &Fight, i: usize, s: f32) -> Transform {
+    let rise = windup(f, i);
+    pose(
+        Vec3::new(s * 0.49, 0.08, 0.96),
+        Quat::IDENTITY,
+        0.42 + rise * 0.32,
+    )
+}
+
+pub(super) fn pupil_pose(f: &Fight, i: usize) -> Transform {
+    pose(
+        Vec3::new(0.325, 0.32, 0.879),
+        Quat::IDENTITY,
+        0.88 + windup(f, i) * 0.49 - 0.26 * tail(f.sent[i], 0.17),
+    )
+}
+
+pub(super) fn skid_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
+    let t = f.busted[i];
+    let action = if calm { 0. } else { 1. };
+    let a = f.lane_time[i];
+    let crouch = ease(a / 0.16) * tail((a - 0.21).max(0.), 0.28);
+    let fold = if calm {
+        0.
+    } else {
+        0.18 * crouch + 0.21 * windup(f, i)
+    };
+    pose(
+        Vec3::new(
+            s * (1.16 + fold + 2.7 * t * action),
+            (-0.18 - fold - 3.1 * t * t).max(-0.94),
+            -0.21 + 0.45 * t,
+        ),
+        Quat::from_euler(
+            EulerRot::ZYX,
+            s * fold,
+            s * 5.2 * t * action,
+            3.8 * t * action,
+        ),
+        tail((t - 0.32).max(0.), 0.53).max(0.001),
+    )
+}
+
+pub(super) fn body(f: &Fight, i: usize, calm: bool) -> Transform {
     let hp = f.hp[i];
     let action = if calm || f.sleeping(i) { 0.1 } else { 1. };
     let recoil = tail(f.sent[i], 0.19);
@@ -721,7 +802,7 @@ fn stroke(f: &Fight, i: usize, lag: f32) -> f32 {
     let phase = f.age * 4.85 + i as f32 * 2.35 - lag;
     phase.sin() * 0.43 + (phase * 2. - 0.45).sin() * 0.094
 }
-fn shoulder_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
+pub(super) fn shoulder_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
     let t = f.busted[i];
     let k = if calm || f.sleeping(i) { 0.08 } else { 1. };
     let flick = tail(f.sent[i], 0.25);
@@ -759,7 +840,7 @@ fn shoulder_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
     }
     pose(p, q, tail((t - 0.44).max(0.), 0.48).max(0.001))
 }
-fn feather_pose(f: &Fight, i: usize, s: f32, j: usize, calm: bool) -> Transform {
+pub(super) fn feather_pose(f: &Fight, i: usize, s: f32, j: usize, calm: bool) -> Transform {
     let t = f.busted[i];
     let k = if calm || f.sleeping(i) { 0.08 } else { 1. };
     let charge = windup(f, i);
@@ -781,7 +862,7 @@ fn feather_pose(f: &Fight, i: usize, s: f32, j: usize, calm: bool) -> Transform 
     let q = Quat::from_euler(EulerRot::ZYX, z + off, s * 0.23 * flutter * k, off * 3.);
     pose(p, q, 1. - 0.25 * ease(t / 0.8))
 }
-fn neck_pose(f: &Fight, i: usize, calm: bool) -> Transform {
+pub(super) fn neck_pose(f: &Fight, i: usize, calm: bool) -> Transform {
     let w = windup(f, i);
     let fire = tail(f.sent[i], 0.24);
     let hit = tail(f.hurt[i], 0.21);
@@ -801,7 +882,7 @@ fn neck_pose(f: &Fight, i: usize, calm: bool) -> Transform {
     );
     pose(p * power, rot, tail((t - 0.19).max(0.), 0.54).max(0.001))
 }
-fn foot_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
+pub(super) fn foot_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
     let k = if calm { 0.08 } else { 1. };
     let t = f.busted[i];
     let swing =
@@ -816,7 +897,7 @@ fn foot_pose(f: &Fight, i: usize, s: f32, calm: bool) -> Transform {
         tail(t, 0.65).max(0.001),
     )
 }
-fn head(f: &Fight, i: usize, calm: bool) -> Transform {
+pub(super) fn head(f: &Fight, i: usize, calm: bool) -> Transform {
     let t = f.busted[i];
     let k = if calm { 0.2 } else { 1. };
     if f.hp[i] == 0 {
@@ -1186,36 +1267,11 @@ pub(super) fn animate(
             Part::Skid(i, s) => {
                 let t = f.busted[i];
                 visible = f.flanker(i) && t < 0.85;
-                let a = f.lane_time[i];
-                let crouch = ease(a / 0.16) * tail((a - 0.21).max(0.), 0.28);
-                let fold = if calm {
-                    0.
-                } else {
-                    0.18 * crouch + 0.21 * windup(&f, i)
-                };
-                pose(
-                    Vec3::new(
-                        s * (1.16 + fold + 2.7 * t * wp.action),
-                        (-0.18 - fold - 3.1 * t * t).max(-0.94),
-                        -0.21 + 0.45 * t,
-                    ),
-                    Quat::from_euler(
-                        EulerRot::ZYX,
-                        s * fold,
-                        s * 5.2 * t * wp.action,
-                        3.8 * t * wp.action,
-                    ),
-                    tail((t - 0.32).max(0.), 0.53).max(0.001),
-                )
+                skid_pose(&f, i, s, calm)
             }
             Part::Twin(i, s) => {
                 visible = f.flanker(i) && f.active(i) && !near(i);
-                let rise = windup(&f, i);
-                pose(
-                    Vec3::new(s * 0.49, 0.08, 0.96),
-                    Quat::IDENTITY,
-                    0.42 + rise * 0.32,
-                )
+                twin_pose(&f, i, s)
             }
             Part::Rail(s) => pose(
                 Vec3::new(s * 3.2 * wp.slide, wp.kick * 2., (21. + s * 4.) * wp.slide),
@@ -1378,34 +1434,7 @@ pub(super) fn animate(
                     {
                         slot.0 = handle.clone();
                     }
-                    let a = f.hunt.actors[i];
-                    let motion = specimens::Motion {
-                        clock: if f.sleeping(i) {
-                            0.
-                        } else {
-                            f.age + 0.61 * i as f32
-                        },
-                        stride: a.stride,
-                        speed: sat(a.velocity.length() / 9.),
-                        charge: if f.shutters(i) {
-                            windup(&f, i).max(0.78)
-                        } else {
-                            windup(&f, i)
-                        },
-                        shot: f.sent[i],
-                        hurt: f.hurt[i],
-                        fall: if f.hp[i] == 0 { f.busted[i] } else { 10. },
-                        calm: calm || f.sleeping(i),
-                    };
-                    // Parts 0–2 are the rails and drive. The turret and its
-                    // two stacks continue tracking as the chassis changes course.
-                    let yaw = if id == 16 && j >= 3 {
-                        a.turret
-                    } else {
-                        f.facing[i]
-                    };
-                    let anchor = pose(f.centers[i], basis(yaw), 1.);
-                    anchor.mul_transform(specimens::GROUPS[*index].sample(motion))
+                    quarry_pose(&f, i, j, &specimens::GROUPS[*index], calm)
                 } else {
                     visible = false;
                     Transform::IDENTITY
@@ -1602,11 +1631,7 @@ pub(super) fn animate(
             Part::Talon(i, s) => foot_pose(&f, i, s, calm),
             Part::Pupil(i) => {
                 visible = f.active(i) && !f.flanker(i) && !near(i);
-                pose(
-                    Vec3::new(0.325, 0.32, 0.879),
-                    Quat::IDENTITY,
-                    0.88 + windup(&f, i) * 0.49 - 0.26 * tail(f.sent[i], 0.17),
-                )
+                pupil_pose(&f, i)
             }
             Part::Shadow(i) => {
                 let center = f.centers[i];

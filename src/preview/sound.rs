@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 pub(super) enum Cue {
     Shot,
     Choir(bool),
+    Headshot,
     Hit,
     Break,
     Dash,
@@ -99,6 +100,7 @@ pub(super) enum Sound {
     Rail,
     Kiln,
     Plate,
+    Crown,
     Wall,
     Shatter,
     Collapse,
@@ -142,6 +144,7 @@ impl Sound {
             Rail => [pcm!("rail0"), pcm!("rail1"), pcm!("rail2")][variant % 3],
             Kiln => [pcm!("kiln0"), pcm!("kiln1")][variant % 2],
             Plate => [pcm!("hit"), pcm!("hit1"), pcm!("hit2")][variant % 3],
+            Crown => pcm!("headshot"),
             Wall => pcm!("miss"),
             Shatter => pcm!("break"),
             Collapse => pcm!("collapse"),
@@ -203,7 +206,7 @@ impl Sound {
             Step | Select | Wall | Ready => 0,
             Plate | Switch | Latch | Arrival | Traction | Ratchet | Glide => 1,
             Shatter | Collapse | Rush | Doors | Bolt | Strike(_) | Flyby | Skid => 2,
-            Rail | Kiln | Mend | Relay | Board | Rebound | Riposte => 3,
+            Rail | Kiln | Mend | Relay | Board | Rebound | Riposte | Crown => 3,
             Charge | Flank | Windup(_) | Clock | LastCall | Pain | Loss | Clear => 4,
             Valve | Steam => 5,
         }
@@ -213,6 +216,7 @@ impl Sound {
             Rail => 0.645,
             Kiln => 0.76,
             Plate => 0.228,
+            Crown => 0.42,
             Wall => 0.16,
             Shatter => 0.42,
             Collapse => 0.425,
@@ -539,6 +543,7 @@ impl Director {
                 }
             }
             let mut plate = false;
+            let mut rings = 0u8;
             for (index, &cue) in f.cues.iter().enumerate() {
                 let tick = f.cue_tick.get(index).copied().unwrap_or(0);
                 let machine = |i: usize| f.centers[i].xy() - pos;
@@ -556,6 +561,12 @@ impl Director {
                         p.add(primary, tick, 0.04, gain, f.serial as usize);
                         p.add(layer, tick.saturating_add(1), -0.09, mix, f.serial as usize);
                         plate = false;
+                    }
+                    Cue::Headshot => {
+                        // Let the muzzle transient clear first. Split a
+                        // penetrating multi-hit into distinct contacts.
+                        p.add(Crown, tick.saturating_add(5 + rings * 8), 0., 1., 0);
+                        rings = (rings + 1).min(2);
                     }
                     Cue::Choir(pair) => {
                         // Two differently struck pieces of metal, separated far

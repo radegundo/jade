@@ -67,7 +67,7 @@ Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the 
 
 With Trestle, hold aim in midair to slow combat to 32% speed. The ring around the crosshair shows how much of your 1.2 seconds is left. Release to save it. A second jump, dash or new press cannot refill it. Land to recharge.
 
-Stop and let the sight close for a precise shot. The gap widens when you run, slide or jump. Hip fire is quickest and least accurate. A single round can pass through several exposed machines.
+Stop and let the sight close for a precise shot. The gap widens when you run, slide or jump. Hip fire is quickest and least accurate. A single round can pass through several exposed machines. A high metal ding confirms that Trestle hit an exposed head or sensor and dealt damage. Armor, body hits and misses stay quiet.
 
 Grapnel fires nine pellets. One stays on the crosshair. Each pellet leaves a short-lived chip where it hits a solid surface. The others spread up, down and sideways. A wide shot can catch two machines. Hold your fire until a flank clears cover, or use the two-shell choke to put the pattern through a narrow opening. Only the centre pellet can trigger a shotgun jump.
 

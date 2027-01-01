@@ -125,10 +125,15 @@ pub(super) fn height(id: u8) -> f32 {
         .map_or(2.6, |p| f32::from_le_bytes(p[10..14].try_into().unwrap()))
 }
 impl Group {
+    pub fn triangles(&self) -> impl Iterator<Item = (Ink, [Vec3; 3])> + '_ {
+        self.faces
+            .iter()
+            .map(|&(ink, face)| (ink, face.map(|i| self.verts[i])))
+    }
     pub fn shape(&self) -> Geo {
         let mut g = Geo::default();
-        for &(ink, face) in &self.faces {
-            g.face(&face.map(|i| self.verts[i]), ink);
+        for (ink, face) in self.triangles() {
+            g.face(&face, ink);
         }
         g
     }

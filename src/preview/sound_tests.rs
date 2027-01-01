@@ -33,9 +33,9 @@ fn visit(d: &mut Director, f: &Fight, o: &Options) -> Packet {
 #[test]
 fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
     let labels = [
-        Rail, Kiln, Plate, Wall, Shatter, Rush, Ready, Charge, Flank, Bolt, Pain, Mend, Relay,
-        Switch, Clear, Loss, Clock, LastCall, Board, Select, Latch, Doors, Traction, Arrival, Step,
-        Collapse, Skid, Flyby, Ratchet, Rebound, Riposte, Valve, Steam, Glide,
+        Rail, Kiln, Plate, Crown, Wall, Shatter, Rush, Ready, Charge, Flank, Bolt, Pain, Mend,
+        Relay, Switch, Clear, Loss, Clock, LastCall, Board, Select, Latch, Doors, Traction,
+        Arrival, Step, Collapse, Skid, Flyby, Ratchet, Rebound, Riposte, Valve, Steam, Glide,
     ];
     let mut count = 0;
     for kind in labels {
@@ -67,7 +67,7 @@ fn every_sample_has_an_attack_and_a_clean_tail_and_loops_are_circular() {
         }
         count += 1;
     }
-    assert_eq!(count, 61);
+    assert_eq!(count, 62);
 }
 #[test]
 fn input_events_land_on_their_own_simulation_tick_even_in_a_long_frame() {
@@ -1182,4 +1182,29 @@ fn hearing_magazines_and_ammo_rewards_does_not_depend_on_pan() {
             }
         }
     }
+}
+
+#[test]
+fn penetrating_socket_hits_are_audible_after_the_report_and_apart() {
+    let mut f = Fight::default();
+    let mut d = Director::default();
+    let opt = Options::default();
+    visit(&mut d, &f, &opt);
+    f.cues = vec![
+        Cue::Load(6),
+        Cue::Hit,
+        Cue::Headshot,
+        Cue::Hit,
+        Cue::Headshot,
+    ];
+    let p = visit(&mut d, &f, &opt);
+    let bells: Vec<_> = p
+        .events()
+        .iter()
+        .filter(|x| x.kind == Crown)
+        .map(|x| x.offset)
+        .collect();
+    assert_eq!(bells, [5 * 400, 13 * 400]);
+    assert_ne!(Crown.samples(0), Plate.samples(0));
+    assert_ne!(Crown.samples(0), Clear.samples(0));
 }

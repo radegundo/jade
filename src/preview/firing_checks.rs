@@ -839,3 +839,37 @@ fn a_remote_fuse_and_blind_kick_can_both_leave_the_ground() {
     assert!(kick.dash > 0. && kick.dash < 0.15);
     assert_eq!(kick.supply.mag[BELLOWS], spent);
 }
+
+#[test]
+fn only_trestle_rings_on_a_visible_damaging_socket_hit() {
+    let map = boiler();
+    for (slot, cover, head) in [
+        (TRESTLE, false, true),
+        (TRESTLE, true, true),
+        (TRESTLE, false, false),
+        (KESTREL, false, true),
+    ] {
+        let mut f = armed(slot);
+        f.hp = [6, 0, 0];
+        f.route.sheet.actors[0].kind = episode::Kind::Sentry;
+        f.facing[0] = std::f32::consts::PI;
+        f.centers[0] = eye(63., if cover { 29. } else { 50. });
+        let lens = rig::body(&f, 0, false)
+            .mul_transform(rig::neck_pose(&f, 0, false))
+            .mul_transform(rig::pupil_pose(&f, 0));
+        let p = if head {
+            lens.transform_point(Vec3::Z * 0.1)
+        } else {
+            f.centers[0] - Vec3::Z * 0.67
+        };
+        let dir = -(lens.rotation * Vec3::Z);
+        let from = p - 13. * dir;
+        assert_eq!(f.head_contact(0, from, dir).is_some(), head);
+        f.shoot(&map, from, dir);
+        assert_eq!(
+            f.cues.iter().filter(|&&c| c == Cue::Headshot).count(),
+            usize::from(head && slot == TRESTLE && !cover)
+        );
+        assert_eq!(f.hp[0] < 6, !cover);
+    }
+}

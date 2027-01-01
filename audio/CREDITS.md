@@ -40,7 +40,7 @@ The parry starts with eight milliseconds of steel. Two slowed gun reports and a 
 | ldezem | [Ratchet - Stahlwille - Tighten 1](https://freesound.org/people/ldezem/sounds/386206) | `repair`, `latch`, `brace`, `valve` |
 | ldezem | [Ratchet - Vlc - Tighten 1](https://freesound.org/people/ldezem/sounds/386203) | `ready`, `tick`, `select`, `valve` |
 | leonelmail | [Spring Loaded Metal Door Creak Open Close 02](https://freesound.org/people/leonelmail/sounds/429130) | `board` |
-| magnuswaker | [Heavy Metal Impact 2](https://freesound.org/people/magnuswaker/sounds/614063) | `rail0`, `rail1`, `rail2`, `hit`, `hit1`, `hit2`, `last`, `return0`, `return1`, `riposte` |
+| magnuswaker | [Heavy Metal Impact 2](https://freesound.org/people/magnuswaker/sounds/614063) | `rail0`, `rail1`, `rail2`, `hit`, `hit1`, `hit2`, `last`, `return0`, `return1`, `riposte`, `headshot` |
 | martian | [FX_030908 running on metal .aiff](https://freesound.org/people/martian/sounds/19310) | `sole2`, `sole3`, `glide` |
 | MHockett | [BrowningABolt_Action.wav](https://freesound.org/people/MHockett/sounds/249161) | `kiln0`, `kiln1`, `bolt`, `repair`, `switch`, `traction`, `arrival_platform`, `return0` |
 | newagesoup | [small-metal-scrape-04.wav](https://freesound.org/people/newagesoup/sounds/337841) | `break`, `bolt`, `pain`, `brace`, `riposte` |
@@ -55,7 +55,7 @@ The parry starts with eight milliseconds of steel. Two slowed gun reports and a 
 | sentryx86 | [Metal Scraping Metal.wav](https://freesound.org/people/sentryx86/sounds/52199) | `miss`, `wind1`, `wind3`, `wind5`, `wind7`, `wind9`, `wind11` |
 | Sheyvan | [Metal Impact Container 1 4.wav](https://freesound.org/people/Sheyvan/sounds/569406) | `kiln0`, `kiln1`, `hit`, `hit1`, `hit2`, `break`, `pain`, `loss`, `doors`, `return0`, `return1` |
 | totalcult | [Train Air Brake 01.wav](https://freesound.org/people/totalcult/sounds/388568) | `wind1`, `wind3`, `wind5`, `wind7`, `wind9`, `wind11`, `bolt`, `board`, `arrival_gallery`, `return0`, `return1`, `steam` |
-| TrygveN | [Clang!.wav](https://freesound.org/people/TrygveN/sounds/235440) | `pain`, `collapse`, `clear`, `loss` |
+| TrygveN | [Clang!.wav](https://freesound.org/people/TrygveN/sounds/235440) | `pain`, `collapse`, `clear`, `loss`, `headshot` |
 | tyballer92 | [Metallic Scrape Slide](https://freesound.org/people/tyballer92/sounds/673329) | `dash`, `return0`, `glide` |
 | VIPERSTRONG | [Bolt Action 1.0.mp3](https://freesound.org/people/VIPERSTRONG/sounds/655733) | `doors` |
 | Yoyodaman234 | [concrete footstep 3](https://freesound.org/people/Yoyodaman234/sounds/166507) | `sole0` |

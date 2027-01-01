@@ -520,6 +520,42 @@ pub(super) fn travel(
 mod tests {
     use super::*;
     #[test]
+    fn large_platforms_have_two_crossings_per_court_and_a_walkable_way_home() {
+        for name in ["nf_freight", "nf_spillway", "nf_viaduct"] {
+            let (map, fight) = level(name, 0.).unwrap();
+            let sheet = &fight.route.sheet;
+            assert_eq!(map.sectors.len(), 7);
+            assert_eq!(
+                map.sectors
+                    .iter()
+                    .flat_map(|s| &s.walls)
+                    .filter(|w| w.back_side_def.is_some())
+                    .count(),
+                16
+            );
+            assert!(
+                fight.supply.crates.iter().all(Option::is_some),
+                "{name} {:?}",
+                fight.supply.crates
+            );
+            let graph = paths::Paths::new(&map);
+            let mut p = sheet.spawn;
+            let exit = sheet.exit.unwrap();
+            for goal in [exit, sheet.spawn] {
+                for _ in 0..96 {
+                    let q = graph.boarding_turn(&map, p, goal).expect(name);
+                    assert!(paths::Paths::footpath(&map, p, q), "{name} {p} to {q}");
+                    p = q;
+                    if p == goal {
+                        break;
+                    }
+                }
+                assert_eq!(p, goal, "{name}");
+            }
+        }
+    }
+
+    #[test]
     fn workshop_lineup_survives_retry_and_preserves_authored_gates_and_health() {
         for name in ["nightfall", "nf_gallery", "nf_platform", "nf_siding"] {
             let (m, f) = level(name, 0.).unwrap();

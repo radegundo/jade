@@ -147,6 +147,7 @@ pub(super) enum Action {
 #[derive(Clone, Copy)]
 pub(super) struct Motion {
     from: Key,
+    from_drift: f32,
     action: Action,
     age: f32,
     pub contact: bool,
@@ -155,6 +156,7 @@ impl Default for Motion {
     fn default() -> Self {
         Self {
             from: READY,
+            from_drift: 1.,
             action: Action::Rest,
             age: 0.,
             contact: false,
@@ -170,9 +172,18 @@ impl Motion {
         // Redirect from the current hand position, including at mid-cut
         // parries and held-input links, without passing through idle.
         self.from = self.at(0.);
+        self.from_drift = self.drift(self.age);
         self.action = action;
         self.age = 0.;
         self.contact = false;
+    }
+    fn drift(&self, age: f32) -> f32 {
+        if matches!(self.action, Action::Rest) {
+            return 1.;
+        }
+        // Inherit the previous share of running, turning or reaching for
+        // the line, even across a mid-cut parry. Square up before contact.
+        self.from_drift * tail(age, 0.044) + ease((age - 0.18) / 0.28)
     }
     fn at(&self, trail: f32) -> Key {
         let keys = match self.action {
@@ -215,11 +226,7 @@ impl Motion {
             angle = Vec3::from_array(READY.2).lerp(angle, 0.115);
         } else {
             // With the hands extended, the cutting edge owns the aim line.
-            let weight = if matches!(self.action, Action::Rest) {
-                1.
-            } else {
-                ease((self.age - 0.18) / 0.28)
-            };
+            let weight = self.drift(self.age - trail);
             h += drift * weight;
             angle += turn * weight;
         }
@@ -310,9 +317,23 @@ mod tests {
                     let mut motion = Motion::default();
                     motion.start(previous);
                     motion.tick(i as f32 / 120.);
-                    let before = motion.pose(0., 0., false, Vec3::ZERO, Vec3::ZERO);
+                    let cast = |m: &Motion| {
+                        m.pose(
+                            0.,
+                            0.,
+                            false,
+                            Vec3::new(68., -66., -12.),
+                            Vec3::new(6., -9., 0.),
+                        )
+                    };
+                    let before = cast(&motion);
                     motion.start(next);
-                    same(before, motion.pose(0., 0., false, Vec3::ZERO, Vec3::ZERO));
+                    same(before, cast(&motion));
+                    motion.tick(0.05);
+                    same(
+                        cast(&motion),
+                        motion.pose(0., 0., false, Vec3::ZERO, Vec3::ZERO),
+                    );
                 }
             }
         }

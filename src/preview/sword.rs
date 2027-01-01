@@ -1,5 +1,5 @@
 //! Shrike uses a separate swing clock. It neither spends a round nor
-//! reloads an unfinished gun. The blade crosses the sight at 95 ms.
+//! reloads an unfinished gun. The blade crosses the sight at 92 ms.
 use super::*;
 
 pub(super) const SHRIKE: usize = 7;
@@ -125,7 +125,9 @@ impl Fight {
         }
         if sword.frame >= LINK && (c.hold || sword.queued) {
             sword.queued = false;
-            sword.rising = sword.swings % 2 == 1;
+            // Lift only from a linked low finish. After recovery the blade
+            // is back by the right shoulder and can lead a fresh cut.
+            sword.rising = !sword.rising && sword.frame < IDLE;
             sword.swings = sword.swings.wrapping_add(1);
             sword.frame = 0;
             sword.motion.start(if sword.rising {

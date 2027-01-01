@@ -537,6 +537,38 @@ fn continuous_cuts_alternate_without_consuming_ammo_or_gun_accuracy() {
 }
 
 #[test]
+fn stowing_cancels_damage_without_resetting_the_blade_and_idle_leads_again() {
+    let map = boiler();
+    let mut f = armed(SHRIKE);
+    let mut p = SPAWN;
+    f.centers[0] = eye(56., 50.);
+    f.trigger = true;
+    for _ in 0..10 {
+        f.tick(&map, &mut p, forward());
+    }
+    let pose = |f: &Fight| {
+        f.sword
+            .motion
+            .pose(0., f.lower(), false, Vec3::ZERO, Vec3::ZERO)
+    };
+    let before = pose(&f);
+    f.choose_slot(KESTREL);
+    assert_eq!(before, pose(&f));
+    for _ in 0..64 {
+        f.tick(&map, &mut p, forward());
+    }
+    assert_eq!((f.hp[0], f.sword.cuts), (3, 0));
+    f.choose_slot(SHRIKE);
+    for _ in 0..66 {
+        f.tick(&map, &mut p, forward());
+    }
+    f.trigger = true;
+    f.tick(&map, &mut p, forward());
+    assert_eq!(f.sword.swings, 2);
+    assert!(!f.sword.rising);
+}
+
+#[test]
 fn blade_is_first_and_supplies_go_to_the_last_gun() {
     let (map, mut f) = episode::level("nightfall", 0.).unwrap();
     f.retry(&map, default());

@@ -183,7 +183,8 @@ impl Fight {
         {
             return;
         }
-        self.sword.cancel();
+        // Cancel the strike, but let the wrists follow through as we stow.
+        self.sword.stop_cut();
         self.guard.stow();
         self.supply.cancel();
         self.aimed_trigger = None;

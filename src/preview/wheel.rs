@@ -10,14 +10,14 @@ use std::f32::consts::FRAC_PI_4;
 const HOLD: f64 = 0.170;
 const STEP: f32 = FRAC_PI_4;
 pub(super) const ROLES: [&str; 8] = [
-    "REVOLVER",
+    "GREATSWORD",
     "TWIN SHOTGUN",
     "SPIKE REPEATER",
     "HEAVY ROCKET",
     "CHAIN LIGHTNING",
     "RICOCHET DISCS",
     "PIERCING RAIL",
-    "PRESSURE CANNON",
+    "REVOLVER",
 ];
 pub(super) fn vector(slot: usize) -> Vec2 {
     let (x, y) = (slot as f32 * STEP).sin_cos();
@@ -58,7 +58,11 @@ impl Input {
                 && !(pressed && pref.label(Swap) == "RMB"),
             direct: SLOTS
                 .iter()
-                .position(|&a| pref.read(a, keys, buttons, true)),
+                .position(|&a| pref.read(a, keys, buttons, true))
+                .or_else(|| {
+                    pref.read(settings::Action::DrawBlade, keys, buttons, true)
+                        .then_some(0)
+                }),
             motion: if delta.is_finite() { delta } else { Vec2::ZERO },
             lines: if pixels { vertical / 42. } else { vertical },
             trackpad: pixels || vertical.fract() != 0.,

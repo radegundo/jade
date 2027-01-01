@@ -12,7 +12,7 @@ For an optimized build, use `cargo run --release --locked`. Preview uses the `pr
 
 ## Try a hunt
 
-From the title, press **F3**, then **1** and **Enter** to face Stilt’s crew. Fire to start. Try letting Stilt set its foot, then dash sideways as the bill comes down.
+From the title, press **F3**, then **1** and **Enter** to face Stilt’s crew. Attack to start. Try letting Stilt set its foot, then dash sideways as the bill comes down.
 
 In Practice, **↑ ↓** select a station. **← →** change the lead enemy and its two wingmen. Pick **Classic** for the campaign enemies or **Hunt / Original** to let them roam. **Tab** toggles limited ammo. Practice runs leave campaign records alone.
 
@@ -41,29 +41,29 @@ Hold **F1** to read the directions. If a guard wakes, the route mark returns whe
 
 ## Stay alive
 
-- **E** or the **rear thumb button** raises the shield. Face a close bolt and tap to return it. Each successful parry restores 20 health up to 100.
+- You start with **Shrike**. Press **1**, **E** or the **rear thumb button** to draw it again. Face an incoming bolt and tap right click to return it. The cut stops immediately. Holding the button gives one attempt. Each successful parry restores 20 health up to 100.
 - **Space** jumps. Tap once more in the air for a second jump. Your feet must touch down before you can do it again. Jump out of a slide to carry speed. Tap again just before or as you land to build speed. Holding Space never repeats a jump.
 - **Left Ctrl** slides in the direction of travel. Hold it in the air to slide on landing. Let go to brake.
-- **Left Shift** dashes in your movement direction or straight ahead. Ground and air dashes share one cooldown. Steer into a wall while falling to slow your descent, then tap Shift to kick away. Hold a ground dash through the catch to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity.
+- **Left Shift** dashes in your movement direction or straight ahead. Ground and air dashes share one cooldown. Steer into a wall while falling to slow your descent, then tap Shift to kick away. Hold a ground dash through the catch to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity. With Shrike out, the bonus goes to the last gun you held. Before your first switch, it goes to the gun with the least ammunition relative to capacity.
 - **Weapon jumps** cost health, even with unlimited ammunition. Face the floor and fire Grapnel (2) for a low kick costing 6 health. Blast the floor or a wall nearby with Furnace (4) for a higher jump costing 20. A remote detonation works within reach. Cover blocks the blast. Both can kill you.
 - **F** sends a hook from the left wrist with any weapon. Aim at an enemy or the scenery to pull yourself forward. An enemy latch briefly slows the action. The six brass marks at the wrist refill in 0.85 seconds after a pull ends, or 0.33 seconds after a miss. A click means the hook is ready. Changing weapons keeps the wait.
 - **R** reloads. **LOAD** shows progress and **READY** confirms the magazine seated. **R LOAD** means you still have spare rounds. **EMPTY** means you need a close dodge or a crate. Practice starts with unlimited reserves. In limited mode, gold-striped supply crates feed your current weapon and the hungriest other gun. Look for five crates per station. They return after 18 seconds.
 - **Backspace** retries. **F5** opens controls. Select an action and press Enter, then a key or mouse button. Enter confirms a swap. Escape cancels. Once you remap an action, Preview keeps its controls in `desk-movement.json` so you can switch back to an older build without changing its bindings.
 
-## Fire and switch
+## Attack and switch
 
-Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the last gun. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current gun. Escape cancels.
+Left click attacks. Shrike cuts diagonally through nearby targets. Hold to alternate the downward and rising strokes. You can attack in the air or while pulling yourself toward a machine. Use **1–8** or scroll to switch. Tap **Q** to return to the last weapon. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current weapon. Escape cancels.
 
-| Slot | Gun | Right click |
+| Slot | Weapon | Right click |
 | --- | --- | --- |
-| 1 | Kestrel | Fan up to three rounds |
+| 1 | Shrike | Turn the blade to parry |
 | 2 | Grapnel | Fire a tighter nine-pellet group with both shells |
 | 3 | Riveter | Spend three rounds to pin a target |
 | 4 | Furnace | Detonate the oldest live rocket |
 | 5 | Dynamo | Clear nearby incoming bolts |
 | 6 | Sawbill | Redirect a flying disc toward the sight |
 | 7 | Trestle | Hold to use the 3× scope. Release to lower it. The bolt cycles in view after a shot. Keep holding to aim again. The brass marks count remaining rounds. |
-| 8 | Bellows | Kick backward to make space |
+| 8 | Kestrel | Fan up to three rounds |
 
 With Trestle, **jump first, then hold aim** to slow combat to 32% speed. The first 150 ms of the jump stay at full speed. You can press aim during that delay. Jumping with the scope already up keeps normal speed, even on a second jump. The ring around the crosshair shows how much of your 1.2 seconds is left. A settled scope tightens the airborne spread while the ring lasts. Release to save it. A second jump, dash or new press cannot refill it. Land to recharge.
 
@@ -71,7 +71,7 @@ Stop and let the sight close for a precise shot. The gap widens when you run, sl
 
 Grapnel fires nine pellets. One stays on the crosshair. Each pellet leaves a short-lived chip where it hits a solid surface. The others spread up, down and sideways. A wide shot can catch two machines. Hold your fire until a flank clears cover, or use the two-shell choke to put the pattern through a narrow opening. Only the centre pellet can trigger a shotgun jump.
 
-**Brass Choir.** Fire Grapnel, tap **R** and watch the breech. Aim at a machine as the hulls leave the gun. Switch to Kestrel and shoot a flying hull to send nine pellets back toward that spot. For two fans, start with right click to spend both shells. Switch to **7** as the hulls rise, hold the scope and shoot when they cross. Switching too early cancels ejection.
+**Brass Choir.** Fire Grapnel, tap **R** and watch the breech. Aim at a machine as the hulls leave the gun. Switch to **8** and shoot a flying hull to send nine pellets back toward that spot. For two fans, start with right click to spend both shells. Switch to **7** as the hulls rise, hold the scope and shoot when they cross. Switching too early cancels ejection.
 
 ## Watch the reload
 
@@ -86,7 +86,6 @@ Grapnel fires nine pellets. One stays on the crosshair. Each pellet leaves a sho
 | Dynamo | The coil turns as the cell seats between the arms. |
 | Sawbill | The blade brakes and drops clear. The glove presses the new wheel onto the axle by its hub. |
 | Trestle | The scope drops and the bolt runs forward after the magazine seats. Count the brass marks in the slot to see how many rounds it holds. |
-| Bellows | The valves open together and the pressure needle swings back. |
 
 ## Read the attack
 

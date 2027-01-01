@@ -9,7 +9,6 @@ const FURNACE: usize = 3;
 const DYNAMO: usize = 4;
 const SAWBILL: usize = 5;
 const TRESTLE: usize = 6;
-const BELLOWS: usize = 7;
 
 fn boiler() -> Map {
     episode::level("nightfall", 0.).unwrap().0
@@ -56,7 +55,7 @@ fn resolve(f: &mut Fight, map: &Map, from: Vec3) {
 fn one_trigger_has_one_credit_and_only_the_flying_rounds_delay_damage() {
     let map = boiler();
     let from = eye(50., 50.);
-    for (slot, damage) in [1_u8, 3, 1, 3, 2, 2, 3, 2].into_iter().enumerate() {
+    for (slot, damage) in [1_u8, 3, 1, 3, 2, 2, 3].into_iter().enumerate() {
         let mut f = armed(slot);
         f.centers[0] = from + 10. * Vec3::X;
         f.shoot(&map, from, Vec3::X);
@@ -79,7 +78,7 @@ fn held_fire_obeys_each_cycle_and_releasing_does_not_queue_another_shot() {
         hold: true,
         ..forward()
     };
-    for (slot, cycle) in [16, 78, 16, 90, 53, 47, 102, 67].into_iter().enumerate() {
+    for (slot, cycle) in [16, 78, 16, 90, 53, 47, 102].into_iter().enumerate() {
         let mut f = armed(slot);
         let mut p = SPAWN;
         f.tick(&map, &mut p, held);
@@ -138,12 +137,16 @@ fn every_ordered_swap_changes_at_the_bottom_and_stays_locked_until_raised() {
                     "swap {old} -> {new}, tick {tick}"
                 );
                 assert_eq!(
-                    f.serial,
+                    f.serial + f.sword.swings,
                     u32::from(tick == 39),
                     "swap {old} -> {new}, tick {tick}"
                 );
             }
-            assert_eq!(f.rack.fired, new);
+            if new == SHRIKE {
+                assert_eq!((f.sword.swings, f.serial), (1, 0));
+            } else {
+                assert_eq!(f.rack.fired, new);
+            }
             assert_eq!(f.slot_before(), old);
         }
     }
@@ -448,66 +451,104 @@ fn bolt(pos: Vec3, dir: Vec3) -> Bolt {
 }
 
 #[test]
-fn bellows_rejects_receding_side_distant_and_occluded_bolts() {
+fn shrike_rejects_rear_distant_and_occluded_targets() {
     let map = boiler();
-    let mut f = armed(BELLOWS);
-    let from = eye(50., 29.);
-    f.shots = vec![
-        bolt(eye(52., 29.), Vec3::X),
-        bolt(eye(50., 31.), Vec3::NEG_Y),
-        bolt(eye(63., 29.), Vec3::NEG_X),
-    ];
-    f.shoot(&map, from, Vec3::X);
-    assert_eq!(f.shots.len(), 3);
-    assert!(f.rack.projectiles.is_empty());
-    let mut f = armed(BELLOWS);
-    f.shots = vec![
-        bolt(eye(67.5, 50.), Vec3::NEG_X),
-        bolt(eye(67., 50.), Vec3::NEG_X),
-    ];
-    f.shoot(&map, eye(50., 50.), Vec3::X);
-    assert_eq!(f.shots.len(), 1);
-    assert_eq!(f.shots[0].pos, eye(67.5, 50.));
-    assert_eq!(f.rack.projectiles.len(), 1);
+    let from = eye(54., 29.);
+    let mut f = armed(SHRIKE);
+    f.centers = [eye(51., 29.), eye(54., 39.), eye(62., 29.)];
+    for n in 0..=11 {
+        f.trigger = n == 0;
+        f.sweep(&map, from, forward());
+    }
+    assert_eq!((f.sword.swings, f.sword.cuts), (1, 0));
+    assert_eq!(f.hp, [3; 3]);
+    f.centers = [eye(54., 50.), eye(56., 48.), eye(59., 50.)];
+    for _ in 0..38 {
+        f.sweep(
+            &map,
+            eye(50., 50.),
+            Control {
+                hold: true,
+                ..forward()
+            },
+        );
+    }
+    assert_eq!((f.sword.swings, f.sword.cuts), (2, 1));
+    assert!(f.sword.rising);
+    assert_eq!(f.hp, [0, 0, 3]);
 }
 
 #[test]
-fn a_cone_hit_and_a_return_share_one_trigger_and_cannot_also_earn_a_guard_catch() {
+fn parry_takes_priority_even_on_the_contact_tick_and_cannot_double_hit() {
     let map = boiler();
-    let mut f = armed(BELLOWS);
-    f.centers = [eye(60., 54.), eye(73., 50.), eye(84., 34.)];
+    let mut f = armed(SHRIKE);
+    let mut p = SPAWN;
+    f.centers[0] = eye(56., 50.);
+    f.trigger = true;
+    for _ in 0..11 {
+        f.tick(&map, &mut p, forward());
+    }
+    assert_eq!(f.sword.frame, 10);
     f.shots.push(bolt(eye(53., 50.), Vec3::NEG_X));
     f.guard.input(true, true);
-    f.trigger = true;
-    let mut p = SPAWN;
     f.tick(&map, &mut p, forward());
-    assert_eq!(f.hp, [1, 3, 3]);
+    assert_eq!(f.sword.cuts, 0);
+    assert_eq!(f.hp[0], 3);
     assert!(f.shots.is_empty());
-    assert_eq!(f.rack.projectiles.len(), 1);
-    let shot = f.rack.projectiles[0];
-    assert_eq!((shot.pos, shot.dir), (eye(53., 50.), Vec3::X));
-    resolve(&mut f, &map, eye(50., 50.));
-    assert_eq!(f.hp, [1, 0, 3]);
-    assert_eq!((f.guard.caught, f.guard.hits), (0, 0));
-    assert_eq!((f.serial, f.landed), (1, 1));
+    assert_eq!((f.guard.caught, f.guard.darts.len()), (1, 1));
+    for _ in 0..65 {
+        f.tick(&map, &mut p, forward());
+    }
+    assert!(f.hp[0] < 3);
+    assert_eq!((f.guard.hits, f.sword.cuts), (1, 0));
+    assert_eq!((f.serial, f.landed), (0, 0));
 }
 
 #[test]
-fn bellows_interceptions_alone_do_not_inflate_accuracy() {
+fn continuous_cuts_alternate_without_consuming_ammo_or_gun_accuracy() {
     let map = boiler();
-    let mut f = armed(BELLOWS);
-    let from = eye(50., 50.);
-    f.centers = [eye(73., 54.), eye(73., 46.), eye(84., 34.)];
-    f.shots = vec![
-        bolt(eye(60., 54.), Vec3::NEG_X),
-        bolt(eye(60., 46.), Vec3::NEG_X),
-    ];
-    f.shoot(&map, from, Vec3::X);
-    assert!(f.shots.is_empty());
-    assert_eq!(f.rack.projectiles.len(), 2);
-    resolve(&mut f, &map, from);
-    assert_eq!(f.hp, [0, 0, 3]);
-    assert_eq!((f.serial, f.landed), (1, 0));
+    let mut f = armed(SHRIKE);
+    f.supply.limited = true;
+    let mut p = SPAWN;
+    let start = (f.supply.mag, f.supply.reserve);
+    for n in 0..120 {
+        f.supply.reload = true;
+        f.tick(
+            &map,
+            &mut p,
+            Control {
+                hold: true,
+                ..forward()
+            },
+        );
+        assert_eq!(f.sword.swings, n / 38 + 1);
+        assert_eq!(f.sword.rising, (n / 38) % 2 == 1);
+        assert_eq!(f.supply.loading, 0);
+        assert_eq!((f.supply.mag, f.supply.reserve), start);
+    }
+    assert_eq!((f.serial, f.landed), (0, 0));
+    f.choose_slot(KESTREL);
+    for _ in 0..60 {
+        f.tick(&map, &mut p, forward());
+    }
+    assert!(!f.holding_blade());
+    assert_eq!((f.sword.swings, f.sword.cuts), (4, 0));
+    assert_eq!(f.weapon_slot(), KESTREL);
+}
+
+#[test]
+fn blade_is_first_and_supplies_go_to_the_last_gun() {
+    let (map, mut f) = episode::level("nightfall", 0.).unwrap();
+    f.retry(&map, default());
+    assert_eq!(sword::slot(f.weapon_slot()), 0);
+    for i in 0..8 {
+        assert_eq!(sword::slot(sword::slot(i)), i);
+    }
+    assert_eq!(sword::slot(KESTREL), 7);
+    f.supply.mag[TRESTLE] = 0;
+    assert_eq!(f.ammo_recipient(), TRESTLE);
+    f.rack.previous = Some(GRAPNEL);
+    assert_eq!(f.ammo_recipient(), GRAPNEL);
 }
 
 fn launch(map: &Map, p: &mut Vec2, target: Vec3) -> Fight {
@@ -618,7 +659,7 @@ fn death_clears_the_line_and_live_rounds_and_retry_resets_the_rack() {
     assert!(f.rack.line.is_none() && f.rack.projectiles.is_empty());
     assert!(f.rack.hook_cool > 0.);
     f.retry(&map, default());
-    assert_eq!((f.weapon_slot(), f.target_slot()), (KESTREL, KESTREL));
+    assert_eq!((f.weapon_slot(), f.target_slot()), (SHRIKE, SHRIKE));
     assert!(f.rack.previous.is_none() && !f.rack.hook_requested);
     assert_eq!((f.fire, f.rack.hook_cool), (0., 0.));
     assert_eq!((f.serial, f.landed, f.stage()), (0, 0, Stage::Scout));
@@ -631,11 +672,11 @@ fn retry_mid_swap_discards_a_live_rocket_and_forgets_the_queued_slot() {
     let mut p = SPAWN;
     f.trigger = true;
     f.tick(&map, &mut p, forward());
-    f.choose_slot(BELLOWS);
+    f.choose_slot(SHRIKE);
     assert_eq!(f.rack.projectiles.len(), 1);
     assert_eq!(
         (f.weapon_slot(), f.target_slot(), f.serial),
-        (FURNACE, BELLOWS, 1)
+        (FURNACE, SHRIKE, 1)
     );
     f.retry(&map, default());
     for _ in 0..60 {
@@ -644,7 +685,7 @@ fn retry_mid_swap_discards_a_live_rocket_and_forgets_the_queued_slot() {
     assert!(f.rack.projectiles.is_empty());
     assert_eq!(
         (f.weapon_slot(), f.target_slot(), f.serial),
-        (KESTREL, KESTREL, 0)
+        (SHRIKE, SHRIKE, 0)
     );
     assert_eq!(f.hp, [3; 3]);
     assert_eq!(f.fire, 0.);
@@ -672,7 +713,7 @@ fn the_wrist_timer_starts_on_release_and_clicks_once_per_pull() {
         let mut prev = 0.;
         for n in 1..=ticks {
             if n == 14 {
-                f.choose_slot(BELLOWS);
+                f.choose_slot(SHRIKE);
             }
             f.rack.hook_requested = n < ticks;
             f.tick(&map, &mut p, forward());
@@ -826,7 +867,7 @@ fn lethal_recoil_clears_the_fight_once_and_retry_resets_the_player() {
     }
 }
 #[test]
-fn a_remote_fuse_and_blind_kick_can_both_leave_the_ground() {
+fn a_remote_fuse_launches_and_a_sword_can_cut_and_parry_aloft() {
     let map = boiler();
     let mut f = armed(FURNACE);
     let mut p = SPAWN;
@@ -837,20 +878,18 @@ fn a_remote_fuse_and_blind_kick_can_both_leave_the_ground() {
     f.tick(&map, &mut p, forward());
     assert!(f.flight.airborne() && f.rack.projectiles.is_empty());
     assert_eq!(f.hull, 80);
-    let mut kick = armed(BELLOWS);
-    kick.flight.input(true, false, false);
-    kick.supply.alt = true;
-    kick.tick(&map, &mut p, forward());
-    assert!(kick.flight.airborne());
-    assert!(kick.dash > 0. && kick.supply.alt_cool[BELLOWS] > 0.);
-    let spent = kick.supply.mag[BELLOWS];
-    for _ in 0..90 {
-        kick.tick(&map, &mut p, forward());
+    let mut blade = armed(SHRIKE);
+    blade.flight.input(true, false, false);
+    blade.trigger = true;
+    for _ in 0..13 {
+        blade.tick(&map, &mut p, forward());
     }
-    kick.supply.alt = true;
-    kick.tick(&map, &mut p, forward());
-    assert!(kick.dash > 0. && kick.dash < 0.15);
-    assert_eq!(kick.supply.mag[BELLOWS], spent);
+    assert!(blade.flight.airborne());
+    assert_eq!(blade.sword.swings, 1);
+    blade.guard.input(true, true);
+    blade.tick(&map, &mut p, forward());
+    assert!(blade.flight.airborne() && blade.guard.open > 0);
+    assert_eq!(blade.supply.mag, supply::CLIP);
 }
 
 #[test]

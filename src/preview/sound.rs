@@ -16,6 +16,8 @@ pub(super) enum Cue {
     Shot,
     Choir(bool),
     Headshot,
+    Swing(bool),
+    Shear,
     Hit,
     Break,
     Dash,
@@ -555,12 +557,20 @@ impl Director {
                             4 => (Charge, Riposte, 1., 0.73),
                             5 => (Skid, Switch, 1., 0.84),
                             6 => (Rail, Kiln, 0.89, 0.73),
-                            7 => (Steam, Kiln, 1., 0.56),
                             _ => unreachable!(),
                         };
                         p.add(primary, tick, 0.04, gain, f.serial as usize);
                         p.add(layer, tick.saturating_add(1), -0.09, mix, f.serial as usize);
                         plate = false;
+                    }
+                    Cue::Swing(rise) => {
+                        let side = if rise { -0.33 } else { 0.33 };
+                        p.add(Skid, tick, side, 0.84, 0);
+                        p.add(Flyby, tick.saturating_add(3), -side, 0.97, 0);
+                    }
+                    Cue::Shear => {
+                        p.add(Riposte, tick, -0.08, 0.78, 0);
+                        p.add(Ratchet, tick.saturating_add(3), 0.05, 0.72, 0);
                     }
                     Cue::Headshot => {
                         // Let the muzzle transient clear first. Split a

@@ -7,6 +7,7 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
 
+mod blade;
 mod choir;
 mod counter;
 mod drill;
@@ -58,6 +59,8 @@ mod stage_checks;
 #[path = "../nightfall/station.rs"]
 mod station;
 mod supply;
+mod sword;
+use sword::SHRIKE;
 mod tool;
 #[path = "../nightfall/trace.rs"]
 mod trace;
@@ -65,6 +68,8 @@ mod trace;
 mod vent;
 mod vfx;
 mod wheel;
+// Test the archived shield artwork against the original rig.
+#[cfg(test)]
 #[path = "../nightfall/wing.rs"]
 mod wing;
 mod works;
@@ -160,6 +165,7 @@ pub(super) struct Fight {
     wings: [Vec3; tool::PELLETS - 1],
     marks: marks::Marks,
     choir: choir::Choir,
+    sword: sword::Sword,
     sensor_calm: bool,
     pellet_walls: [bool; tool::PELLETS],
     lane_start: [f32; 3],
@@ -236,6 +242,7 @@ impl Default for Fight {
             wings: [Vec3::ZERO; tool::PELLETS - 1],
             marks: marks::Marks::default(),
             choir: default(),
+            sword: default(),
             sensor_calm: false,
             pellet_walls: [false; tool::PELLETS],
             lane_start: [0.; 3],
@@ -670,7 +677,9 @@ fn near(p: Vec2, start: Vec2, move_by: Vec2) -> bool {
 }
 
 pub(super) fn initial(name: &str, map: &Map) -> Result<Fight, String> {
-    Ok(Fight::load_sheet(episode::Sheet::load(name, map)?, map, 0.))
+    let mut run = Fight::load_sheet(episode::Sheet::load(name, map)?, map, 0.);
+    run.ready_blade();
+    Ok(run)
 }
 pub(super) fn check_level(name: &str) -> Result<(), String> {
     let (map, f) = episode::level(name, 0.)?;
@@ -770,6 +779,7 @@ pub(super) fn play(
         f.guard.interrupt();
         f.slide.grip(false);
         f.flight.interrupt();
+        f.sword.cancel();
     }
     if book.screen.stop_input
         || !focused
@@ -877,6 +887,7 @@ pub(super) fn play(
                 f.jump = false;
                 f.slide.grip(false);
                 f.flight.interrupt();
+                f.sword.cancel();
             }
             window.1.visible = true;
             window.1.grab_mode = CursorGrabMode::None;
@@ -1044,7 +1055,11 @@ pub(super) fn play(
                 .map_or_else(|| clock.elapsed_secs_f64(), |t| t.elapsed_secs_f64());
             let input =
                 wheel::Input::read(pref, &keys, &buttons, mouse.delta, scroll.as_deref(), now);
-            book.wheel.step(input, f.target_slot(), f.slot_before())
+            book.wheel.step(
+                input,
+                sword::slot(f.target_slot()),
+                sword::slot(f.slot_before()),
+            )
         } else {
             book.wheel.cancel();
             f.rack.hook_requested = false;
@@ -1114,6 +1129,7 @@ pub(super) fn play(
         f.jump = false;
         f.slide.grip(false);
         f.flight.interrupt();
+        f.sword.cancel();
         f.sway = Vec2::ZERO;
         f.guard.interrupt();
         return;
@@ -1127,13 +1143,14 @@ pub(super) fn play(
         f.jump = false;
         f.slide.grip(false);
         f.flight.interrupt();
+        f.sword.cancel();
         f.guard.interrupt();
         f.sway = Vec2::ZERO;
     } else if !held(Fire) {
         f.locked = false;
     }
     if let Some(slot) = wheel.pick {
-        f.choose_slot(slot);
+        f.choose_slot(sword::slot(slot));
     }
     if !f.ended() && !wheel.block {
         // Release before converting this frame's mouse delta. A held key
@@ -1148,11 +1165,12 @@ pub(super) fn play(
         view.pitch = (view.pitch - mouse.delta.y * scale * if pref.invert { -1. } else { 1. })
             .clamp(-1.6, 1.6);
         f.sway = (f.sway + mouse.delta * 0.0016).clamp_length_max(0.2);
-        f.guard.input(pressed(Counter), held(Counter));
+        let sword = f.holding_blade();
+        f.guard.input(sword && pressed(Ability), held(Ability));
         if !f.drill {
             f.rack.hook_requested |= pressed(Hook);
-            f.supply.reload |= pressed(Reload);
-            if f.target_slot() != 6 {
+            f.supply.reload |= f.target_slot() != SHRIKE && pressed(Reload);
+            if !matches!(f.target_slot(), 6 | SHRIKE) {
                 f.supply.alt |= pressed(Ability);
             }
         }

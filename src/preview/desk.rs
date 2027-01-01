@@ -217,10 +217,10 @@ impl Draw<'_> {
                     Slide => "SLIDE LOW   /   HOLD BEFORE LANDING TO SKIM",
                     Hook => "PULL TO AN ENEMY OR WALL   /   ALL WEAPONS",
                     Reload => "FILL THE MAGAZINE   /   SWITCH TO CANCEL",
-                    Ability => "USE THE SPECIAL MOVE FOR THE CURRENT WEAPON",
+                    Ability => "PARRY WITH SHRIKE OR USE A GUN ABILITY",
                     Swap => "TAP FOR PREVIOUS   /   HOLD FOR THE WEAPON WHEEL",
                     Pause => "ESC ALWAYS PAUSES OR GOES BACK",
-                    Counter => "TAP AS THE WINGS CLOSE TO RETURN A SHOT",
+                    DrawBlade => "DRAW SHRIKE   /   USE ALT TO PARRY",
                     Use => "BOARD THE NEXT TRAIN OR REPEAT PRACTICE",
                     _ => "ENTER OR CLICK TO CHANGE A KEY OR MOUSE BUTTON",
                 }
@@ -335,7 +335,7 @@ impl Draw<'_> {
                 (
                     "MOVE REAR BUTTON",
                     format!("MB4   >   {current}"),
-                    format!("PARRY KEEPS {}", opt.prefs.label(Counter)),
+                    format!("DRAW KEEPS {}", opt.prefs.label(DrawBlade)),
                     "ENTER MOVE",
                 )
             } else {

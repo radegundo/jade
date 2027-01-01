@@ -171,7 +171,11 @@ impl Fight {
         } else {
             self.rack
                 .previous
-                .unwrap_or(usize::from(self.weapon_slot() != 1))
+                .unwrap_or(if self.weapon_slot() == SHRIKE {
+                    0
+                } else {
+                    SHRIKE
+                })
         }
     }
     pub(super) fn choose_slot(&mut self, next: usize) {
@@ -179,6 +183,8 @@ impl Fight {
         {
             return;
         }
+        self.sword.cancel();
+        self.guard.stow();
         self.supply.cancel();
         self.aimed_trigger = None;
         self.rack.obstructed = false;
@@ -313,7 +319,7 @@ impl Fight {
         }
         self.rack.line = Some(line);
     }
-    fn hit_machine(&mut self, i: usize, at: Vec3, eye: Vec3, count: usize) {
+    pub(super) fn hit_machine(&mut self, i: usize, at: Vec3, eye: Vec3, count: usize) {
         if !self.active(i) {
             return;
         }
@@ -370,11 +376,7 @@ impl Fight {
             if rocket && (wall || victim.is_some() || a.remaining < 1e-4) {
                 self.impact(map, eye, point, a.dir, victim.map(|(i, _)| i));
             } else if let Some((target, _)) = victim {
-                // Bellows returns are interceptions. Only its initial cone
-                // counts towards gun accuracy, regardless of bolts returned.
-                if a.kind != 7 {
-                    self.landed = self.landed.saturating_add(1);
-                }
+                self.landed = self.landed.saturating_add(1);
                 self.hit_machine(target, point, eye, if a.banks == 0 { 2 } else { 3 });
             } else if !rocket && wall && a.banks < 3 && a.remaining > 0.1 {
                 let normal = surface_normal(map, prev, a.dir, step, point);
@@ -551,45 +553,6 @@ impl Fight {
                         .burst(rail - aim * 0.06, self.serial, fx::Kind::Miss);
                 }
             }
-            7 => {
-                let inside = |at: Vec3| {
-                    let v = at - eye;
-                    let d = v.length();
-                    d < 17.5
-                        && v.dot(aim) > 0.735 * d
-                        && trace::surface(map, source, at).is_none()
-                        && trace::surface(map, eye, at).is_none()
-                };
-                for i in 0..3 {
-                    let at = self.centers[i];
-                    if self.active(i) && inside(at) {
-                        self.hit_machine(i, at, eye, if at.distance(eye) < 8.3 { 3 } else { 2 });
-                        landed = true;
-                    }
-                }
-                // Reflected bolts are real projectiles and never earn a timed parry.
-                for j in (0..self.shots.len()).rev() {
-                    let b = self.shots[j];
-                    if self.rack.projectiles.len() < FLYING && b.dir.dot(aim) < 0. && inside(b.pos)
-                    {
-                        self.shots.remove(j);
-                        self.rack.projectiles.push(Payload {
-                            kind: 7,
-                            pos: b.pos,
-                            dir: -b.dir,
-                            age: 0.,
-                            remaining: 66.,
-                            banks: 3,
-                        });
-                        self.fx.burst(b.pos, self.serial, fx::Kind::Hit);
-                    }
-                }
-                let reach = trace::surface(map, source, source + aim * 14.).unwrap_or(1.) * 14.;
-                for t in [0.2, 0.46, 0.84] {
-                    self.rack
-                        .ring(source + aim * (reach * t), aim, reach * t * 0.48);
-                }
-            }
             _ => unreachable!(),
         }
         self.rack.obstructed &= !landed;
@@ -635,7 +598,7 @@ fn surface_normal(map: &Map, from: Vec3, dir: Vec3, distance: f32, point: Vec3) 
 }
 
 pub(super) const MOVES: [&str; 8] = [
-    "FAN", "CHOKE", "PIN", "FUSE", "GROUND", "RECALL", "SCOPE", "KICK",
+    "FAN", "CHOKE", "PIN", "FUSE", "GROUND", "RECALL", "SCOPE", "PARRY",
 ];
 impl Fight {
     // Tangent of the cone half-angle. Share it with the sight. At 120 Hz
@@ -694,6 +657,10 @@ impl Fight {
         if self.drill || self.ended() || self.swap_age < tool::LOCK {
             return;
         }
+        if i == SHRIKE {
+            self.sweep(map, eye, c);
+            return;
+        }
         let aim = c.front.extend(c.pitch).normalize_or_zero();
         if alt && self.supply.alt_cool[i] <= 0. {
             match i {
@@ -738,18 +705,6 @@ impl Fight {
                     }
                     self.cues.push(Cue::CatchLine);
                     self.supply.alt_cool[i] = 0.27;
-                    return;
-                }
-                7 => {
-                    if self.dash_age >= BURST
-                        && let Some(dir) = self.contact_dash(map, eye.xy(), -c.front)
-                    {
-                        self.mark_risk(map, eye);
-                        self.burst_impulse(dir);
-                        self.rack.ring(eye + aim * 1.1, aim, 4.2);
-                        self.cues.push(Cue::Load(7));
-                        self.supply.alt_cool[i] = 1.1;
-                    }
                     return;
                 }
                 _ => {}

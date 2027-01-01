@@ -500,6 +500,7 @@ pub(super) fn travel(
             *map = next;
             let with_help = n != 0 && (f.route.prior_help || f.assisted());
             *f = run;
+            f.ready_blade();
             f.route.prior_help = with_help;
             f.locked = true;
             *player = Transform::from_translation(f.route.sheet.spawn.extend(0.));

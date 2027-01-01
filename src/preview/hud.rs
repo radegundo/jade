@@ -282,7 +282,7 @@ impl Draw<'_> {
         let point = |dx, dy| (x + dx, y + dy);
         let pt = |dx, dy| IVec2::new(x + dx, y + dy);
         match slot {
-            0 => {
+            7 => {
                 self.cut(
                     &[point(-15, -4), point(-6, -1), point(-13, 10), point(-21, 9)],
                     face,
@@ -392,17 +392,29 @@ impl Draw<'_> {
             }
             _ => {
                 self.cut(
-                    &[point(0, -3), point(15, -10), point(15, 10), point(0, 3)],
+                    &[
+                        point(-11, 1),
+                        point(14, -11),
+                        point(23, -9),
+                        point(19, -4),
+                        point(-9, 8),
+                    ],
                     face,
                 );
-                self.rect(x + 16, y - 10, 4, 21, metal);
-                self.rect(x - 18, y - 5, 19, 11, metal);
-                for dx in [-17, -12, -7, -2] {
-                    self.rect(x + dx, y - 7, 3, 15, face);
-                    self.rect(x + dx, y + 2, 3, 2, BLACK);
-                }
-                self.line(pt(4, 1), pt(13, 4), BLACK);
-                self.line(pt(6, 0), pt(13, 2), BLACK);
+                self.cut(
+                    &[point(-9, 5), point(22, -9), point(19, -4), point(-9, 8)],
+                    metal,
+                );
+                self.line(pt(-8, 2), pt(13, -8), BLACK);
+                self.cut(
+                    &[point(-16, -1), point(-12, -2), point(-5, 9), point(-8, 11)],
+                    metal,
+                );
+                self.cut(
+                    &[point(-22, 7), point(-13, 3), point(-11, 6), point(-20, 11)],
+                    face,
+                );
+                self.rect(x - 13, y + 3, 4, 3, BLACK);
             }
         }
     }
@@ -441,7 +453,10 @@ impl Draw<'_> {
         let s = &f.supply;
         let i = f.weapon_slot();
         let k = |a| opt.prefs.label(a);
-        let clip = if s.loading > 0 {
+        let action = settings::SLOTS[sword::slot(i)];
+        let clip = if i == SHRIKE {
+            format!("{} CUT", k(Fire))
+        } else if s.loading > 0 {
             format!("LOAD {:02}", (s.phase(i) * 100.) as u8)
         } else if s.seated > 0. {
             format!("READY  {}", s.ammo(i))
@@ -452,8 +467,7 @@ impl Draw<'_> {
         } else {
             s.ammo(i)
         };
-        let x =
-            622 - (settings::SLOTS[i].name().len() + k(settings::SLOTS[i]).len()) as i32 * 8 - 40;
+        let x = 622 - (action.name().len() + k(action).len()) as i32 * 8 - 40;
         let left = x - 8 * clip.len() as i32 - 14;
         self.cut(
             &[(left, 327), (x, 327), (x - 10, 352), (left - 10, 352)],
@@ -500,7 +514,12 @@ impl Draw<'_> {
                 }
             }
         }
-        let ability = status(Ability, rack::MOVES[i], s.alt_cool[i]);
+        let cooldown = if i == SHRIKE {
+            f32::from(f.guard.cooldown) * DT
+        } else {
+            s.alt_cool[i]
+        };
+        let ability = status(Ability, rack::MOVES[i], cooldown);
         let x = 622 - 8 * (ability.len() + hook.len()) as i32 - 18;
         self.rect(x - 7, 304, 639 - x, 19, BLACK);
         self.print(
@@ -515,11 +534,7 @@ impl Draw<'_> {
             310,
             &ability,
             1,
-            if s.alt_cool[i] > 0. {
-                MOON
-            } else {
-                press::HONEY
-            },
+            if cooldown > 0. { MOON } else { press::HONEY },
         );
         if s.age < 0.7 && s.flash != Flash::Parry {
             let text = match s.flash {
@@ -582,7 +597,7 @@ impl Draw<'_> {
         let (x, y) = (319, 179);
         if f.choir.notice > 0. {
             self.label(
-                215,
+                137,
                 if f.choir.pair {
                     "BRASS CHOIR  X2"
                 } else {
@@ -686,7 +701,12 @@ impl Draw<'_> {
         if caught {
             self.label(210, "RETURN", BONE);
         } else if (f.drill || opt.prefs.tutorial) && g.signal == Now {
-            self.label(210, &format!("{}  PARRY", opt.prefs.label(Counter)), SIGNAL);
+            let prompt = if f.holding_blade() {
+                format!("{}  PARRY", opt.prefs.label(Ability))
+            } else {
+                format!("{}  DRAW", opt.prefs.label(Primary))
+            };
+            self.label(210, &prompt, SIGNAL);
         }
     }
 
@@ -1084,7 +1104,7 @@ impl Draw<'_> {
             {
                 "TOO EARLY   /   WAIT FOR THE SIGNAL".into()
             } else {
-                format!("TAP {} WHEN THE WINGS CLOSE", pref.label(Counter))
+                format!("TAP {} WHEN THE WINGS CLOSE", pref.label(Ability))
             };
             self.label(18, &hint, BONE);
             self.label(
@@ -1118,7 +1138,7 @@ impl Draw<'_> {
             && v.proximity(player.translation.xy()) > 0.
         {
             let (notice, ink) = match v.phase(f.steam.clock) {
-                _ if !f.steam.armed => ("COLD VENT  /  FIRST SHOT OPENS THE VALVE", MOON),
+                _ if !f.steam.armed => ("COLD VENT  /  ATTACK TO OPEN THE VALVE", MOON),
                 vent::Phase::Idle => ("VENT QUIET  /  WATCH THE NEEDLE", LIGHT),
                 vent::Phase::Warning => ("PRESSURE RISING  /  CLEAR THE GRATE", MOON),
                 vent::Phase::Blast => ("STEAM  /  KEEP CLEAR", BONE),
@@ -1160,7 +1180,7 @@ impl Draw<'_> {
                 LIGHT,
             );
         } else if f.weapon_slot() == f.target_slot() && f.swap_age < 0.92 {
-            let slot = f.weapon_slot();
+            let slot = sword::slot(f.weapon_slot());
             self.label(
                 18,
                 &format!(
@@ -1188,7 +1208,7 @@ impl Draw<'_> {
                     let moves = format!("{} {} {} {}", k(Forward), k(Left), k(Back), k(Right));
                     self.label(
                         18,
-                        &format!("{moves} MOVE    {} FIRE    {} DASH", k(Fire), k(Dash)),
+                        &format!("{moves} MOVE    {} ATTACK    {} DASH", k(Fire), k(Dash)),
                         BONE,
                     );
                     self.label(
@@ -1388,7 +1408,7 @@ impl Draw<'_> {
             if f.drill {
                 self.centered(
                     145,
-                    &format!("{} PARRY   /   FACE THE LIT EYE", k(Counter)),
+                    &format!("{} PARRY   /   FACE THE LIT EYE", k(Ability)),
                     1,
                     BONE,
                 );
@@ -1398,7 +1418,7 @@ impl Draw<'_> {
                 self.centered(
                     142,
                     &format!(
-                        "{} {} {} {} MOVE   {} DASH   {} FIRE",
+                        "{} {} {} {} MOVE   {} DASH   {} ATTACK",
                         k(Forward),
                         k(Left),
                         k(Back),
@@ -1411,7 +1431,12 @@ impl Draw<'_> {
                 );
                 self.centered(
                     160,
-                    &format!("{} PARRY   {} TAP SWAP / HOLD WHEEL", k(Counter), k(Swap)),
+                    &format!(
+                        "{} DRAW   {} PARRY   HOLD {} WHEEL",
+                        k(DrawBlade),
+                        k(Ability),
+                        k(Swap)
+                    ),
                     1,
                     BONE,
                 );
@@ -1647,8 +1672,8 @@ pub(super) fn paint(
         d.banner(&f, &opt, &book, audio.silent());
     } else if book.wheel.active() && !f.drill {
         d.gain_rim(&f, &opt);
-        d.armory(&book.wheel, f.weapon_slot(), &opt.prefs);
-        d.dial_help(&book.wheel, f.weapon_slot(), &opt.prefs);
+        d.armory(&book.wheel, sword::slot(f.weapon_slot()), &opt.prefs);
+        d.dial_help(&book.wheel, sword::slot(f.weapon_slot()), &opt.prefs);
         d.vitals(&f);
         d.aim(&f, opt.calm);
         d.large_sight(&opt);
@@ -1685,7 +1710,7 @@ pub(super) fn paint(
         }
         d.route(&f, &player, &opt.prefs, keys.pressed(KeyCode::F1));
         if !f.drill {
-            let slot = f.weapon_slot();
+            let slot = sword::slot(f.weapon_slot());
             d.equipped(slot, &opt.prefs);
             d.ammunition(&f, &opt);
         }

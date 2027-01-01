@@ -8,8 +8,8 @@ pub(super) const REACH: f32 = 6.35;
 pub(super) const OPEN: u8 = 18;
 pub(super) const RECOVER: u8 = 84;
 const FOLLOW_THROUGH: u8 = 32;
-// Remember a fresh tap during just the final 50 ms of recovery. The shield
-// still opens on the first legal tick and holding never repeats the action.
+// Remember a fresh tap during just the final 50 ms of recovery. The blade
+// still rises on the first legal tick and holding never repeats the action.
 const BUFFER: u8 = 6;
 const RETURN_STEP: f32 = 82. * DT;
 const RANGE: f32 = 96.;
@@ -75,6 +75,17 @@ impl Guard {
         self.signal = Signal::Quiet;
         self.raised_at = None;
         self.contact = None;
+    }
+
+    pub fn busy(&self) -> bool {
+        self.queued || self.open != 0
+    }
+
+    pub fn stow(&mut self) {
+        self.queued = false;
+        self.raised_at = None;
+        self.open = 0;
+        // A returned dart and the flash from its contact outlive the draw.
     }
 
     fn step(&mut self) {
@@ -164,7 +175,8 @@ impl Fight {
         }
         if self.guard.open == OPEN {
             self.guard.raised_at = Some(self.age);
-            // The folding shield gets the left hand if a parry interrupts a pull.
+            // The fast blade turn releases a live cable through its normal cooldown.
+            self.sword.cancel();
             self.rack.release();
         }
         let Some(i) = self.incoming(map, eye, aim) else {
@@ -177,7 +189,7 @@ impl Fight {
         self.reflect(bolt);
     }
 
-    // Shared by a caught bolt and a beam that actually reached the shield.
+    // Shared by a caught bolt and a beam that reached the blade.
     pub(super) fn reflect(&mut self, bolt: Bolt) {
         self.cues.push(Cue::Return(self.guard.caught as usize));
         self.guard.pad_impact = None;

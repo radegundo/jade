@@ -7,9 +7,9 @@ use std::f32::consts::PI;
 #[derive(Component, Clone, Copy)]
 pub(super) enum Part {
     Weapon,
-    Gauntlet,
-    Knuckles,
-    Vane(usize),
+    Blade,
+    Sleeve,
+    CutEdge(usize),
     Housing,
     Group(usize),
     Cartridge(f32, bool),
@@ -106,6 +106,9 @@ pub(super) fn setup(
         .id();
     let weapon = cmds.spawn((ChildOf(cam), Part::Weapon, root)).id();
     for (index, g) in works::GROUPS.iter().enumerate() {
+        if g.slot == SHRIKE {
+            continue;
+        }
         cmds.spawn((
             ChildOf(weapon),
             Part::Group(index),
@@ -133,7 +136,7 @@ pub(super) fn setup(
             gear.tool(reload::magazine(rounds), &mut meshes),
         ));
     }
-    for slot in (0..8).filter(|&i| !matches!(i, 1 | 6)) {
+    for slot in (0..SHRIKE).filter(|&i| !matches!(i, 1 | 6)) {
         for spent in [false, true] {
             cmds.spawn((
                 ChildOf(weapon),
@@ -177,27 +180,18 @@ pub(super) fn setup(
         Part::Flash,
         opaque(meshes.add(flash().mesh())),
     ));
-    let guard = cmds
-        .spawn((
-            ChildOf(cam),
-            Part::Gauntlet,
-            Transform::IDENTITY,
-            Visibility::Hidden,
-            gear.guard(wing::gauntlet(), &mut meshes),
-        ))
-        .id();
     cmds.spawn((
-        ChildOf(guard),
-        Part::Knuckles,
-        gear.guard(wing::knuckles(), &mut meshes),
+        ChildOf(cam),
+        Part::Blade,
+        Visibility::Hidden,
+        gear.guard(blade::shape(), &mut meshes),
     ));
-    for i in 0..wing::N {
-        cmds.spawn((
-            ChildOf(guard),
-            Part::Vane(i),
-            gear.guard(wing::leaf(i), &mut meshes),
-        ));
-    }
+    cmds.spawn((
+        ChildOf(cam),
+        Part::Sleeve,
+        Visibility::Hidden,
+        gear.tool(blade::sleeve(), &mut meshes),
+    ));
     for index in 0..wrist::N {
         cmds.spawn((
             ChildOf(cam),
@@ -216,6 +210,14 @@ pub(super) fn setup(
     }
     let orange = meshes.add(splinter(false).mesh());
     let mint = meshes.add(ember(true).mesh());
+    for i in 0..3 {
+        cmds.spawn((
+            ChildOf(cam),
+            Part::CutEdge(i),
+            opaque(mint.clone()),
+            Visibility::Hidden,
+        ));
+    }
     let doorway = meshes.add(gate().mesh());
     let pulse = meshes.add(band(MOON).mesh());
     let faces = [false, true].map(|w| meshes.add(relay_plate(w).mesh()));
@@ -371,7 +373,7 @@ pub(super) fn setup(
     for i in 0..rack::RINGS {
         cmds.spawn((Part::Wavefront(i), opaque(pulse.clone())));
     }
-    for kind in [3, 5, 7] {
+    for kind in [3, 5] {
         let handle = meshes.add(freight(kind).mesh());
         for i in 0..rack::FLYING {
             cmds.spawn((Part::Freight(i, kind), opaque(handle.clone())));
@@ -1037,7 +1039,7 @@ pub(super) fn animate(
     let stroke = reload::Stroke::current(&f, &opt);
     let slot = f.weapon_slot();
     let fork = stroke.map_or(0., |s| s.fork());
-    let free = f.rack.line.is_none() && wing::wrist(&f, calm, 0.).is_none();
+    let free = f.rack.line.is_none();
     let loading = free && slot == 1 && (0.201..0.473).contains(&fork);
     let grip = stroke
         .filter(|s| slot != 1 && free && s.holding())
@@ -1046,11 +1048,6 @@ pub(super) fn animate(
         Some(works::arm(fork, wp.transform))
     } else {
         grip.map(|p| works::arm_at(p, wp.transform))
-    };
-    let brace = if arm.is_some() {
-        0.
-    } else {
-        wing::recovery(&f, &opt)
     };
     let scoped = f.scoped();
     let eye = player.translation.xy().extend(view.eye_height);
@@ -1071,18 +1068,34 @@ pub(super) fn animate(
             // barrel cannot disappear through a nearby wall. The tracer still
             // starts at the physical muzzle, well ahead of the eye.
             Part::Weapon => {
+                visible = slot != SHRIKE;
                 let mut a = wp.transform;
                 a.translation *= 0.18;
                 a.scale *= 0.18;
                 a
             }
-            Part::Gauntlet => {
-                let pose = wing::wrist(&f, calm, brace);
-                visible = pose.is_some() && f.rack.line.is_none();
-                pose.unwrap_or_default()
+            Part::Blade | Part::Sleeve => {
+                visible = slot == SHRIKE;
+                let hand = f.blade_pose(0., calm);
+                if matches!(part, Part::Sleeve) {
+                    blade::arm(hand)
+                } else {
+                    hand
+                }
             }
-            Part::Knuckles => wing::clench(brace),
-            Part::Vane(i) => wing::spread(&f, i, brace),
+            Part::CutEdge(i) => {
+                visible = slot == SHRIKE
+                    && !calm
+                    && opt.prefs.flashes
+                    && opt.prefs.streaks
+                    && (9..=20).contains(&f.sword.frame);
+                if visible {
+                    let [a, b] = blade::edge(f.blade_pose((i + 1) as f32 * 0.012, calm));
+                    emit_segment(a.lerp(b, 0.07 * i as f32), b, 0.0007 - 0.00017 * i as f32)
+                } else {
+                    Transform::IDENTITY
+                }
+            }
             Part::Housing => Transform::IDENTITY,
             Part::Group(j) => {
                 let group = &works::GROUPS[j];
@@ -1747,7 +1760,9 @@ pub(super) fn animate(
             && matches!(
                 part,
                 Part::Weapon
-                    | Part::Gauntlet
+                    | Part::Blade
+                    | Part::Sleeve
+                    | Part::CutEdge(_)
                     | Part::Winch(_)
                     | Part::Shell(_)
                     | Part::ReloadLink(_)

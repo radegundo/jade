@@ -883,19 +883,27 @@ fn held_fire_keeps_the_previous_recovery_across_fast_and_slow_swaps() {
 #[test]
 fn an_open_counter_cannot_survive_pause_or_focus_loss_in_practice_or_combat() {
     use KeyCode::*;
+    let parry = |app: &mut App, held: bool| {
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.reset_all();
+        if held {
+            mouse.press(MouseButton::Right);
+        }
+    };
     for drill in [false, true] {
         for blur in [false, true] {
             let (mut app, _, window) = play_fixture(room("nightfall"), SPAWN);
             let f = initial("nightfall", app.world().resource::<Map>()).unwrap();
             app.insert_resource(f);
             app.world_mut().resource_mut::<Fight>().set_drill(drill);
-            keys(&mut app, &[KeyE]);
+            keys(&mut app, &[]);
+            parry(&mut app, true);
             frame(&mut app);
             assert_eq!(app.world().resource::<Fight>().guard.open, counter::OPEN);
             if blur {
                 app.world_mut().get_mut::<Window>(window).unwrap().focused = false;
             } else {
-                keys(&mut app, &[KeyE, Escape]);
+                keys(&mut app, &[Escape]);
             }
             frame(&mut app);
             let f = app.world().resource::<Fight>();
@@ -907,20 +915,63 @@ fn an_open_counter_cannot_survive_pause_or_focus_loss_in_practice_or_combat() {
             }
             assert_eq!(app.world().resource::<Fight>().guard.cooldown, cd);
             app.world_mut().get_mut::<Window>(window).unwrap().focused = true;
-            keys(&mut app, &[Escape, KeyE]);
+            keys(&mut app, &[Escape]);
             frame(&mut app);
             for _ in 0..100 {
                 // Some desktops issue a new press while restoring a held key.
-                keys(&mut app, &[KeyE]);
+                keys(&mut app, &[]);
+                parry(&mut app, true);
                 frame(&mut app);
             }
             assert_eq!(app.world().resource::<Fight>().guard.attempts, 1);
             keys(&mut app, &[]);
+            parry(&mut app, false);
             frame(&mut app);
-            keys(&mut app, &[KeyE]);
+            keys(&mut app, &[]);
+            parry(&mut app, true);
             frame(&mut app);
             assert_eq!(app.world().resource::<Fight>().guard.attempts, 2);
         }
+    }
+}
+
+#[test]
+fn gun_ability_never_parries_and_both_shortcuts_only_draw() {
+    for rear in [true, false] {
+        let (mut app, _, _) = play_fixture(room("nightfall"), SPAWN);
+        keys(&mut app, &[KeyCode::Digit7]);
+        for _ in 0..45 {
+            frame(&mut app);
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        frame(&mut app);
+        let f = app.world().resource::<Fight>();
+        assert!(f.scoped() && f.guard.attempts == 0);
+        if rear {
+            app.world_mut()
+                .resource_mut::<ButtonInput<MouseButton>>()
+                .press(MouseButton::Back);
+        } else {
+            keys(&mut app, &[KeyCode::KeyE]);
+        }
+        for _ in 0..50 {
+            frame(&mut app);
+        }
+        let f = app.world().resource::<Fight>();
+        assert!(f.holding_blade() && !f.scoped());
+        assert_eq!(f.guard.attempts, 0);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .reset_all();
+        frame(&mut app);
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Right);
+        frame(&mut app);
+        let f = app.world().resource::<Fight>();
+        assert_eq!((f.guard.attempts, f.guard.open), (1, counter::OPEN));
     }
 }
 

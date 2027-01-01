@@ -30,6 +30,7 @@ impl Fight {
 
     pub(super) fn set_drill(&mut self, enabled: bool) {
         self.drill = enabled;
+        self.ready_blade();
         if enabled {
             // Each sentry waits its turn. Give a first-time visitor time
             // to read the pad, then a short breath between lanes.

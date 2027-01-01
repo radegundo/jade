@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn ordinary_wall_fire_is_quiet_and_switching_cancels_the_notice() {
         let map = world();
-        for slot in 0..rack::SLOTS {
+        for slot in 0..SHRIKE {
             let mut f = Fight {
                 hp: [0; 3],
                 ..default()

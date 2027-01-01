@@ -28,13 +28,13 @@ pub(super) enum Action {
     Use,
     Retry,
     Pause,
-    Counter,
+    DrawBlade,
     Riveter,
     Furnace,
     Dynamo,
     Sawbill,
     Trestle,
-    Bellows,
+    Kestrel,
     Hook,
     Reload,
     Ability,
@@ -55,13 +55,13 @@ pub(super) const ACTIONS: [Action; 24] = [
     Use,
     Retry,
     Action::Pause,
-    Counter,
+    DrawBlade,
     Riveter,
     Furnace,
     Dynamo,
     Sawbill,
     Trestle,
-    Bellows,
+    Kestrel,
     Hook,
     Reload,
     Ability,
@@ -71,7 +71,7 @@ pub(super) const ACTIONS: [Action; 24] = [
 // The order on disk predates the armory. Keep pointer and keyboard navigation
 // independent of it so the two groups can stay together.
 pub(super) const SLOTS: [Action; 8] = [
-    Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Bellows,
+    Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Kestrel,
 ];
 const HANDS: [Action; 12] = [
     Forward,
@@ -83,12 +83,12 @@ const HANDS: [Action; 12] = [
     Slide,
     Fire,
     Reload,
-    Counter,
+    DrawBlade,
     Use,
     Action::Pause,
 ];
 const ARMORY: [Action; 12] = [
-    Swap, Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Bellows, Hook, Ability,
+    Swap, Primary, Secondary, Riveter, Furnace, Dynamo, Sawbill, Trestle, Kestrel, Hook, Ability,
     Retry,
 ];
 const COLUMNS: [&[Action]; 2] = [&HANDS, &ARMORY];
@@ -129,24 +129,24 @@ impl Action {
             "BACK",
             "LEFT",
             "RIGHT",
-            "FIRE",
+            "ATTACK",
             "DASH",
             "SWAP / WHEEL",
-            "KESTREL",
+            "SHRIKE",
             "GRAPNEL",
             "NEXT TRAIN",
             "RETRY",
             "PAUSE",
-            "PARRY",
+            "DRAW BLADE",
             "RIVETER",
             "FURNACE",
             "DYNAMO",
             "SAWBILL",
             "TRESTLE",
-            "BELLOWS",
+            "KESTREL",
             "HOOK",
             "RELOAD",
-            "ABILITY",
+            "ALT / PARRY",
             "JUMP",
             "SLIDE",
         ][self as usize]
@@ -318,9 +318,9 @@ impl Prefs {
     fn explicit(&self) -> [Option<u8>; ACTIONS.len()] {
         let mut keys = [None; ACTIONS.len()];
         keys[..self.keys.len()].copy_from_slice(&self.keys.map(Some));
-        keys[Counter as usize] = self.counter_key;
+        keys[DrawBlade as usize] = self.counter_key;
         if let Some(weapons) = self.armory {
-            keys[Riveter as usize..=Bellows as usize].copy_from_slice(&weapons.map(Some));
+            keys[Riveter as usize..=Kestrel as usize].copy_from_slice(&weapons.map(Some));
         }
         keys[Hook as usize] = self.hook_key;
         keys[Reload as usize] = self.reload_key;
@@ -366,10 +366,10 @@ impl Prefs {
             keys[Dash as usize] = Some(SHIFT);
         }
         // Reserve every free default before choosing fallbacks. In particular
-        // an explicitly saved E hook wins over the new parry default.
+        // an explicitly saved E hook wins over the draw shortcut.
         let weapon_keys = SLOTS[2..].iter().copied().zip(EXTRA_DEFAULTS);
         for (action, key) in [
-            (Counter, E),
+            (DrawBlade, E),
             (Hook, F),
             (Reload, R),
             (Ability, RMB),
@@ -396,7 +396,7 @@ impl Prefs {
             self.bindings()[a as usize]
         }
     }
-    fn mb4_parry(&self) -> bool {
+    fn mb4_draw(&self) -> bool {
         self.counter_key.is_none() && !self.bindings().contains(&MB4)
     }
     pub(super) fn label(&self, a: Action) -> &'static str {
@@ -410,7 +410,7 @@ impl Prefs {
         edge: bool,
     ) -> bool {
         BINDS[self.key(a) as usize].0.state(k, b, edge)
-            || (a == Counter && self.mb4_parry() && B(MouseButton::Back).state(k, b, edge))
+            || (a == DrawBlade && self.mb4_draw() && B(MouseButton::Back).state(k, b, edge))
     }
     fn change(&mut self, row: usize, key: u8, other: Option<usize>) {
         // Freeze inferred bindings once before swapping. Freeing a default
@@ -422,7 +422,7 @@ impl Prefs {
         resolved[row] = key;
         self.keys.copy_from_slice(&resolved[..DEFAULT_KEYS.len()]);
         self.armory = Some(
-            resolved[Riveter as usize..=Bellows as usize]
+            resolved[Riveter as usize..=Kestrel as usize]
                 .try_into()
                 .unwrap(),
         );
@@ -430,13 +430,13 @@ impl Prefs {
         self.reload_key = Some(resolved[Reload as usize]);
         self.ability_key = Some(resolved[Ability as usize]);
         self.movement = Some([resolved[Jump as usize], resolved[Slide as usize]]);
-        let parry = resolved[Counter as usize];
+        let draw = resolved[DrawBlade as usize];
         if self.counter_key.is_some()
-            || ACTIONS[row] == Counter
-            || other == Some(Counter as usize)
-            || self.key(Counter) != parry
+            || ACTIONS[row] == DrawBlade
+            || other == Some(DrawBlade as usize)
+            || self.key(DrawBlade) != draw
         {
-            self.counter_key = Some(parry);
+            self.counter_key = Some(draw);
         }
         debug_assert!(self.valid());
     }
@@ -612,8 +612,8 @@ impl Page {
                 4 => flag(pref.support.longer_tells).into(),
                 _ => flag(pref.support.extra_time).into(),
             },
-            Keys if ACTIONS[row] == Counter && pref.mb4_parry() => {
-                format!("{} / MB4", pref.label(Counter))
+            Keys if ACTIONS[row] == DrawBlade && pref.mb4_draw() => {
+                format!("{} / MB4", pref.label(DrawBlade))
             }
             Keys => pref.label(ACTIONS[row]).into(),
             _ => String::new(),
@@ -824,12 +824,12 @@ impl Desk {
                     self.reserved = true;
                     return Stay;
                 }
-                // Moving the optional MB4 shortcut leaves the primary parry
+                // Moving the optional MB4 shortcut leaves the primary draw
                 // binding in place. RMB is a regular, swappable ability bind.
                 self.mb4_alias =
-                    key as u8 == MB4 && opt.prefs.mb4_parry() && ACTIONS[self.row] != Counter;
+                    key as u8 == MB4 && opt.prefs.mb4_draw() && ACTIONS[self.row] != DrawBlade;
                 self.conflict = if self.mb4_alias {
-                    Some(Counter as usize)
+                    Some(DrawBlade as usize)
                 } else {
                     opt.prefs.assign(self.row, key as u8)
                 };
@@ -1118,10 +1118,10 @@ mod tests {
     #[test]
     fn old_bindings_keep_their_keys_and_never_steal_a_counter() {
         let mut p = Prefs::default();
-        assert_eq!(p.label(Counter), "E");
+        assert_eq!(p.label(DrawBlade), "E");
         let mut mouse = ButtonInput::default();
         mouse.press(MouseButton::Back);
-        assert!(p.read(Counter, &default(), &mouse, true));
+        assert!(p.read(DrawBlade, &default(), &mouse, true));
         let index = |name| BINDS.iter().position(|&(_, s)| s == name).unwrap() as u8;
         p.keys[Swap as usize] = index("E");
         p.keys[Fire as usize] = index("MB4");
@@ -1130,19 +1130,19 @@ mod tests {
         let old: Prefs = serde_json::from_str(&legacy).unwrap();
         assert!(old.valid());
         assert_eq!(old.label(Swap), "E");
-        assert_ne!(old.label(Counter), "E");
+        assert_ne!(old.label(DrawBlade), "E");
         assert!(old.read(Fire, &default(), &mouse, true));
-        assert!(!old.read(Counter, &default(), &mouse, true));
+        assert!(!old.read(DrawBlade, &default(), &mouse, true));
         assert_eq!(serde_json::to_string(&old).unwrap(), legacy);
     }
     #[test]
     fn remap_swap_save_and_reset_include_the_counter() {
         let mut p = Prefs::default();
-        let other = p.assign(Counter as usize, p.key(Dash)).unwrap();
+        let other = p.assign(DrawBlade as usize, p.key(Dash)).unwrap();
         assert_eq!(other, Dash as usize);
-        p.swap_keys(Counter as usize, other);
-        assert_eq!((p.label(Counter), p.label(Dash)), ("LSHIFT", "E"));
-        assert!(!p.mb4_parry());
+        p.swap_keys(DrawBlade as usize, other);
+        assert_eq!((p.label(DrawBlade), p.label(Dash)), ("LSHIFT", "E"));
+        assert!(!p.mb4_draw());
         assert!(p.valid());
         let reload = serde_json::from_str::<Prefs>(&serde_json::to_string(&p).unwrap()).unwrap();
         assert_eq!(reload, p);
@@ -1356,7 +1356,10 @@ mod armory_tests {
     #[test]
     fn old_defaults_gain_reload_without_turning_a_later_swap_back_into_retry() {
         let fresh = Prefs::default();
-        assert_eq!(Keys.value(Counter as usize, &Options::default()), "E / MB4");
+        assert_eq!(
+            Keys.value(DrawBlade as usize, &Options::default()),
+            "E / MB4"
+        );
         assert_eq!(
             [Hook, Ability, Reload, Retry].map(|a| fresh.label(a)),
             ["F", "RMB", "R", "BKSP"]
@@ -1391,14 +1394,14 @@ mod armory_tests {
             ..default()
         };
         p.keys[Retry as usize] = R;
-        assert_eq!((p.label(Hook), p.label(Counter)), ("E", "F"));
+        assert_eq!((p.label(Hook), p.label(DrawBlade)), ("E", "F"));
         assert_bijection(p);
         p.keys[Retry as usize] = 14;
         p.keys[Dash as usize] = R;
         p.keys[Fire as usize] = RMB;
         p.counter_key = Some(F);
         assert_eq!(
-            [Retry, Dash, Fire, Hook, Counter].map(|a| p.label(a)),
+            [Retry, Dash, Fire, Hook, DrawBlade].map(|a| p.label(a)),
             ["G", "R", "RMB", "E", "F"]
         );
         assert_ne!(p.label(Ability), "RMB");
@@ -1430,7 +1433,7 @@ mod armory_tests {
             (o.prefs.label(Ability), o.prefs.label(Reload)),
             ("R", "RMB")
         );
-        assert!(o.prefs.mb4_parry());
+        assert!(o.prefs.mb4_draw());
         assert_bijection(o.prefs);
     }
     #[test]
@@ -1527,8 +1530,8 @@ mod armory_tests {
             d.take(&default(), &left, Some(Vec2::new(x, 207.)), &mut o);
             assert!(!d.editing());
             assert_eq!(o.prefs.label(Hook), if confirm { "MB4" } else { "F" });
-            assert_eq!(o.prefs.label(Counter), "E");
-            assert_eq!(o.prefs.mb4_parry(), !confirm);
+            assert_eq!(o.prefs.label(DrawBlade), "E");
+            assert_eq!(o.prefs.mb4_draw(), !confirm);
             assert_bijection(o.prefs);
         }
         d.take(&default(), &left, cell, &mut o);

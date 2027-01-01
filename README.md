@@ -8,7 +8,7 @@
   <a href="#releases">Releases</a>
 </p>
 
-Jade is a first-person shooter built in Rust and Bevy. In **Nightfall · The Heron Line**, you have three stations to cross before the last train leaves. The mechanical herons wait for your first shot. Take a look around while it’s quiet.
+Jade is a first-person shooter built in Rust and Bevy. In **Nightfall · The Heron Line**, you have three stations to cross before the last train leaves. The mechanical herons wait for your first attack. Take a look around while it’s quiet.
 
 **Nightfall Preview opens by default.** Try eight weapons against 16 machines in Practice, or start a run through the stations.
 
@@ -28,7 +28,7 @@ cargo run
 
 Already have a checkout? On `master`, run `git pull --ff-only` to get the latest changes, then `cargo run`. Cargo builds the source on your computer. For an optimized build, use `cargo run --release --locked`.
 
-Choose **New run** to start at Boiler Floor. For a quick fight, press **F3** at the title, then **1** and **Enter** to face Stilt’s crew. Fire to wake the station.
+Choose **New run** to start at Boiler Floor. For a quick fight, press **F3** at the title, then **1** and **Enter** to face Stilt’s crew. Swing the sword to wake the station.
 
 Combat has rapid flashes and camera movement. Press **V** at the title for **Low Motion**. **F2** opens settings and **F5** lets you remap controls.
 
@@ -39,20 +39,21 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | Action | Default control |
 | --- | --- |
 | Move and aim | WASD and mouse |
-| Fire / weapon ability | Left click / right click |
+| Attack / weapon ability | Left click / right click |
 | Airborne scope | With Trestle, jump first and then hold right click. The ring starts 150 ms after takeoff. Holding aim before the jump keeps normal speed. |
 | Reload | R. Switch weapons to cancel. |
-| Switch weapons | 1–8 or scroll. Tap Q for the last gun or hold Q for the wheel. |
-| Parry | E or the rear mouse thumb button |
+| Switch weapons | 1–8 or scroll. Tap Q for the last weapon or hold Q for the wheel. |
+| Draw Shrike | 1, E or the rear mouse thumb button |
+| Parry | With Shrike drawn, tap right click as the bolt reaches you. |
 | Jump / slide | Tap Space twice to double jump. Left Ctrl slides. Jump out of a slide and tap as you land to carry speed. |
 | Dash / wall slide | Left Shift dashes on the ground or in the air. Steer into a wall while falling to slide, then dash to kick away. |
 | Grapple | F. Aim at a machine or the scenery. |
 
-Parry a bolt to regain health. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Press **2** to spread nine pellets across a group. Right click spends both shells on a tighter shot. Press **7** and hold right click for Trestle’s 3× scope. Let go to lower it, or keep holding through the bolt cycle to aim again. Stop and let the sight close for an accurate shot.
+You start with **Shrike**. Hold left click to link a downward cut into a rising cut. Tap right click to interrupt a swing and parry a bolt for health. The Kestrel revolver is on **8**. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Press **2** to spread nine pellets across a group. Right click spends both shells on a tighter shot. Press **7** and hold right click for Trestle’s 3× scope. Let go to lower it, or keep holding through the bolt cycle to aim again. Stop and let the sight close for an accurate shot.
 
 **Watch the reload.** Fire one shot with **7**, then press **R**. The magazine coming out has two brass marks. The full one going in has three. Try **6** to see Sawbill’s wheel brake, come off the axle and turn in the glove.
 
-**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Shoot once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap **E** to send the shot back. The [field guide](docs/Preview.md) covers each crew and all eight reloads.
+**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Swing once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap right click with Shrike to send the shot back. The [field guide](docs/Preview.md) covers each crew and all eight reloads.
 
 ## Other ways to play
 

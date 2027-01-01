@@ -252,7 +252,7 @@ impl Fight {
         if self.drill || self.supply.paid {
             return;
         }
-        let i = self.weapon_slot();
+        let i = self.ammo_recipient();
         let s = &mut self.supply;
         let reward = CLIP[i].div_ceil(2);
         // A dodge can overfill the chamber by half a magazine. Never throw
@@ -321,6 +321,7 @@ impl Fight {
             return;
         }
         let i = self.weapon_slot();
+        let feed = self.ammo_recipient();
         let s = &mut self.supply;
         s.age += DT;
         s.ammo_age += DT;
@@ -344,14 +345,14 @@ impl Fight {
             }
             let mut add = 0;
             // Each crate feeds the held gun and the driest other magazine.
-            let needy = (0..8)
-                .filter(|&j| j != i)
+            let needy = (0..SHRIKE)
+                .filter(|&j| j != feed)
                 .min_by_key(|&j| {
                     u16::from(s.mag[j] + if s.limited { s.reserve[j] } else { 0 }) * 100
                         / u16::from(CLIP[j])
                 })
                 .unwrap();
-            for j in [i, needy] {
+            for j in [feed, needy] {
                 let left = CLIP[j].saturating_sub(s.mag[j]);
                 s.mag[j] += left;
                 add += left;
@@ -369,6 +370,10 @@ impl Fight {
                 self.cues.push(Cue::Pickup);
                 self.fx.return_energy(pos + Vec3::Z * 0.75);
             }
+        }
+        if i == SHRIKE {
+            s.cancel();
+            return;
         }
         if s.loading > 0 {
             s.loading -= 1;
@@ -580,7 +585,7 @@ mod tests {
     fn every_magazine_obeys_reserve_reload_and_swap_cancel() {
         let (m, _, p) = run();
         let eye = p.extend(crate::EYE_OFFSET);
-        for i in 0..8 {
+        for i in 0..SHRIKE {
             let mut f = Fight::default();
             f.rack.mounted = i;
             f.rack.draw = i;
@@ -643,7 +648,8 @@ mod tests {
                 f.shots
                     .push(bolt((p + Vec2::X * 10.).extend(crate::EYE_OFFSET)));
             }
-            f.supply.alt = i != 6;
+            f.supply.alt = i < 6;
+            f.guard.input(i == SHRIKE, i == SHRIKE);
             f.supply.aim_held = i == 6;
             f.tick(&m, &mut p, player());
             assert!(f.rack.line.is_none());
@@ -673,9 +679,11 @@ mod tests {
                 }
                 4 => assert!(f.shots.is_empty() && f.supply.alt_cool[4] > 1.),
                 6 => assert!(f.scoped()),
-                7 => {
-                    f.tick(&m, &mut p, player());
-                    assert!(p.x < SPAWN.x);
+                SHRIKE => {
+                    assert!(f.guard.open > 0 && f.guard.cooldown > 0);
+                    assert_eq!(f.guard.attempts, 1);
+                    assert_eq!(f.supply.mag, CLIP);
+                    assert_eq!(p, SPAWN);
                 }
                 _ => unreachable!(),
             }

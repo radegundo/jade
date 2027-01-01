@@ -337,8 +337,10 @@ impl Fight {
             return;
         };
         self.hunt.passes = traffic::reserve(self, paths);
-        let heard = self.serial != self.hunt.noise;
-        self.hunt.noise = self.serial;
+        // The sword wakes listeners without inflating the gun accuracy count.
+        let noise = self.serial.wrapping_add(self.sword.swings);
+        let heard = noise != self.hunt.noise;
+        self.hunt.noise = noise;
         // Every listener receives the same previous-tick snapshot, regardless of slot order.
         self.hunt.calls = sense::relay(self, map);
         for i in 0..3 {

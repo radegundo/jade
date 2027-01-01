@@ -52,7 +52,7 @@ Hold **F1** to read the directions. If a guard wakes, the route mark returns whe
 
 ## Attack and switch
 
-Left click attacks. Shrike starts low in both hands. The first cut comes down from the right shoulder and finishes to the left. A parry interrupts the cut at its current angle. Watch the hilt kick back on a catch and carry the bolt away. Hold to alternate the downward and rising strokes. You can attack in the air or while pulling yourself toward a machine. Use **1–8** or scroll to switch. Tap **Q** to return to the last weapon. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current weapon. Escape cancels.
+Left click attacks. Shrike starts low in both hands. The first cut comes down from the right shoulder and finishes to the left. A parry interrupts the cut at its current angle. Watch the hilt kick back on a catch and carry the bolt away. Hold left click to link a rising cut from the low finish. Wait for the blade to settle and the next cut comes from the right shoulder again. The left hand releases the grip for a hook and returns when the line winds in. You can attack in the air or while pulling yourself toward a machine. Use **1–8** or scroll to switch. Tap **Q** to return to the last weapon. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current weapon. Escape cancels.
 
 | Slot | Weapon | Right click |
 | --- | --- | --- |
@@ -71,9 +71,19 @@ Stop and let the sight close for a precise shot. The gap widens when you run, sl
 
 Grapnel fires nine pellets. One stays on the crosshair. Each pellet leaves a short-lived chip where it hits a solid surface. The others spread up, down and sideways. A wide shot can catch two machines. Hold your fire until a flank clears cover, or use the two-shell choke to put the pattern through a narrow opening. Only the centre pellet can trigger a shotgun jump.
 
+## Trick shots
+
 **Brass Choir.** Fire Grapnel, tap **R** and watch the breech. Aim at a machine as the hulls leave the gun. Switch to **8** and shoot a flying hull to send nine pellets back toward that spot. For two fans, start with right click to spend both shells. Switch to **7** as the hulls rise, hold the scope and shoot when they cross. Switching too early cancels ejection.
 
 **Last Stop.** Face a bolt with Shrike drawn. Tap right click as the wings close, press **8** immediately and shoot the bright tip of the returning bolt. The return punches through the first two machines in its original path. Kestrel, Riveter, Dynamo and Trestle can all make the shot. If you miss, the bolt continues normally and you keep the repair.
+
+**Encore.** Shoot the hot core that rises out of an overkill. The first fragment heads for the nearest exposed machine within 37 units. Eleven more fan out around the room. They can pierce several enemies, but a wall stops them. If a second machine throws a core, shoot that one too. Let it land and the chain ends. Use the same four guns as Last Stop.
+
+Try it at Boiler Floor. Stay at the start, fire Kestrel once at the middle bird, then right click with a full Grapnel. Switch back to Kestrel and raise the sight just above the wreck. You have about a second and a half in open space. A low ceiling changes the arc.
+
+A killing shot with power to spare triggers an **overkill**. Grapnel deals one hit for each group of up to three pellets that strikes a given machine. Nine pellets finish a fresh three-hit bird cleanly. The same load on a wounded bird leaves a hit to spare. A close sword cut can also do it.
+
+The screen turns red for a brief beat. The outline shows the machine, then the holes appear in order or a cut runs across it. Turning away releases the picture. **Low Motion** or turning off **Flashes** skips the red screen. The core stays playable.
 
 ## Watch the reload
 

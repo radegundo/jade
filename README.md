@@ -12,9 +12,9 @@ Jade is a first-person shooter built in Rust and Bevy. In **Nightfall · The Her
 
 **Nightfall Preview opens by default.** Try eight weapons against 16 machines in Practice, or start a run through the stations.
 
-| Stilt’s crew at Boiler Floor | Trestle’s 3× scope |
+| Shrike at Boiler Floor | Encore on the far platform |
 | --- | --- |
-| ![Three machines on the platform under a red moon](docs/preview-hunt.png) | ![Stilt framed in the rifle sight against the tracks](docs/preview-scope.png) |
+| ![Two hands on Shrike, facing the Surveyor under the red moon](docs/preview-shrike.png) | ![Fragments from a shot core striking a machine during a red impact frame](docs/preview-encore.png) |
 
 ## Play
 
@@ -40,7 +40,7 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | --- | --- |
 | Move and aim | WASD and mouse |
 | Attack / weapon ability | Left click / right click |
-| Airborne scope | With Trestle, jump first and then hold right click. The ring starts 150 ms after takeoff. Holding aim before the jump keeps normal speed. |
+| Airborne scope | With Trestle, jump first and then hold right click. The ring can start 150 ms after takeoff. Holding aim before the jump keeps normal speed. |
 | Reload | R. Switch weapons to cancel. |
 | Switch weapons | 1–8 or scroll. Tap Q for the last weapon or hold Q for the wheel. |
 | Draw Shrike | 1, E or the rear mouse thumb button |
@@ -49,11 +49,23 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | Dash / wall slide | Left Shift dashes on the ground or in the air. Steer into a wall while falling to slide, then dash to kick away. |
 | Grapple | F. Aim at a machine or the scenery. |
 
-You start with **Shrike**. Hold left click to link a downward cut into a rising cut. Tap right click to interrupt a swing and parry a bolt for health. The Kestrel revolver is on **8**. Dodge just before impact to get ammunition back. Green marks a repair, yellow marks an ammo gain and red means damage. Press **2** to spread nine pellets across a group. Right click spends both shells on a tighter shot. Press **7** and hold right click for Trestle’s 3× scope. Let go to lower it, or keep holding through the bolt cycle to aim again. Stop and let the sight close for an accurate shot.
+**Shrike** starts low in both hands. Hold left click to follow the downward cut with a rising one. Right click turns either cut into a parry. Watch the hilt kick back as it catches the bolt. The left hand lets go when you fire the hook.
+
+A parry repairs you. A close dodge restores ammunition. Green marks a repair, yellow marks an ammo gain and red means damage.
+
+### Three shots to try
+
+| Trick | How to land it |
+| --- | --- |
+| Brass Choir | Fire Grapnel (**2**), reload and watch for the empty hull. Switch to Kestrel (**8**) and shoot the brass in the air. |
+| Last Stop | Parry with Shrike, draw Kestrel and shoot the returning bolt. It can punch through two machines. |
+| Encore | From the starting line at Boiler Floor, shoot the middle bird once with Kestrel. Switch to Grapnel and right click. Draw Kestrel again and hit the hot core as it rises out of the wreck. |
+
+The [field guide](docs/Preview.md#trick-shots) covers the double ejection, the return window and how to chain Encore.
 
 **Watch the reload.** Fire one shot with **7**, then press **R**. The magazine coming out has two brass marks. The full one going in has three. Try **6** to see Sawbill’s wheel brake, come off the axle and turn in the glove.
 
-**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Swing once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap right click with Shrike to send the shot back. The [field guide](docs/Preview.md) covers each crew and all eight reloads.
+**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Swing once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap right click with Shrike to send the shot back. The [field guide](docs/Preview.md) covers each crew and all seven gun reloads.
 
 ## Other ways to play
 

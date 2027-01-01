@@ -600,6 +600,9 @@ mod tests {
             assert!(g.pos.len() < 165_000, "{name}: {}", g.pos.len());
             let field = planned_field(i + 4);
             assert!(field.1.is_finite());
+            let actual = ground_light::bake(&map, &g, moon(room).xy());
+            assert_eq!(field.1, actual.1);
+            assert_eq!(field.0.data, actual.0.data, "{name}");
         }
     }
 }

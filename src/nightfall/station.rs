@@ -48,6 +48,15 @@ pub(super) fn build(
     if let Some(i) = room.filter(|i| *i < episode::CHAPTERS.len()) {
         fields.prepare((i + 1) % episode::CHAPTERS.len());
     }
+    #[cfg(feature = "preview")]
+    if let Some(i) = room
+        && f.express().is_some()
+        && i + 1 < PLANS_TOTAL
+    {
+        // Only the through service continues into a neighbouring yard.
+        // Bake its larger light field while the current crew is active.
+        fields.prepare(i + 1);
+    }
     cmds.spawn((
         Station,
         Mesh3d(meshes.add(landscape(room).mesh())),

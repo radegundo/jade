@@ -23,6 +23,7 @@ pub(super) enum Part {
     #[cfg(test)]
     Seal,
     BurstRay(usize),
+    Dent(usize),
     Runner(usize),
     Skid(usize, f32),
     Twin(usize, f32),
@@ -218,6 +219,10 @@ pub(super) fn setup(
     let pulse = meshes.add(band(MOON).mesh());
     let faces = [false, true].map(|w| meshes.add(relay_plate(w).mesh()));
     let dormant = meshes.add(signal_eye().mesh());
+    let chip = meshes.add(marks::mesh());
+    for i in 0..marks::CAPACITY {
+        cmds.spawn((Part::Dent(i), opaque(chip.clone())));
+    }
     for i in 0..tool::PELLETS - 1 {
         cmds.spawn((Part::BurstRay(i), opaque(mint.clone())));
     }
@@ -1061,6 +1066,14 @@ pub(super) fn animate(
             Part::Jacket(s) => jacket_pose(f.mechanism_age(), s, wp.action),
             #[cfg(test)]
             Part::Seal => pose(Vec3::new(0., 0., 129. + wp.slide * 6.), Quat::IDENTITY, 1.),
+            Part::Dent(i) => {
+                let dent = f
+                    .marks
+                    .pose(i)
+                    .filter(|p| p.translation.distance_squared(eye) >= 0.6 * 0.6);
+                visible = dent.is_some();
+                dent.unwrap_or_default()
+            }
             Part::BurstRay(i) => {
                 let b = f.wings[i];
                 let age = f.fire_age;

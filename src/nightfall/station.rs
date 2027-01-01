@@ -110,7 +110,7 @@ fn plans() -> &'static [SaveMap; 4] {
 /// The workshop renames a map on save or preview. Match the fixed scenery
 /// to the actual floor plan, independently of campaign identity and rules.
 /// A moved wall, opening or prop makes the stock trim unsafe to place.
-fn dressing(map: &Map) -> Option<usize> {
+pub(super) fn dressing(map: &Map) -> Option<usize> {
     let edges = |a: &[LineDef], b: &[SaveLine]| {
         a.len() == b.len()
             && a.iter().zip(b).all(|(w, r)| {
@@ -455,6 +455,24 @@ fn cover(g: &mut Geo, v: &[Vec2], z0: f32, z1: f32, over: bool) {
         }
     }
 }
+// Mesh generation and pellet impacts must agree on which collision
+// planes have real faces. Leave outdoor sky and invisible rails unpainted.
+pub(super) fn has_roof(room: Option<usize>, span_y: f32) -> bool {
+    room.is_none() || span_y < 15. || room == Some(1)
+}
+
+pub(super) fn open_side(room: Option<usize>, a: Vec2, b: Vec2) -> bool {
+    if room == Some(0) {
+        a.y == b.y && a.y == 84. || a.x == b.x && a.x == 102.
+    } else if room == Some(3) {
+        (a.y == b.y && a.y == 105.) || (a.x == b.x && (a.x == 114. || a.x == 108.))
+    } else if room == Some(2) {
+        a.y == b.y && (a.y < 29. || a.y > 70.) || a.x == b.x && a.x == 150.
+    } else {
+        false
+    }
+}
+
 fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
     for s in &map.sectors {
         let v = plan(map, &s.walls);
@@ -463,9 +481,9 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
         let min = v.iter().copied().reduce(Vec2::min).unwrap();
         let max = v.iter().copied().reduce(Vec2::max).unwrap();
         let enclosed = room.is_none() || max.y - min.y < 15.;
-        let portico = room == Some(1);
+        let roof = has_roof(room, max.y - min.y);
         cap(g, &v, lo, if enclosed { SHADE } else { DECK });
-        if enclosed || portico {
+        if roof {
             cap(g, &v, hi, BLACK);
         }
         for e in &s.walls {
@@ -479,16 +497,7 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
                 }
                 continue;
             }
-            let outside = if room == Some(0) {
-                a.y == b.y && a.y == 84. || a.x == b.x && a.x == 102.
-            } else if room == Some(3) {
-                (a.y == b.y && a.y == 105.) || (a.x == b.x && (a.x == 114. || a.x == 108.))
-            } else if room == Some(2) {
-                a.y == b.y && (a.y < 29. || a.y > 70.) || a.x == b.x && a.x == 150.
-            } else {
-                false
-            };
-            if outside {
+            if open_side(room, a, b) {
                 let exit = room == Some(2)
                     && a.x == 150.
                     && b.x == 150.
@@ -518,7 +527,7 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
                 wall(g, l + d, r + d, lo + h * 0.12, lo + h * 0.92, shade);
                 let w = l.distance(r);
                 let inlay = d * 2.;
-                if portico || enclosed {
+                if roof {
                     for k in 0..3 {
                         let off = u * w * (0.13 + 0.275 * k as f32);
                         wall(

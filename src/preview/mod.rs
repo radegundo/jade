@@ -28,6 +28,7 @@ mod impact;
 #[path = "../nightfall/light.rs"]
 mod light;
 mod lintel;
+mod marks;
 mod metal;
 mod paths;
 #[path = "../nightfall/player.rs"]
@@ -155,6 +156,7 @@ pub(super) struct Fight {
     want: bool,
     swap_age: f32,
     wings: [Vec3; tool::PELLETS - 1],
+    marks: marks::Marks,
     pellet_walls: [bool; tool::PELLETS],
     lane_start: [f32; 3],
     lane_side: [f32; 3],
@@ -227,6 +229,7 @@ impl Default for Fight {
             want: false,
             swap_age: 10.,
             wings: [Vec3::ZERO; tool::PELLETS - 1],
+            marks: marks::Marks::default(),
             pellet_walls: [false; tool::PELLETS],
             lane_start: [0.; 3],
             lane_side: [1.; 3],
@@ -379,6 +382,7 @@ impl Fight {
         self.age += DT;
         self.fire_age += DT;
         self.chamber();
+        self.marks.tick();
         let cooling = self.rack.hook_cool > 0.;
         self.rack.tick();
         if cooling && self.rack.hook_cool == 0. && !self.ended() {

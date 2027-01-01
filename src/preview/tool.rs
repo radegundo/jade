@@ -118,6 +118,7 @@ impl Fight {
         let mut wall_sparks = 0;
         for (j, &(x, y)) in CONE[..count].iter().enumerate() {
             let ray = (aim + (side * x + up * y) * spread).normalize_or_zero();
+            let mut from = p;
             let (point, victim, wall) = if let Some(point) = barrel_block {
                 (point, None, true)
             } else {
@@ -126,6 +127,7 @@ impl Fight {
                 // still encounter cover on its way to the reticle contact.
                 match trace::surface(map, self.muzzle, reticle.0) {
                     Some(t) => {
+                        from = self.muzzle;
                         if j == 0 && reticle.1.is_some() {
                             self.rack.obstructed = true;
                         }
@@ -148,6 +150,9 @@ impl Fight {
                 hits[j] = Some((i, d, point, seed));
             } else if wall {
                 self.pellet_walls[j] = true;
+                if self.burst && (j == 0 || barrel_block.is_none()) {
+                    self.marks.impact(map, from, point, seed);
+                }
                 // Wall marks keep every contact. Limit spark bursts to the
                 // old budget so fragments don't evict the entire FX pool.
                 if wall_sparks < 3 {

@@ -3,6 +3,9 @@
 //! The skyline, train sidings and signal boxes sit beyond the collision line.
 use super::{geo::*, *};
 #[cfg(feature = "preview")]
+#[path = "../preview/contact_wire.rs"]
+pub(super) mod contact_wire;
+#[cfg(feature = "preview")]
 #[path = "../preview/yards.rs"]
 mod yards;
 use crate::{
@@ -514,6 +517,10 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
         cap(g, &v, lo, if enclosed { SHADE } else { DECK });
         if roof {
             cap(g, &v, hi, BLACK);
+        }
+        #[cfg(feature = "preview")]
+        if !roof {
+            contact_wire::build(g, &v, hi);
         }
         for e in &s.walls {
             let a = map.vertices[e.start_idx];

@@ -24,14 +24,25 @@ impl Rack {
 }
 
 impl Fight {
-    fn cast_line(&mut self, map: &Map, eye: Vec3, aim: Vec3, muzzle: Vec3) {
-        if trace::surface(map, eye, muzzle).is_some() {
-            self.rack.cool(20. * DT);
-            return;
-        }
+    // The reticle and the cast must agree, including the wrist sweep.
+    fn hook_ray(
+        &self,
+        map: &Map,
+        eye: Vec3,
+        aim: Vec3,
+        muzzle: Vec3,
+    ) -> (Vec3, Option<usize>, bool) {
         let (mut end, hit, wall) = self.trace_round(map, eye, aim, REACH);
         let mut catch = hit.map(|(i, _)| i);
-        let mut solid = (wall || catch.is_some()) && eye.distance(end) >= 2.5;
+        let mut solid = catch.is_some() || wall && marks::solid_face(map, end, aim);
+        if wall
+            && !solid
+            && let Some(wire) = station::contact_wire::nearest(map, eye, end, REACH)
+        {
+            end = wire;
+            solid = true;
+        }
+        solid &= eye.distance(end) >= 2.5;
         // A left-hand graze may shorten the cast but cannot substitute a
         // different anchor for the crosshair. Leave the hit face itself out.
         if let Some(t) = trace::surface(map, muzzle, end.lerp(muzzle, 0.0005)) {
@@ -39,6 +50,40 @@ impl Fight {
             catch = None;
             solid = false;
         }
+        (end, catch, solid)
+    }
+
+    pub(in super::super) fn sight_hook(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
+        self.rack.anchor_sight = None;
+        if self.drill
+            || self.swap_age < tool::LOCK
+            || self.rack.hook_cool > 1e-5
+            || self.rack.line.is_some()
+            || aim.z < 0.09
+        {
+            return;
+        }
+        let hand = Transform::from_translation(eye).looking_to(aim, Vec3::Z);
+        let muzzle = hand.transform_point(wrist::port(0.));
+        if trace::surface(map, eye, muzzle).is_some() {
+            return;
+        }
+        let (point, _, solid) = self.hook_ray(map, eye, aim, muzzle);
+        if solid {
+            let offset = point - eye;
+            let right = aim.cross(Vec3::Z).normalize_or_zero();
+            let up = right.cross(aim);
+            self.rack.anchor_sight =
+                Some(Vec2::new(offset.dot(right), -offset.dot(up)) / offset.dot(aim).max(0.01));
+        }
+    }
+
+    fn cast_line(&mut self, map: &Map, eye: Vec3, aim: Vec3, muzzle: Vec3) {
+        if trace::surface(map, eye, muzzle).is_some() {
+            self.rack.cool(20. * DT);
+            return;
+        }
+        let (end, catch, solid) = self.hook_ray(map, eye, aim, muzzle);
         let range = eye.distance(end);
         self.rack.line = Some(Line {
             end,
@@ -245,6 +290,56 @@ mod tests {
             }
         }
         panic!("no catch on a clear lane");
+    }
+
+    #[test]
+    fn freight_sight_and_hook_agree_on_wires_but_ignore_the_empty_sky() {
+        let (map, mut f) = episode::level("nf_freight", 0.).unwrap();
+        let eye = f.player_eye(&map, SPAWN, crate::EYE_OFFSET);
+        f.swap_age = 1.;
+        for (x, expected) in [(71., None), (75.7, Some(75.)), (67.3, Some(67.))] {
+            let aim = (Vec3::new(x, 50., 16.) - eye).normalize();
+            let hand = Transform::from_translation(eye).looking_to(aim, Vec3::Z);
+            let muzzle = hand.transform_point(wrist::port(0.));
+            f.sight_hook(&map, eye, aim);
+            let sight = f.rack.anchor_sight;
+            assert_eq!(sight.is_some(), expected.is_some());
+            f.cast_line(&map, eye, aim, muzzle);
+            let line = f.rack.line.take().unwrap();
+            assert_eq!(line.solid, expected.is_some());
+            if let Some(wire) = expected {
+                assert_eq!(line.end, Vec3::new(wire, 50., 16.));
+                let offset = sight.unwrap();
+                assert!(offset.is_finite() && offset.length() < 0.073);
+                let right = aim.cross(Vec3::Z).normalize();
+                let ray = (aim + right * offset.x - right.cross(aim) * offset.y).normalize();
+                assert!(ray.distance((line.end - eye).normalize()) < 0.0001);
+            }
+        }
+        f.rack.cool(PULL_WAIT);
+        f.sight_hook(&map, eye, Vec3::new(25., 0., 14.4).normalize());
+        assert!(f.rack.anchor_sight.is_none());
+    }
+
+    #[test]
+    fn a_throw_between_wires_gives_neither_lift_nor_a_full_spool_delay() {
+        let (map, mut f) = episode::level("nf_freight", 0.).unwrap();
+        let mut p = SPAWN;
+        let c = Control {
+            front: Vec2::X,
+            pitch: 14.4 / 21.,
+            eye: crate::EYE_OFFSET,
+            ..default()
+        };
+        f.swap_age = 1.;
+        f.rack.hook_requested = true;
+        for _ in 0..28 {
+            f.tick(&map, &mut p, c);
+            assert!(!f.cues.contains(&Cue::CatchLine));
+            assert_eq!(f.flight.height, 0.);
+            assert_eq!(p, SPAWN);
+        }
+        assert!(!f.rack.casting() && f.rack.hook_cool > 0. && f.rack.hook_cool < MISS_WAIT);
     }
 
     #[test]

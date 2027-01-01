@@ -50,6 +50,7 @@ pub(super) struct Rack {
     pub obstructed: bool,
     pub previous: Option<usize>,
     pub hook_requested: bool,
+    pub anchor_sight: Option<Vec2>,
     pub hook_cool: f32,
     pub hook_span: f32,
     pub line: Option<Line>,

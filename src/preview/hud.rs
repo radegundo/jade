@@ -1764,6 +1764,18 @@ pub(super) fn paint(
         }
         if !scoped {
             d.aim(&f, opt.calm);
+            // Two copper prongs point at the actual catch, including
+            // the small correction onto a nearby overhead wire.
+            if let Some(offset) = f.rack.anchor_sight {
+                let lens = H as f32 * 0.5 / (0.5 * vfx::camera_fov(&f, &opt)).tan();
+                let p = (offset * lens).round().as_ivec2() + IVec2::new(319, 179);
+                for side in [-1, 1] {
+                    let x = p.x + side * 4;
+                    d.rect(x - 1, p.y - 8, 4, 5, BLACK);
+                    d.rect(x, p.y - 7, 2, 3, press::HONEY);
+                    d.rect(x - side * 2, p.y - 5, 2, 1, BONE);
+                }
+            }
         }
         d.direction(&f, front, opt.calm);
         if !scoped {

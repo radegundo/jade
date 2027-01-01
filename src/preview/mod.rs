@@ -490,6 +490,7 @@ impl Fight {
         self.ordnance(map, eye);
         self.triggers(map, eye, c);
         self.sight_brass(map, eye, aim);
+        self.sight_hook(map, eye, aim);
         self.trigger = false;
         self.aimed_trigger = None;
         // A self-inflicted loss resolves before an incoming bolt. Defer

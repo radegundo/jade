@@ -63,6 +63,10 @@ fn edge_normal(map: &Map, p: Vec2, w: &LineDef) -> Option<Vec3> {
         .then_some(normal.extend(0.))
 }
 
+pub(super) fn solid_face(map: &Map, p: Vec3, view: Vec3) -> bool {
+    plane(map, p, view).is_some()
+}
+
 fn plane(map: &Map, p: Vec3, view: Vec3) -> Option<(Vec3, f32)> {
     let room = station::dressing(map);
     let mut result = None;

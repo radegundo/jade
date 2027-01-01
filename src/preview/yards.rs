@@ -23,7 +23,7 @@ pub(super) fn exposed(i: usize, a: Vec2, b: Vec2) -> bool {
 
 // Both passes walk the convex court's own edges. A cut corner must never
 // leave an unsupported rail outside the map.
-fn cuts(v: &[Vec2], u: Vec2, across: f32) -> Option<(Vec2, Vec2)> {
+pub(super) fn cuts(v: &[Vec2], u: Vec2, across: f32) -> Option<(Vec2, Vec2)> {
     let axis = u.perp();
     let mut lo = f32::INFINITY;
     let mut hi = f32::NEG_INFINITY;

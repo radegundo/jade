@@ -220,6 +220,7 @@ pub(super) struct Fight {
     shell_origin: [Vec3; 3],
     locked: bool,
     trigger: bool,
+    aimed_trigger: Option<Vec3>,
     jump: bool,
 }
 impl Default for Fight {
@@ -294,6 +295,7 @@ impl Default for Fight {
             shell_origin: [Vec3::ZERO; 3],
             locked: false,
             trigger: false,
+            aimed_trigger: None,
             jump: false,
         }
     }
@@ -471,6 +473,7 @@ impl Fight {
         self.ordnance(map, eye);
         self.triggers(map, eye, c);
         self.trigger = false;
+        self.aimed_trigger = None;
         // A self-inflicted loss resolves before an incoming bolt. Defer
         // clearing ordnance until the projectile iterator has completed.
         if self.hull == 0 {
@@ -869,6 +872,7 @@ pub(super) fn play(
                 f.paused = true;
                 f.locked = true;
                 f.trigger = false;
+                f.aimed_trigger = None;
                 f.jump = false;
                 f.slide.grip(false);
                 f.flight.interrupt();
@@ -1105,6 +1109,7 @@ pub(super) fn play(
     if f.paused || resume || reset || !focused {
         f.locked = true;
         f.trigger = false;
+        f.aimed_trigger = None;
         f.jump = false;
         f.slide.grip(false);
         f.flight.interrupt();
@@ -1117,6 +1122,7 @@ pub(super) fn play(
         // Release is still an input-capture frame. Held fire will need a fresh press.
         f.locked = true;
         f.trigger = false;
+        f.aimed_trigger = None;
         f.jump = false;
         f.slide.grip(false);
         f.flight.interrupt();
@@ -1152,7 +1158,13 @@ pub(super) fn play(
         f.jump |= pressed(Dash);
         f.flight.input(pressed(Jump), pressed(Slide), held(Slide));
         f.slide.grip(held(Dash));
-        f.trigger |= !f.locked && pressed(Fire);
+        if !f.locked && pressed(Fire) {
+            let aim = (player.rotation * Vec3::X)
+                .xy()
+                .extend(view.pitch)
+                .normalize_or_zero();
+            f.press_fire(aim);
+        }
     }
     let front = (player.rotation * Vec3::X).xy();
     let axis = |a, b| f32::from(held(a)) - f32::from(held(b));

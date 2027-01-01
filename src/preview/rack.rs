@@ -180,6 +180,7 @@ impl Fight {
             return;
         }
         self.supply.cancel();
+        self.aimed_trigger = None;
         self.rack.obstructed = false;
         self.release_scope();
         self.rack.draw = next;
@@ -662,6 +663,17 @@ impl Fight {
         movement + 0.032 * loose
     }
 
+    pub(super) fn press_fire(&mut self, aim: Vec3) {
+        if self.trigger {
+            return;
+        }
+        // At 32% speed a render frame can contain no combat step. Keep
+        // the sight sample even if RMB is released before the next tick.
+        // Ammo, obstruction and damage still resolve on the combat clock.
+        self.aimed_trigger = self.scoped().then(|| self.rifle_direction(aim));
+        self.trigger = true;
+    }
+
     fn rifle_direction(&self, aim: Vec3) -> Vec3 {
         let spread = self.rifle_spread();
         if spread == 0. {
@@ -781,7 +793,9 @@ impl Fight {
         self.supply.tight = special && i == 1;
         self.supply.rivet = special && i == 2;
         let round = if i == 6 {
-            self.rifle_direction(aim)
+            self.aimed_trigger
+                .take()
+                .unwrap_or_else(|| self.rifle_direction(aim))
         } else {
             aim
         };

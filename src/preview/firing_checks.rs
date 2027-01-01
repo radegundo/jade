@@ -881,3 +881,34 @@ fn only_trestle_rings_on_a_visible_damaging_socket_hit() {
         assert_eq!(f.hp[0] < 6, !cover);
     }
 }
+
+#[test]
+fn a_scoped_press_retains_its_line_across_a_render_frame_without_a_tick() {
+    let map = boiler();
+    let mut f = armed(TRESTLE);
+    f.supply.braced = supply::SETTLE;
+    f.supply.aim_held = true;
+    f.flight.height = 1.;
+    f.press_fire(Vec3::X);
+    let sample = f.aimed_trigger.unwrap();
+    let mut p = SPAWN;
+    f.advance(0.002, &map, &mut p, forward());
+    assert_eq!(f.serial, 0);
+    f.release_scope();
+    f.press_fire(Vec3::Y);
+    f.advance(
+        0.007,
+        &map,
+        &mut p,
+        Control {
+            front: Vec2::Y,
+            ..forward()
+        },
+    );
+    let eye = f.player_eye(&map, p, crate::EYE_OFFSET);
+    assert!((f.aim_end - eye).normalize().distance(sample) < 0.0001);
+    assert_eq!(f.serial, 1);
+    assert!(f.aimed_trigger.is_none());
+    f.press_fire(Vec3::X);
+    assert!(f.aimed_trigger.is_none());
+}

@@ -202,8 +202,8 @@ pub(super) fn present(f: &Fight, opt: &Options, wp: &mut rig::WeaponPose) {
         }
         6 => {
             let punch = arc(0., 0.028, 0.067, 0.281);
-            let vent = arc(0.081, 0.175, 0.265, 0.52);
-            let close = arc(0.327, 0.463, 0.486, 0.632);
+            let vent = arc(0.081, tool::BOLT_OPEN, 0.265, 0.52);
+            let close = arc(0.327, tool::BOLT_LOCK, 0.486, tool::BOLT_READY);
             (
                 Vec3::new(
                     -0.023 * vent,

@@ -34,6 +34,8 @@ pub(super) enum Cue {
     Return(usize),
     ReturnHit,
     Load(usize),
+    BoltOpen,
+    BoltLock,
     Winch,
     CatchLine,
     HookReady,
@@ -552,6 +554,14 @@ impl Director {
                         p.add(primary, tick, 0.04, gain, f.serial as usize);
                         p.add(layer, tick.saturating_add(1), -0.09, mix, f.serial as usize);
                         plate = false;
+                    }
+                    Cue::BoltOpen => {
+                        p.add(Ratchet, tick, 0.16, 0.72, 0);
+                        p.add(Switch, tick.saturating_add(3), 0.24, 0.34, 0);
+                    }
+                    Cue::BoltLock => {
+                        p.add(Latch, tick, 0.1, 0.85, 0);
+                        p.add(Plate, tick.saturating_add(1), 0.08, 0.27, 0);
                     }
                     Cue::Winch => {
                         p.add(Ratchet, tick, -0.16, 0.87, 0);

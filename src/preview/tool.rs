@@ -5,6 +5,12 @@ pub(super) const LOCK: f32 = 0.32;
 pub(super) const CYCLE: f32 = 0.65;
 pub(super) const PELLETS: usize = 9;
 
+// Trestle motion, the two mechanical stops and the return to glass
+// all run on the same combat clock, including wheel slowdown.
+pub(super) const BOLT_OPEN: f32 = 0.175;
+pub(super) const BOLT_LOCK: f32 = 0.463;
+pub(super) const BOLT_READY: f32 = 0.632;
+
 // Sight-plane slopes, ordered from the centre out. Opposite pairs keep
 // the pattern centred even when the shooter pitches straight down.
 const CONE: [(f32, f32); PELLETS] = [

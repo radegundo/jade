@@ -198,6 +198,40 @@ fn the_offset_barrel_and_its_path_to_the_sight_can_each_hit_a_jamb() {
 }
 
 #[test]
+fn trestle_bolt_sounds_once_at_each_stop_and_yields_to_reload_and_stow() {
+    let m = boiler();
+    let from = eye(39., 29.);
+    for interrupt in [None, Some(TRESTLE), Some(KESTREL)] {
+        let mut f = armed(TRESTLE);
+        f.supply.mag[TRESTLE] -= 1;
+        f.shoot(&m, from, Vec3::X);
+        let mut action = Vec::new();
+        for n in 1..=105 {
+            if n == 33 {
+                match interrupt {
+                    Some(TRESTLE) => f.supply.reload = true,
+                    Some(slot) => f.choose_slot(slot),
+                    None => {}
+                }
+            }
+            f.cues.clear();
+            f.feedback(from);
+            f.supplies(&m, from);
+            for &cue in &f.cues {
+                if matches!(cue, Cue::BoltOpen | Cue::BoltLock) {
+                    action.push((n, cue));
+                }
+            }
+        }
+        let mut expected = vec![(21, Cue::BoltOpen)];
+        if interrupt.is_none() {
+            expected.push((56, Cue::BoltLock));
+        }
+        assert_eq!(action, expected);
+    }
+}
+
+#[test]
 fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
     let map = boiler();
     let mut f = armed(TRESTLE);

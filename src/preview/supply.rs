@@ -405,7 +405,18 @@ impl Fight {
         }
         // Trestle's bolt returns at 632 ms. Keep that action in view,
         // then let a held aim settle before the rifle can fire again.
-        let cycling = self.rack.fired == 6 && self.fire_age < 0.632;
+        let cycling = self.rack.fired == 6 && self.fire_age < tool::BOLT_READY;
+        if cycling && i == 6 && self.rack.draw == 6 && s.loading == 0 && self.swap_age >= tool::LOCK
+        {
+            for (at, cue) in [
+                (tool::BOLT_OPEN, Cue::BoltOpen),
+                (tool::BOLT_LOCK, Cue::BoltLock),
+            ] {
+                if self.fire_age - DT < at && self.fire_age >= at {
+                    self.cues.push(cue);
+                }
+            }
+        }
         if s.aim_held && i == 6 && self.swap_age >= tool::LOCK && s.loading == 0 && !cycling {
             if s.braced == 0. {
                 self.cues.push(Cue::Swap);

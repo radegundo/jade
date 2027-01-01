@@ -1146,6 +1146,8 @@ fn hearing_magazines_and_ammo_rewards_does_not_depend_on_pan() {
     for cue in [
         Cue::Eject,
         Cue::Seat,
+        Cue::BoltOpen,
+        Cue::BoltLock,
         Cue::Loaded,
         Cue::Dry,
         Cue::Pickup,

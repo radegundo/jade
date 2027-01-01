@@ -8,9 +8,9 @@
   <a href="#releases">Releases</a>
 </p>
 
-Jade is a first-person shooter built in Rust and Bevy. In **Nightfall · The Heron Line**, you have three stations to cross before the last train leaves. The mechanical herons wait for your first attack. Take a look around while it’s quiet.
+Jade is a first-person shooter built in Rust and Bevy. Fight your way across a railway run by mechanical herons. Catch a bolt on your blade, hitch a ride on a flying machine or fire into the floor to clear a row of boxcars.
 
-**Nightfall Preview opens by default.** Try eight weapons against 16 machines in Practice, or start a run through the stations.
+**Nightfall Preview opens by default.** Choose **High Line** at the title or press **F7**. Three stations, nine crews, one train to catch.
 
 | Shrike at Boiler Floor | Encore on the far platform |
 | --- | --- |
@@ -28,9 +28,21 @@ cargo run
 
 Already have a checkout? On `master`, run `git pull --ff-only` to get the latest changes, then `cargo run`. Cargo builds the source on your computer. For an optimized build, use `cargo run --release --locked`.
 
-Choose **New run** to start at Boiler Floor. For a quick fight, press **F3** at the title, then **1** and **Enter** to face Stilt’s crew. Swing the sword to wake the station.
+Choose **New run** for the original route from Boiler Floor. For a quick fight, press **F3**, then **1** and **Enter** to face Stilt’s crew. Swing the sword to wake the station.
 
 Combat has rapid flashes and camera movement. Press **V** at the title for **Low Motion**. **F2** opens settings and **F5** lets you remap controls.
+
+## High Line
+
+![Freight Yard in Nightfall Preview](docs/preview-yard.png)
+
+| Station | A route to try |
+| --- | --- |
+| Freight Yard | Start a slide between the boxcars. Jump, jump again and dash across the roofs. Follow the gold marker to the next crew. |
+| Spillway | Take the high path around the pumps. Cross a gap with the hook, then let go of aim before you jump to set up a slow-motion shot. |
+| Viaduct | Use the long sight lines to pick off a distant guard. Drop behind the piers before Turntable opens up. |
+
+When the third crew falls, follow the train symbol. Press **Enter** after boarding to move on. **Backspace** retries the station. You can practise each stop separately in **F3**. The original campaign keeps its own progress.
 
 ## Preview controls
 
@@ -42,14 +54,18 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | Attack / weapon ability | Left click / right click |
 | Airborne scope | With Trestle, jump first and then hold right click. The ring can start 150 ms after takeoff. Holding aim before the jump keeps normal speed. |
 | Reload | R. Switch weapons to cancel. |
-| Switch weapons | 1–8 or scroll. Tap Q for the last weapon or hold Q for the wheel. |
+| Switch weapons | 1 sword, 2 shotgun, 4 rocket launcher, 7 sniper rifle, 8 revolver. Scroll cycles through those five. Tap Q for the last weapon or hold Q for the wheel. |
 | Draw Shrike | 1, E or the rear mouse thumb button |
 | Parry | With Shrike drawn, tap right click as the bolt reaches you. |
 | Jump / slide | Tap Space twice to double jump. Left Ctrl slides. Jump out of a slide and tap as you land to carry speed. |
 | Dash / wall slide | Left Shift dashes on the ground or in the air. Steer into a wall while falling to slide, then dash to kick away. |
-| Grapple | F. Aim at a machine or the scenery. |
+| Grapple | Tap F to attach. Jump as the line catches. Steer with A or D and tap F again to release. |
+
+**Try a swing.** In Freight Yard, look up and to the left until two gold prongs appear over a copper wire. Tap **F**, jump on the clack and hold **D**. Turn back towards the tracks. Tap **F** again to fly across them. You can fire in the air or use your second jump.
 
 **Shrike** starts low in both hands. Hold left click to follow the downward cut with a rising one. Right click turns either cut into a parry. Watch the hilt kick back as it catches the bolt. The left hand lets go when you fire the hook.
+
+**Boiler Floor.** Iris closes diagonally while Ash and Slag peel out to different ranges. Watch the feet. Once a bird plants and raises its eye, cut across the sight line. A bird can block a dash. Use a sidestep or jump over its back.
 
 A parry repairs you. A close dodge restores ammunition. Green marks a repair, yellow marks an ammo gain and red means damage.
 
@@ -57,15 +73,15 @@ A parry repairs you. A close dodge restores ammunition. Green marks a repair, ye
 
 | Trick | How to land it |
 | --- | --- |
-| Brass Choir | Fire Grapnel (**2**), reload and watch for the empty hull. Switch to Kestrel (**8**) and shoot the brass in the air. |
+| Brass Choir | Fire Grapnel (**2**), press **R** and wait for the empty shell to leave the gun. Switch to **8**. Fire when a gold tab lights up under the sight. |
 | Last Stop | Parry with Shrike, draw Kestrel and shoot the returning bolt. It can punch through two machines. |
 | Encore | From the starting line at Boiler Floor, shoot the middle bird once with Kestrel. Switch to Grapnel and right click. Draw Kestrel again and hit the hot core as it rises out of the wreck. |
 
 The [field guide](docs/Preview.md#trick-shots) covers the double ejection, the return window and how to chain Encore.
 
-**Watch the reload.** Fire one shot with **7**, then press **R**. The magazine coming out has two brass marks. The full one going in has three. Try **6** to see Sawbill’s wheel brake, come off the axle and turn in the glove.
+**Watch the cylinder.** Press **8** to spin Kestrel into your palm. Fire once, then press **R** to reverse the spin into a reload. **Low Motion** removes the spin and keeps the timing.
 
-**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Swing once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap right click with Shrike to send the shot back. The [field guide](docs/Preview.md) covers each crew and all seven gun reloads.
+**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Swing once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap right click with Shrike to send the shot back. The [field guide](docs/Preview.md) covers all 16 machines and each reload.
 
 ## Other ways to play
 
@@ -74,6 +90,7 @@ The [field guide](docs/Preview.md#trick-shots) covers the double ejection, the r
 | Nightfall Preview | `cargo run` |
 | [Regular Nightfall campaign](docs/Nightfall.md) | `cargo run --no-default-features -- --nightfall-menu` |
 | [Free walk and Relay](#free-walk-and-relay) | `cargo run -- --free-walk` |
+| Start at Spillway | `cargo run -- --nightfall nf_spillway` |
 | One encounter, skipping the title | `cargo run -- --nightfall nf_gallery` |
 
 Preview keeps progress and settings in `preview087`. The regular campaign uses `main` and has its own controls. Both respect explicit save overrides. Running `cargo run --no-default-features` without a game option opens the original level picker.
@@ -83,6 +100,8 @@ Use [Jade-ed](https://github.com/radegundo/jade-ed/blob/main/docs/Encounters.md)
 ## Releases
 
 The [latest source on master](https://github.com/radegundo/jade/tree/master) launches Preview with `cargo run`. See [GitHub Releases](https://github.com/radegundo/jade/releases) for tagged versions.
+
+The [Choir build](https://github.com/radegundo/jade/tree/4b5ba9c3abfeecfe1a33777e7ec38abd4610b104) keeps the eight-weapon rack. Preview now carries five weapons with the same number keys and saved bindings.
 
 The two older snapshots below predate the shortcut. Extract either ZIP, open its folder and run `cargo run --release --locked -- --nightfall-menu`.
 

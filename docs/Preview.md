@@ -10,11 +10,23 @@ For an optimized build, use `cargo run --release --locked`. Preview uses the `pr
 
 **V** at the title reduces motion. Combat has rapid flashes. **F2** opens controls, captions, and the audio mixer. **F3** opens Practice.
 
+## Take the High Line
+
+Press **F7** at the title or click **High Line**. Move past the approach or attack to start. The **CREW** counter tracks three fights per stop. Each gold marker brings in the next three machines. After the last fight, look for the train. Walk up to it, then press **Enter** to ride on. **Backspace** retries the current station. This run leaves the campaign save alone.
+
+| Stop | Where to move | Last crew |
+| --- | --- | --- |
+| Freight Yard | The boxcar roofs open a second route through the loading lanes. Slide out of cover, double jump, then dash across. | Pile Driver, Shroud, Welder |
+| Spillway | Take a high angle on the pump hall. Aim at distant scenery and tap **F** to reel yourself across. | Chime, Magpie, Pile Driver |
+| Viaduct | Dash between the piers. Land behind cover to recharge the slow-motion scope before the long crossing. | Turntable, Wick, Lattice |
+
+If you lose the gate on a roof, follow the compass to a clear edge. The next turn appears as you drop. For one stop at a time, open **F3** and select a High Line station. The crew you pick in Practice stays on duty for all three fights.
+
 ## Try a hunt
 
 From the title, press **F3**, then **1** and **Enter** to face Stilt’s crew. Attack to start. Try letting Stilt set its foot, then dash sideways as the bill comes down.
 
-In Practice, **↑ ↓** select a station. **← →** change the lead enemy and its two wingmen. Pick **Classic** for the campaign enemies or **Hunt / Original** to let them roam. **Tab** toggles limited ammo. Practice runs leave campaign records alone.
+In Practice, **↑ ↓** select a station. **← →** change the lead enemy and its two wingmen. Both **Classic** and **Hunt / Original** use the moving flock. Select **Classic** for the station’s usual lineup. **Tab** toggles limited ammo. Practice runs leave campaign records alone.
 
 | Key | Crew | Members in rotation |
 | --- | --- | --- |
@@ -35,6 +47,7 @@ The top strip turns with you. The fixed notch is straight ahead. When the crew i
 | Side arrow | Keep turning that way. The turn lies outside your view. |
 | Bent arrow | Turn around. |
 | Triangle beside the mark | Crossing the next gate will wake a guard. Watch the gate or find a way around. |
+| Gold marker | Step into the signal to bring on the next crew. |
 | Train | Approach the platform to board. |
 
 Hold **F1** to read the directions. If a guard wakes, the route mark returns when the fight ends. Gallery, Last Platform and Steam Siding have trains. Boiler Floor finishes as soon as the crew is down.
@@ -46,22 +59,33 @@ Hold **F1** to read the directions. If a guard wakes, the route mark returns whe
 - **Left Ctrl** slides in the direction of travel. Hold it in the air to slide on landing. Let go to brake.
 - **Left Shift** dashes in your movement direction or straight ahead. Ground and air dashes share one cooldown. Steer into a wall while falling to slow your descent, then tap Shift to kick away. Hold a ground dash through the catch to slide. A close dodge gives a short slowdown and half a magazine. Cut across an incoming bolt or a charging enemy in the last fifth of a second. Overfill up to half a magazine beyond normal capacity. With Shrike out, the bonus goes to the last gun you held. Before your first switch, it goes to the gun with the least ammunition relative to capacity.
 - **Weapon jumps** cost health, even with unlimited ammunition. Face the floor and fire Grapnel (2) for a low kick costing 6 health. Blast the floor or a wall nearby with Furnace (4) for a higher jump costing 20. A remote detonation works within reach. Cover blocks the blast. Both can kill you.
-- **F** sends a hook from the left wrist with any weapon. Aim at an enemy or the scenery to pull yourself forward. An enemy latch briefly slows the action. The six brass marks at the wrist refill in 0.85 seconds after a pull ends, or 0.33 seconds after a miss. A click means the hook is ready. Changing weapons keeps the wait.
+- Tap **F** to fire the left wrist hook with any weapon. Tap it again to let go. The six brass marks refill in 0.85 seconds after a pull, or 0.33 seconds after a miss. A click means the hook is ready. Swapping weapons keeps that wait.
 - **R** reloads. **LOAD** shows progress and **READY** confirms the magazine seated. **R LOAD** means you still have spare rounds. **EMPTY** means you need a close dodge or a crate. Practice starts with unlimited reserves. In limited mode, gold-striped supply crates feed your current weapon and the hungriest other gun. Look for five crates per station. They return after 18 seconds.
 - **Backspace** retries. **F5** opens controls. Select an action and press Enter, then a key or mouse button. Enter confirms a swap. Escape cancels. Once you remap an action, Preview keeps its controls in `desk-movement.json` so you can switch back to an older build without changing its bindings.
 
+## Swing across Freight Yard
+
+1. From the start, face the red moon. Look up and left at a copper wire. Two gold prongs over the sight show where a high shot will catch. Open sky between the wires lets the line fall slack.
+2. Tap **F**. Stay still for a straight pull. To swing instead, jump on the clack, strafe **right** and turn back along the tracks. There is about an eighth of a second of leeway after contact. Jumping while the hook is travelling also works.
+3. Tap **F** again to fly off at a tangent. Jumping after the catch window can release you too. Use your remaining air step or dash to line up a landing. Shooting keeps the line attached.
+
+A machine gives you a different ride. The hook follows the moving target, briefly slows the action and brakes at sword range. Cover can block your wrist even when you can see past it. Take a step away from the corner and try again.
+
+## Fight the original flock
+
+Start a **New run** at Boiler Floor. Iris closes at an angle. Ash and Slag look for separate lanes. Watch for the planted feet and lifted eye. The shot commits before it leaves the beak. Cut back across that line or use cover, then counter while the bird recovers.
+
+A live enemy can stop your dash. Move around its body or vault it. A wingtip leaves room to slip past. Touching a bird costs no health, but a charging machine can still hit you.
+
 ## Attack and switch
 
-Left click attacks. Shrike starts low in both hands. The first cut comes down from the right shoulder and finishes to the left. A parry interrupts the cut at its current angle. Watch the hilt kick back on a catch and carry the bolt away. Hold left click to link a rising cut from the low finish. Wait for the blade to settle and the next cut comes from the right shoulder again. The left hand releases the grip for a hook and returns when the line winds in. You can attack in the air or while pulling yourself toward a machine. Use **1–8** or scroll to switch. Tap **Q** to return to the last weapon. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current weapon. Escape cancels.
+Left click attacks. Shrike starts low in both hands. The first cut comes down from the right shoulder and finishes to the left. A parry interrupts the cut at its current angle. Watch the hilt kick back on a catch and carry the bolt away. Hold left click to link a rising cut from the low finish. Wait for the blade to settle and the next cut comes from the right shoulder again. The left hand releases the grip for a hook and returns when the line winds in. You can attack in the air or while pulling yourself toward a machine. Use **1**, **2**, **4**, **7** or **8**, or scroll to switch. The other slots are parked for now. Your bindings stay saved. Tap **Q** to return to the last weapon. Hold **Q** until the wheel appears, move the mouse toward a weapon and release. Release at the centre to keep your current weapon. Escape cancels.
 
 | Slot | Weapon | Right click |
 | --- | --- | --- |
 | 1 | Shrike | Turn the blade to parry |
 | 2 | Grapnel | Fire a tighter nine-pellet group with both shells |
-| 3 | Riveter | Spend three rounds to pin a target |
 | 4 | Furnace | Detonate the oldest live rocket |
-| 5 | Dynamo | Clear nearby incoming bolts |
-| 6 | Sawbill | Redirect a flying disc toward the sight |
 | 7 | Trestle | Hold to use the 3× scope. Release to lower it. The bolt cycles in view after a shot. Keep holding to aim again. The brass marks count remaining rounds. |
 | 8 | Kestrel | Fan up to three rounds |
 
@@ -73,11 +97,13 @@ Grapnel fires nine pellets. One stays on the crosshair. Each pellet leaves a sho
 
 ## Trick shots
 
-**Brass Choir.** Fire Grapnel, tap **R** and watch the breech. Aim at a machine as the hulls leave the gun. Switch to **8** and shoot a flying hull to send nine pellets back toward that spot. For two fans, start with right click to spend both shells. Switch to **7** as the hulls rise, hold the scope and shoot when they cross. Switching too early cancels ejection.
+**Brass Choir.** Aim at a machine, fire Grapnel (**2**) once and tap **R**. Wait until the hull leaves the gun, then press **8**. Keep the crosshair steady. Fire as soon as the gold tab appears below it. The shell throws nine pellets at the point you were aiming at when it came out.
 
-**Last Stop.** Face a bolt with Shrike drawn. Tap right click as the wings close, press **8** immediately and shoot the bright tip of the returning bolt. The return punches through the first two machines in its original path. Kestrel, Riveter, Dynamo and Trestle can all make the shot. If you miss, the bolt continues normally and you keep the repair.
+For a double, fire both barrels with right click and reload. Switch to **7** as the hulls rise. Shoot when two tabs light up together. You can do it through the scope too. The shells carry your momentum, so keep strafing in the same direction. If you turn, follow the brass. A wall or a nearer target can block the shot. Switching before ejection cancels it.
 
-**Encore.** Shoot the hot core that rises out of an overkill. The first fragment heads for the nearest exposed machine within 37 units. Eleven more fan out around the room. They can pierce several enemies, but a wall stops them. If a second machine throws a core, shoot that one too. Let it land and the chain ends. Use the same four guns as Last Stop.
+**Last Stop.** Face a bolt with Shrike drawn. Tap right click as the wings close, press **8** immediately and shoot the bright tip of the returning bolt. The return punches through the first two machines in its original path. Kestrel and Trestle can both make the shot. If you miss, the bolt continues normally and you keep the repair.
+
+**Encore.** Shoot the hot core that rises out of an overkill. The first fragment heads for the nearest exposed machine within 37 units. Eleven more fan out around the room. They can pierce several enemies, but a wall stops them. If a second machine throws a core, shoot that one too. Let it land and the chain ends. Use Kestrel or Trestle.
 
 Try it at Boiler Floor. Stay at the start, fire Kestrel once at the middle bird, then right click with a full Grapnel. Switch back to Kestrel and raise the sight just above the wreck. You have about a second and a half in open space. A low ceiling changes the arc.
 
@@ -91,12 +117,9 @@ The screen turns red for a brief beat. The outline shows the machine, then the h
 
 | Weapon | What to watch for |
 | --- | --- |
-| Kestrel | The cylinder swings out and spins under the speedloader. |
+| Kestrel | The revolver spins around the trigger finger on draw and rolls back into the open cylinder on reload. Low Motion keeps the timing without the spins. |
 | Grapnel | After one shot only the spent hull flies out. Fire both barrels with right click to see the paired loader at work. |
-| Riveter | The feed rail rolls up to meet the new strip. |
 | Furnace | The collar turns and the next rocket slides in from the rear. |
-| Dynamo | The coil turns as the cell seats between the arms. |
-| Sawbill | The blade brakes and drops clear. The glove presses the new wheel onto the axle by its hub. |
 | Trestle | The scope drops and the bolt runs forward after the magazine seats. Count the brass marks in the slot to see how many rounds it holds. |
 
 ## Read the attack
@@ -124,11 +147,13 @@ Bolts travel at 42 units per second in a fight. Signal Drill keeps its 33-unit p
 
 ## Break a volley
 
-In **Steam Siding**, press **2** then **→** three times for Chime. Start the fight and listen for three impacts. On the second run, equip the Riveter in slot **3**. Pin Chime with right click just after its first shot. The other two stay in the gun, but the first can still hit you.
+In **Steam Siding**, press **2** then **→** three times for Chime. Start the fight and listen for three impacts. On the second run, wait for the first shot, dash across the line and break sight behind a pillar. Keep moving until you hear the third impact.
 
 When a machine sees you, nearby allies may turn toward your last position. Break sight and take another route. They have to find you again to aim.
 
 ## Make a mixed crew
+
+In Jade-ed, choose **Open station** and look under **High Line**. Save under a fresh name. The workshop plays the three actors on your sheet as a standalone encounter. The full nine-enemy route belongs to the original station in the game.
 
 This needs a [Jade-ed](https://github.com/radegundo/jade-ed) build with **Preview machines** in the encounter workshop. Enable it, choose one machine for each of the three guards, save a new pair, and point Playtest at the Preview executable. For a first run, put Stilt in front, Chime on the flank, and Surveyor behind a wake gate.
 

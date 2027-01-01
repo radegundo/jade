@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 pub(super) struct Motion {
     pub clock: f32,
     pub stride: f32,
+    pub swivel: f32,
     pub speed: f32,
     pub charge: f32,
     pub shot: f32,
@@ -161,6 +162,7 @@ fn ramp(x: f32) -> f32 {
 struct Frame {
     time: f32,
     phase: f32,
+    swivel: f32,
     walk: f32,
     idle: f32,
     wind: f32,
@@ -183,6 +185,7 @@ impl From<Motion> for Frame {
         Self {
             time: m.clock,
             phase: m.stride,
+            swivel: m.swivel,
             walk: walk * quiet,
             idle: quiet * live,
             wind: base * (0.62 + 0.38 * quiet),
@@ -819,54 +822,24 @@ fn chime(i: usize, f: Frame) -> Joint {
     pivot(p, lean).offset(target - p)
 }
 
-// 09 Surveyor. Three different strut lengths, a plumb bob that lags the
-// tripod and an objective sleeve that advances as the sight locks.
+// 09 Surveyor. The casting is centered slightly forward of the yoke.
+// Turn about its actual pin, leaving the mount, plumb line, legs and
+// shoes at their bind poses. Only the tube recoils on impact.
 fn surveyor(i: usize, f: Frame) -> Joint {
+    if !(2..=4).contains(&i) {
+        return shift(Vec3::ZERO);
+    }
+    let yoke = pivot(v(0., 111., 0.), Quat::from_rotation_y(f.swivel));
+    if i == 2 {
+        return yoke;
+    }
     let report = f.action(0.061, 0.31);
-    let sweep = (f.time * 1.94).sin() * f.idle * (1. - f.wind);
-    let base = shift(v(
-        0.,
-        2.8 * f.drift.abs() - 3.3 * f.wind - 8. * f.death,
-        -3. * f.hit,
-    ));
-    if i == 0 {
-        return base;
+    let angle = -0.12 * report + 0.19 * f.hit + 0.76 * f.death;
+    let tube = yoke.bend(v(0., 130., 0.), Quat::from_rotation_x(angle));
+    if i == 3 {
+        return tube;
     }
-    if i == 1 {
-        return base.bend(
-            v(-36., 81., -13.),
-            turn(0.29 * f.drift - 0.18 * report, 0., 0.17 * sweep),
-        );
-    }
-    if i < 5 {
-        let yoke = base.bend(
-            v(0., 111., 0.),
-            Quat::from_rotation_y(0.23 * sweep + 0.07 * f.drift),
-        );
-        if i == 2 {
-            return yoke;
-        }
-        let angle = 0.07 * sweep - 0.12 * report + 0.19 * f.hit + 0.76 * f.death;
-        let tube = yoke.bend(v(0., 130., 0.), Quat::from_rotation_x(angle));
-        if i == 3 {
-            return tube;
-        }
-        return tube.offset(tube.q * Vec3::Z * (16. * f.wind - 9. * report));
-    }
-    let j = (i - 5) / 2;
-    let c = [v(59., 7., 39.), v(-50., 7., 27.), v(-14., 7., -72.)][j];
-    let a = v(0.19 * c.x, 98., 0.19 * c.z);
-    let wave = f.phase + std::f32::consts::TAU * j as f32 / 3.;
-    let reach = c + v(
-        0.,
-        (wave.sin() - 0.5).max(0.) * 23. * f.walk,
-        -wave.cos() * 15. * f.walk,
-    );
-    if i.is_multiple_of(2) {
-        shift(reach - c)
-    } else {
-        link(a, c, base.apply(a), reach)
-    }
+    tube.offset(tube.q * Vec3::Z * (16. * f.wind - 9. * report))
 }
 
 // 10 Welder. While the tank leans, the pressure valve and the rear

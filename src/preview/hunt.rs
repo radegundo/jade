@@ -1,6 +1,8 @@
 //! Optional practice hunts use the same maps, clocks, shots and gate events as
 //! the campaign. Slot zero is the selected quarry. Its wingmen rotate with it.
 use super::*;
+#[cfg(test)]
+mod anchors;
 mod cadence;
 mod gait;
 mod machinery;
@@ -120,6 +122,9 @@ pub(super) struct Agent {
     elapsed: f32,
     repairs: u8,
     rest: f32,
+    // Independent bearing. The Turntable drives beneath a rotating turret.
+    // The Surveyor keeps this at deployment yaw and aims with Fight::facing
+    // so the sight, HUD warning and shot all track the same upper assembly.
     pub turret: f32,
     pub stolen: bool,
     spent: bool,
@@ -215,14 +220,13 @@ impl Agent {
     fn braced(&self, f: &Fight, i: usize) -> bool {
         let id = f.hunt.id[i];
         let time = charge(id, self.rounds).1;
-        self.link.is_some()
+        id == 9
+            || self.link.is_some()
             || f.timers[i] <= 0.60
             || f.sent[i]
                 < time
                     + match id {
                         0 => 0.48,
-                        // Hold the tripod through a return from maximum range.
-                        9 => 0.85,
                         10 => 0.67,
                         11 => 0.39,
                         12 => 0.54,
@@ -443,6 +447,23 @@ impl Fight {
             if id != 9 || self.sent[i] >= BEAM_TRAIL {
                 a.ray = None;
             }
+            if id == 9 {
+                // A fixed installation still listens, scans and locks. Never
+                // submit its center to pathfinding, separation or recoil.
+                let look = if a.locked || self.sent[i] < BEAM_TRAIL {
+                    a.aim.xy()
+                } else if let Some(at) = attention {
+                    at.xy() - p
+                } else {
+                    Vec2::from_angle(self.age * 1.53 + 2.6 * i as f32)
+                };
+                self.facing[i] = turn(self.facing[i], look, gait::Gait::for_body(id).yaw);
+                a.velocity = Vec2::ZERO;
+                a.walk_velocity = Vec2::ZERO;
+                a.recoil = None;
+                self.hunt.actors[i] = a;
+                continue;
+            }
             let side = wing(i, a.rounds);
             let target = attention.map_or(home, |sample| sample.xy());
             let toward = (target - p).normalize_or_zero();
@@ -480,9 +501,6 @@ impl Fight {
                     6 => target - toward * 11.4 + sideward * 14.,
                     7 => target - toward * 20. + sideward * 21.,
                     8 => target - toward * 24. + sideward * 9.,
-                    9 => {
-                        target - toward * 37. + sideward * if self.sent[i] < 1.4 { 21. } else { 6. }
-                    }
                     10 => target - toward * 8.4 + sideward * 3.4,
                     11 => target - toward * 15. + sideward * 16.,
                     12 => target - toward * 20. + sideward * 5.,
@@ -511,7 +529,6 @@ impl Fight {
                 6 => 12.5,
                 7 => 10.9,
                 8 => 7.8,
-                9 => 10.8,
                 10 => 9.3,
                 11 => 12.2,
                 12 => 6.7,
@@ -1637,7 +1654,7 @@ mod tests {
         assert!(machinery::beam_contact(&m, far, Vec3::NEG_X, near).is_none());
     }
     #[test]
-    fn surveyor_sight_freezes_before_the_beam_and_the_mount_relocates() {
+    fn surveyor_sight_freezes_before_the_beam_and_the_mount_stays_planted() {
         let (m, mut f, eye) = iron(9);
         let origin = f.centers[0];
         let ray = f.hunt.actors[0].ray.unwrap();
@@ -1649,7 +1666,7 @@ mod tests {
         for _ in 0..150 {
             f.tick(&m, &mut p, still());
         }
-        assert!(origin.distance(f.centers[0]) > 2.);
+        assert_eq!(origin, f.centers[0]);
         assert!(f.hunt.actors[0].ray.is_none());
         assert_eq!(f.hull, 100);
     }
@@ -1675,6 +1692,8 @@ mod tests {
     fn switchman_repositions_allies_and_a_dash_severs_the_physical_chain() {
         for cancel in [false, true] {
             let (m, mut f, eye) = iron(11);
+            assert_eq!(f.hunt.id[2], 9);
+            assert_eq!(f.hunt.actors[2].order, 0.);
             assert!(
                 f.hunt.actors[1..]
                     .iter()

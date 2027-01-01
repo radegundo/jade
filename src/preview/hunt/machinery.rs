@@ -173,7 +173,7 @@ impl Fight {
     pub(super) fn dispatch(&mut self, i: usize, map: &Map, mark: Vec3) {
         let q = self.centers[i];
         for j in 0..3 {
-            if i == j || !self.active(j) || self.timers[j] <= 0.60 {
+            if i == j || !self.active(j) || self.hunt.id[j] == 9 || self.timers[j] <= 0.60 {
                 continue;
             }
             let ally = self.centers[j];

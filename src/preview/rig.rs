@@ -718,6 +718,7 @@ pub(super) fn quarry_pose(
             f.age + 0.61 * i as f32
         },
         stride: a.stride,
+        swivel: f.facing[i] - a.turret,
         speed: sat(a.velocity.length() / 9.),
         charge: if f.shutters(i) {
             windup(f, i).max(0.78)
@@ -729,9 +730,9 @@ pub(super) fn quarry_pose(
         fall: if f.hp[i] == 0 { f.busted[i] } else { 10. },
         calm: calm || f.sleeping(i),
     };
-    // Parts 0–2 are the rails and drive. The turret and its
-    // two stacks continue tracking as the chassis changes course.
-    let yaw = if id == 16 && j >= 3 {
+    // Surveyor turns at its yoke in local space, with the entire tripod
+    // at its deployment bearing. Turntable turns above its drive (0–2).
+    let yaw = if id == 9 || id == 16 && j >= 3 {
         a.turret
     } else {
         f.facing[i]

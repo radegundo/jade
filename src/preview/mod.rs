@@ -58,6 +58,7 @@ mod specimens;
 mod stage_checks;
 #[path = "../nightfall/station.rs"]
 mod station;
+mod stop;
 mod supply;
 mod sword;
 use sword::SHRIKE;

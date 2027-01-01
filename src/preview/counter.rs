@@ -7,14 +7,28 @@ const DRILL_SPEED: f32 = 33.;
 pub(super) const REACH: f32 = 6.35;
 pub(super) const OPEN: u8 = 18;
 pub(super) const RECOVER: u8 = 84;
-const FOLLOW_THROUGH: u8 = 32;
+pub(super) const FOLLOW_THROUGH: u8 = 32;
 // Remember a fresh tap during just the final 50 ms of recovery. The blade
 // still rises on the first legal tick and holding never repeats the action.
 const BUFFER: u8 = 6;
 const RETURN_STEP: f32 = 82. * DT;
-const RANGE: f32 = 96.;
+pub(super) const RANGE: f32 = 96.;
+// Leave time for the 39-tick draw and a deliberate shot. Only a
+// reflected round takes this arc. Incoming attacks keep full velocity.
+pub(super) const ARC: f32 = 12.8;
+pub(super) const ARC_STEP: f32 = 19.2 * DT;
 // At most seven darts can be airborne at once, even with frame-perfect input.
 pub(super) const RETURNS: usize = 8;
+
+// A reflected beam crosses the same rigid line but retains its immediate
+// snap. A physical bolt has a short hand-off window for Last Stop.
+#[derive(Clone, Copy)]
+pub(super) struct Dart {
+    pub start: Vec3,
+    pub pos: Vec3,
+    pub dir: Vec3,
+    pub beam: bool,
+}
 
 /// Sight brackets are advisory. A strafe can still take the bolt off course.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -36,7 +50,7 @@ pub(super) struct Guard {
     pub(super) signal: Signal,
     pub(super) caught: u32,
     pub(super) hits: u32,
-    pub(super) darts: Vec<Bolt>,
+    pub(super) darts: Vec<Dart>,
     pub(super) raised_at: Option<f32>,
     pub(super) contact: Option<(f32, Bolt)>,
 }
@@ -186,11 +200,11 @@ impl Fight {
             return;
         };
         let bolt = self.shots.remove(i);
-        self.reflect(bolt);
+        self.reflect(bolt, false);
     }
 
     // Shared by a caught bolt and a beam that reached the blade.
-    pub(super) fn reflect(&mut self, bolt: Bolt) {
+    pub(super) fn reflect(&mut self, bolt: Bolt, beam: bool) {
         self.cues.push(Cue::Return(self.guard.caught as usize));
         self.guard.pad_impact = None;
         self.guard.contact = Some((self.age, bolt));
@@ -204,11 +218,11 @@ impl Fight {
         // Keep the exact contact and reverse the velocity, without tracking.
         // Moving guards can dodge and other machines can take the hit.
         debug_assert!(self.guard.darts.len() < RETURNS);
-        self.guard.darts.push(Bolt {
+        self.guard.darts.push(Dart {
             start: bolt.pos,
             pos: bolt.pos,
             dir: -bolt.dir,
-            passed: false,
+            beam,
         });
     }
 
@@ -216,8 +230,14 @@ impl Fight {
         let mut i = 0;
         while i < self.guard.darts.len() {
             let b = self.guard.darts[i];
-            let left = RANGE - b.pos.distance(b.start);
-            let (at, victim, wall) = self.trace_round(map, b.pos, b.dir, RETURN_STEP.min(left));
+            let distance = b.pos.distance(b.start);
+            let left = RANGE - distance;
+            let step = if !b.beam && !self.drill && distance < ARC {
+                ARC_STEP
+            } else {
+                RETURN_STEP
+            };
+            let (at, victim, wall) = self.trace_round(map, b.pos, b.dir, step.min(left));
             if let Some((target, _)) = victim {
                 self.guard.hits = self.guard.hits.saturating_add(1);
                 if let Some(slot) = self.emitter.get_mut(self.cues.len()) {
@@ -232,7 +252,7 @@ impl Fight {
             } else if wall {
                 self.fx
                     .burst(at - b.dir * 0.05, self.guard.caught, fx::Kind::Miss);
-            } else if left > RETURN_STEP {
+            } else if left > step {
                 self.guard.darts[i].pos = at;
                 i += 1;
                 continue;
@@ -298,6 +318,14 @@ mod tests {
         f.timers = [100.; 3];
         (m, f)
     }
+    fn dart(p: Vec3, dir: Vec3) -> Dart {
+        Dart {
+            start: p,
+            pos: p,
+            dir,
+            beam: false,
+        }
+    }
     fn bolt(p: Vec3, dir: Vec3) -> Bolt {
         Bolt {
             pos: p,
@@ -333,6 +361,11 @@ mod tests {
         for _ in 0..60 {
             f.tick(&m, &mut p, front());
         }
+        assert_eq!(f.hp, [3; 3]);
+        assert!(f.guard.darts[0].pos.x > 62.);
+        for _ in 0..40 {
+            f.tick(&m, &mut p, front());
+        }
         assert_eq!(f.hp, [0, 3, 3]);
         assert_eq!(
             (f.guard.caught, f.guard.hits, f.serial, f.landed),
@@ -345,7 +378,7 @@ mod tests {
         let (m, mut f) = trial();
         let eye = Vec3::new(52., 29., 1.);
         f.centers[0] = Vec3::new(62., 29., 1.);
-        f.guard.darts.push(bolt(eye, Vec3::X));
+        f.guard.darts.push(dart(eye, Vec3::X));
         for _ in 0..40 {
             f.advance_returns(&m, eye);
         }
@@ -353,7 +386,7 @@ mod tests {
         let eye = SPAWN.extend(1.6);
         f.centers[0] = eye + Vec3::X * 20.;
         f.centers[1] = eye + Vec3::X * 8.;
-        f.guard.darts.push(bolt(eye, Vec3::X));
+        f.guard.darts.push(dart(eye, Vec3::X));
         for _ in 0..65 {
             f.advance_returns(&m, eye);
         }
@@ -369,8 +402,8 @@ mod tests {
         f.hp = [3, 0, 0];
         f.guard
             .darts
-            .push(bolt(f.centers[0] - Vec3::X * 1.7, Vec3::X));
-        f.guard.darts.push(bolt(eye + Vec3::X * 4., Vec3::X));
+            .push(dart(f.centers[0] - Vec3::X * 1.7, Vec3::X));
+        f.guard.darts.push(dart(eye + Vec3::X * 4., Vec3::X));
         f.shots.push(bolt(eye + Vec3::X * 1.21, Vec3::NEG_X));
         f.tick(&m, &mut p, front());
         assert_eq!(f.stage(), Stage::Cleared);

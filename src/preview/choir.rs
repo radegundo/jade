@@ -12,13 +12,29 @@ pub(super) struct Hull {
     age: f32,
 }
 
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Trick {
+    #[default]
+    Brass,
+    Twin,
+    LastStop,
+}
+impl Trick {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Brass => "BRASS CHOIR",
+            Self::Twin => "BRASS CHOIR  X2",
+            Self::LastStop => "LAST STOP",
+        }
+    }
+}
 #[derive(Default)]
 pub(super) struct Choir {
     // One bit per physical chamber. Reload cancellation cannot mint a hull.
     pub spent: u8,
     pub flying: [Option<Hull>; 2],
     pub notice: f32,
-    pub pair: bool,
+    pub trick: Trick,
 }
 
 pub(super) fn hull() -> Geo {
@@ -110,7 +126,7 @@ impl Fight {
     }
 
     pub(super) fn trick_shot(&mut self, map: &Map, eye: Vec3, aim: Vec3) -> bool {
-        if self.choir.flying.iter().all(Option::is_none) {
+        if self.choir.flying.iter().all(Option::is_none) && self.guard.darts.is_empty() {
             return false;
         }
         let pierce = self.weapon_slot() == 6;
@@ -130,11 +146,17 @@ impl Fight {
             }
         }
         order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, i)) = self.return_target(map, eye, aim, limit.min(order[0].0)) {
+            self.last_stop(map, eye, i);
+            self.choir.trick = Trick::LastStop;
+            self.choir.notice = 0.82;
+            return true;
+        }
         if !order[0].0.is_finite() {
             return false;
         }
         let pair = pierce && order[1].0.is_finite();
-        self.choir.pair = pair;
+        self.choir.trick = if pair { Trick::Twin } else { Trick::Brass };
         self.choir.notice = 0.82;
         self.streak = 0.;
         let mut from = self.muzzle;
@@ -254,7 +276,7 @@ mod tests {
             let before = f.landed;
             f.shoot(&map, EYE, Vec3::X);
             assert_eq!(f.choir.flying.iter().flatten().count(), usize::from(!pair));
-            assert_eq!(f.choir.pair, pair);
+            assert_eq!(f.choir.trick == Trick::Twin, pair);
             assert_eq!(f.cues.last(), Some(&Cue::Choir(pair)));
             assert_eq!(f.landed, before + 1);
             assert!(f.hp[0] <= if pair { 6 } else { 8 });

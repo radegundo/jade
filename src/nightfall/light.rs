@@ -139,14 +139,10 @@ impl PrintLight {
     }
 }
 
-fn nearest(bolts: &[Bolt], eye: Vec3) -> Vec4 {
-    bolts
-        .iter()
-        .min_by(|a, b| {
-            eye.distance_squared(a.pos)
-                .total_cmp(&eye.distance_squared(b.pos))
-        })
-        .map_or(Vec4::ZERO, |bolt| bolt.pos.extend(1.))
+fn nearest(positions: impl Iterator<Item = Vec3>, eye: Vec3) -> Vec4 {
+    positions
+        .min_by(|&a, &b| eye.distance_squared(a).total_cmp(&eye.distance_squared(b)))
+        .map_or(Vec4::ZERO, |pos| pos.extend(1.))
 }
 fn expose(f: &Fight, opt: &Options, eye: Vec3, bounds: Vec4) -> Exposure {
     if !opt.prefs.ink_shading {
@@ -179,8 +175,8 @@ fn expose(f: &Fight, opt: &Options, eye: Vec3, bounds: Vec4) -> Exposure {
         if power > 0. {
             image.muzzle = f.muzzle.extend(power);
         }
-        image.bolt = nearest(&f.shots, eye);
-        image.reply = nearest(&f.guard.darts, eye);
+        image.bolt = nearest(f.shots.iter().map(|b| b.pos), eye);
+        image.reply = nearest(f.guard.darts.iter().map(|b| b.pos), eye);
         if let Some(v) = f.route.sheet.vent {
             let gain = match v.phase(f.steam.clock) {
                 vent::Phase::Warning => 0.44,

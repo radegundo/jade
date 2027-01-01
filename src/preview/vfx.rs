@@ -670,11 +670,11 @@ mod tests {
     fn reduced_motion_keeps_a_real_return_on_its_lane_without_spinning() {
         let mut f = Fight::default();
         let start = Vec3::new(1., 0., 0.);
-        f.guard.darts.push(Bolt {
+        f.guard.darts.push(counter::Dart {
             start,
             pos: Vec3::X * 6.,
             dir: Vec3::X,
-            passed: false,
+            beam: false,
         });
         let low = place(Effect::Return(0), &f, Vec3::ZERO, true).unwrap();
         let full = place(Effect::Return(0), &f, Vec3::ZERO, false).unwrap();

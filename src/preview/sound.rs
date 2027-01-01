@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 pub(super) enum Cue {
     Shot,
     Choir(bool),
+    LastStop,
     Headshot,
     Swing(bool),
     Shear,
@@ -577,6 +578,11 @@ impl Director {
                         // penetrating multi-hit into distinct contacts.
                         p.add(Crown, tick.saturating_add(9 + rings * 8), 0., 1., 0);
                         rings = (rings + 1).min(2);
+                    }
+                    Cue::LastStop => {
+                        p.add(Latch, tick, -0.13, 0.92, 0);
+                        p.add(Flyby, tick.saturating_add(3), 0.23, 1., 1);
+                        p.add(Riposte, tick.saturating_add(9), 0., 0.97, 1);
                     }
                     Cue::Choir(pair) => {
                         // Two differently struck pieces of metal, separated far

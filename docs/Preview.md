@@ -73,6 +73,8 @@ Grapnel fires nine pellets. One stays on the crosshair. Each pellet leaves a sho
 
 **Brass Choir.** Fire Grapnel, tap **R** and watch the breech. Aim at a machine as the hulls leave the gun. Switch to **8** and shoot a flying hull to send nine pellets back toward that spot. For two fans, start with right click to spend both shells. Switch to **7** as the hulls rise, hold the scope and shoot when they cross. Switching too early cancels ejection.
 
+**Last Stop.** Face a bolt with Shrike drawn. Tap right click as the wings close, press **8** immediately and shoot the bright tip of the returning bolt. The return punches through the first two machines in its original path. Kestrel, Riveter, Dynamo and Trestle can all make the shot. If you miss, the bolt continues normally and you keep the repair.
+
 ## Watch the reload
 
 **R** starts the action. Switching weapons cancels it. The latch clicks just before **READY**. In limited mode the counter only moves rounds you have in reserve. With **V** enabled the gun stays steady and the same sounds and counter tell you when to fire.

@@ -78,12 +78,15 @@ impl Fight {
             let away = (q - eye).xy().normalize_or_zero();
             if self.guard.open > 0 && front.dot(away) > 0.48 {
                 a.ray = Some([q, contact]);
-                self.reflect(Bolt {
-                    start: q,
-                    pos: contact,
-                    dir: a.aim,
-                    passed: false,
-                });
+                self.reflect(
+                    Bolt {
+                        start: q,
+                        pos: contact,
+                        dir: a.aim,
+                        passed: false,
+                    },
+                    true,
+                );
                 return 0;
             }
             self.hit_dir = away;

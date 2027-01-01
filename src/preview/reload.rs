@@ -6,6 +6,9 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 const MAG_SEAT: Vec3 = Vec3::new(0., -41., -104.);
 const AXLE: Vec3 = Vec3::new(0., 3., -188.);
 const RELEASE: f32 = 0.24;
+// Only the closed-gun lead-in changes. Keep the audible seat at 16 left
+// and the whole latch, loader withdrawal and recovery on the original clock.
+pub(super) const KESTREL_TURN: u16 = 24;
 const SEATED: f32 = 0.73;
 
 /// Map the fixed simulation clock to a common mechanical lock point. The
@@ -29,7 +32,10 @@ impl Stroke {
 
     pub(super) fn at(slot: usize, left: u16) -> Self {
         let left = left as f32;
-        let u = if left > 16. {
+        let u = if left > 16. && slot == 0 {
+            let travel = (supply::LOAD[0] - KESTREL_TURN) as f32 - 16.;
+            0.72 * (1. - (left - 16.) / travel).max(0.)
+        } else if left > 16. {
             0.72 * (1. - (left - 16.) / (supply::LOAD[slot] as f32 - 16.))
         } else {
             1. - 0.28 * left / 16.

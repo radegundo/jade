@@ -4,6 +4,8 @@ use super::{geo::*, metal::*, *};
 use bevy::math::Mat3;
 use std::f32::consts::PI;
 
+mod spin;
+
 #[derive(Component, Clone, Copy)]
 pub(super) enum Part {
     Weapon,
@@ -43,6 +45,8 @@ pub(super) enum Part {
     Rail(f32),
     Breech,
     Hand,
+    Index(bool),
+    SpinCoat,
     Dial,
     Flash,
     Shell(usize),
@@ -176,6 +180,9 @@ pub(super) fn setup(
         (Part::Rail(1.), rail(1.)),
         (Part::Dial, dial()),
         (Part::Hand, hand()),
+        (Part::Index(false), index_link()),
+        (Part::Index(true), index_link()),
+        (Part::SpinCoat, spin_coat()),
     ] {
         cmds.spawn((ChildOf(weapon), part, gear.tool(shape, &mut meshes)));
     }
@@ -532,6 +539,7 @@ pub(super) fn basis(yaw: f32) -> Quat {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct WeaponPose {
+    turn: spin::Turn,
     pub transform: Transform,
     pub kick: f32,
     pub slide: f32,
@@ -579,6 +587,7 @@ pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose 
         p.transform.translation = p.transform.translation.lerp(pocket, swap);
         p.transform.rotation = p.transform.rotation.slerp(cant, swap);
     }
+    p.turn = spin::Turn::apply(f, opt, &mut p.transform);
     p
 }
 fn present_bore(tool: &mut Transform) {
@@ -659,6 +668,7 @@ fn posed(f: &Fight, calm: bool, front: Vec2, bob: bool, kick_enabled: bool) -> W
     let yaw = 0.011 + 0.065 * tuck + action * (0.018 * lean + 0.21 * sway.x);
     let q = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
     WeaponPose {
+        turn: default(),
         transform: {
             let load = if f.burst {
                 action * (ease((age - 0.09) / 0.12) * tail((age - 0.27).max(0.), 0.26))
@@ -1047,8 +1057,15 @@ fn shell_pose(f: &Fight, slot: usize, calm: bool) -> Option<Transform> {
     ))
 }
 
+#[derive(Default)]
+pub(super) struct Stow {
+    last: Option<WeaponPose>,
+    from: Option<f32>,
+}
+
 #[allow(clippy::type_complexity)]
 pub(super) fn animate(
+    mut stow: Local<Stow>,
     f: Res<Fight>,
     opt: Res<Options>,
     colors: Res<Fragments>,
@@ -1061,7 +1078,13 @@ pub(super) fn animate(
 ) {
     let calm = opt.calm;
     let front = (player.rotation * Vec3::X).xy();
-    let wp = display_pose(&f, &opt, front);
+    let mut wp = display_pose(&f, &opt, front);
+    stow.follow(&f, &opt, &mut wp);
+    let glove = wp.turn.glove(pose(
+        Vec3::new(-2. * wp.tuck, -wp.kick * 3., -wp.kick * 7.),
+        Quat::from_rotation_z(-0.048 * wp.tuck),
+        1.,
+    ));
     let stroke = reload::Stroke::current(&f, &opt);
     let slot = f.weapon_slot();
     let fork = stroke.map_or(0., |s| s.fork());
@@ -1359,11 +1382,15 @@ pub(super) fn animate(
                 Quat::IDENTITY,
                 1.,
             ),
-            Part::Hand => pose(
-                Vec3::new(-2. * wp.tuck, -wp.kick * 3., -wp.kick * 7.),
-                Quat::from_rotation_z(-0.048 * wp.tuck),
-                1.,
-            ),
+            Part::Hand => glove,
+            Part::Index(base) => {
+                visible = slot == 0;
+                spin::index(glove, base)
+            }
+            Part::SpinCoat => {
+                visible = wp.turn.needs_coat();
+                glove
+            }
             Part::Dial => {
                 // Carry the chamber through one flat as the slide comes back.
                 // An eight-sided drum finishes with the next face in register.

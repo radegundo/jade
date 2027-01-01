@@ -357,6 +357,29 @@ pub(super) fn hand() -> Geo {
     g
 }
 
+// The ordinary coat ends below the picture. The draw extends the arm
+// far enough to reveal its end, so continue the same folds to the elbow.
+pub(super) fn spin_coat() -> Geo {
+    let mut g = Geo::default();
+    forging(
+        &mut g,
+        [114., -157., 215., 71., 48., 18.],
+        [166., -465., 425., 93., 76., 24.],
+        [DUSK, WINE, DUSK, BLACK, BLACK, BLACK, BLACK, DUSK],
+        BLACK,
+    );
+    g
+}
+
+// Links have unit length along Z. One stays threaded through the guard,
+// the other bends from the first knuckle into the glove as it opens.
+pub(super) fn index_link() -> Geo {
+    let mut g = Geo::default();
+    g.wheel([0.; 3], 0.5, 0., 1., 8, DUSK);
+    g.wheel([0., 0., 0.29], 0.54, 0., 0.19, 8, DECK);
+    g
+}
+
 pub(super) fn flash() -> Geo {
     let mut g = Geo::default();
     for (j, (angle, r)) in [

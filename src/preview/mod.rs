@@ -296,6 +296,10 @@ struct Control {
     hold: bool,
 }
 impl Fight {
+    fn release_scope(&mut self) {
+        self.supply.aim_held = false;
+        self.supply.braced = 0.;
+    }
     fn scoped(&self) -> bool {
         self.supply.braced > 0.
             && self.weapon_slot() == 6
@@ -313,8 +317,7 @@ impl Fight {
         if opt.calm || !opt.prefs.lens {
             return 3.;
         }
-        let left = self.supply.braced;
-        1. + 2. * ease(left / 0.18) * ease((3. - left) / 0.14)
+        1. + 2. * ease(self.supply.braced / supply::SETTLE)
     }
     fn stage(&self) -> Stage {
         if self.hull <= 0 || self.route.timeout {
@@ -762,7 +765,7 @@ pub(super) fn play(
         book.wheel.cancel();
         f.rack.hook_requested = false;
         if f.weapon_slot() == 6 {
-            f.supply.braced = 0.;
+            f.release_scope();
             f.supply.alt = false;
         }
     }
@@ -844,7 +847,7 @@ pub(super) fn play(
             book.wheel.cancel();
             f.rack.hook_requested = false;
             if f.weapon_slot() == 6 {
-                f.supply.braced = 0.;
+                f.release_scope();
                 f.supply.alt = false;
             }
             book.desk.show(sheet, pointer);
@@ -1080,7 +1083,7 @@ pub(super) fn play(
         CursorGrabMode::Locked
     };
     if f.paused || resume || reset || !focused || wheel.block {
-        f.supply.braced = 0.;
+        f.release_scope();
         f.supply.alt = false;
         f.supply.reload = false;
         f.rack.hook_requested = false;
@@ -1112,6 +1115,13 @@ pub(super) fn play(
         f.choose_slot(slot);
     }
     if !f.ended() && !wheel.block {
+        // Release before converting this frame's mouse delta. A held key
+        // crossing the wheel, a focus break or a switch cannot start ADS.
+        if !held(Ability) || f.drill || f.target_slot() != 6 {
+            f.release_scope();
+        } else if pressed(Ability) {
+            f.supply.aim_held = true;
+        }
         let scale = 0.002 * (pref.sensitivity as f32 / 100.) / f.optic_power(&options);
         player.rotate_z(-mouse.delta.x * scale);
         view.pitch = (view.pitch - mouse.delta.y * scale * if pref.invert { -1. } else { 1. })
@@ -1121,7 +1131,9 @@ pub(super) fn play(
         if !f.drill {
             f.rack.hook_requested |= pressed(Hook);
             f.supply.reload |= pressed(Reload);
-            f.supply.alt |= pressed(Ability);
+            if f.target_slot() != 6 {
+                f.supply.alt |= pressed(Ability);
+            }
         }
         f.jump |= pressed(Dash);
         f.flight.input(pressed(Jump), pressed(Slide), held(Slide));

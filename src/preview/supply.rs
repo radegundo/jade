@@ -2,6 +2,7 @@
 //! is the default in Preview. Scavenge is opt-in and confined to practice.
 use super::geo::*;
 use super::*;
+pub(super) const SETTLE: f32 = 0.14;
 pub(super) const CLIP: [u8; 8] = [6, 2, 18, 4, 8, 6, 3, 5];
 pub(super) const LOAD: [u16; 8] = [66, 76, 71, 90, 73, 70, 95, 85];
 pub(super) const CRATES: usize = 5;
@@ -39,6 +40,8 @@ pub(super) struct Supply {
     ground: Option<GroundStrike>,
     paid: bool,
     pub burst: u8,
+    pub aim_held: bool,
+    /// Time spent looking through the glass, capped when the sight settles.
     pub braced: f32,
     pub tight: bool,
     pub rivet: bool,
@@ -127,6 +130,7 @@ impl Default for Supply {
             ground: None,
             paid: false,
             burst: 0,
+            aim_held: false,
             braced: 0.,
             tight: false,
             rivet: false,
@@ -322,7 +326,6 @@ impl Fight {
         s.ammo_age += DT;
         s.seated = (s.seated - DT).max(0.);
         s.focus = (s.focus - DT).max(0.);
-        s.braced = (s.braced - DT).max(0.);
         for x in s
             .alt_cool
             .iter_mut()
@@ -395,11 +398,21 @@ impl Fight {
                 }
             } else {
                 s.loading = LOAD[i];
-                s.braced = 0.;
                 s.seated = 0.;
                 s.burst = 0;
                 self.cues.push(Cue::Eject);
             }
+        }
+        // Trestle's bolt returns at 632 ms. Keep that action in view,
+        // then let a held aim settle before the rifle can fire again.
+        let cycling = self.rack.fired == 6 && self.fire_age < 0.632;
+        if s.aim_held && i == 6 && self.swap_age >= tool::LOCK && s.loading == 0 && !cycling {
+            if s.braced == 0. {
+                self.cues.push(Cue::Swap);
+            }
+            s.braced = (s.braced + DT).min(SETTLE);
+        } else {
+            s.braced = 0.;
         }
     }
 }
@@ -619,7 +632,8 @@ mod tests {
                 f.shots
                     .push(bolt((p + Vec2::X * 10.).extend(crate::EYE_OFFSET)));
             }
-            f.supply.alt = true;
+            f.supply.alt = i != 6;
+            f.supply.aim_held = i == 6;
             f.tick(&m, &mut p, player());
             assert!(f.rack.line.is_none());
             match i {
@@ -647,7 +661,7 @@ mod tests {
                     }
                 }
                 4 => assert!(f.shots.is_empty() && f.supply.alt_cool[4] > 1.),
-                6 => assert!(f.supply.braced > 2.9),
+                6 => assert!(f.scoped()),
                 7 => {
                     f.tick(&m, &mut p, player());
                     assert!(p.x < SPAWN.x);

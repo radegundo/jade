@@ -71,11 +71,15 @@ impl Draw<'_> {
             }
         }
         self.print(X - 181, Y - 4, "3X", 1, MOON);
-        // Each bar on the opposite clamp burns down over one second of brace.
+        // One brass witness per round in the three-shot magazine.
         for k in 0..3 {
-            let height = (12. * sat(f.supply.braced - k as f32)).ceil() as i32;
-            self.rect(X + 163 + k * 8, Y - 6, 5, 12, SHADE);
-            self.rect(X + 163 + k * 8, Y + 6 - height, 5, height, press::SUN);
+            let x = X + 163 + k * 8;
+            self.rect(x, Y - 5, 5, 11, SHADE);
+            if k < i32::from(f.supply.mag[6]) {
+                self.rect(x + 1, Y - 6, 3, 2, BONE);
+                self.rect(x, Y - 4, 5, 8, press::SUN);
+                self.rect(x, Y + 5, 5, 1, MOON);
+            }
         }
 
         // Fine black wires above bone edges stay visible over soot and lamps.

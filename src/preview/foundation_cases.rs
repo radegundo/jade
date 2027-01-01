@@ -643,7 +643,7 @@ fn position(app: &App, player: Entity) -> Vec2 {
 }
 
 #[test]
-fn trestle_right_click_toggles_once_and_loses_the_scope_on_capture() {
+fn trestle_hold_is_indefinite_and_loses_the_scope_on_capture() {
     use KeyCode::*;
     for key in [Some(Escape), Some(F2), Some(Digit1), Some(KeyQ), None] {
         let (mut app, _, window) = play_fixture(room("nightfall"), SPAWN);
@@ -657,13 +657,19 @@ fn trestle_right_click_toggles_once_and_loses_the_scope_on_capture() {
             mouse.reset_all();
             mouse.press(MouseButton::Right);
         };
-        for scoped in [true, false, true] {
-            click(&mut app);
-            for _ in 0..24 {
-                frame(&mut app);
-                assert_eq!(app.world().resource::<Fight>().scoped(), scoped);
-            }
+        click(&mut app);
+        for _ in 0..421 {
+            frame(&mut app);
+            assert!(app.world().resource::<Fight>().scoped());
         }
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Right);
+        frame(&mut app);
+        assert!(!app.world().resource::<Fight>().scoped());
+        click(&mut app);
+        frame(&mut app);
+        assert!(app.world().resource::<Fight>().scoped());
         if let Some(key) = key {
             keys(&mut app, &[key]);
         } else {
@@ -988,4 +994,80 @@ fn pausing_opening_settings_or_losing_focus_breaks_a_slide() {
         close(position(&app, player).distance(at), DT * RUN_SPEED);
         assert!(app.world().resource::<Fight>().dash < cd);
     }
+}
+
+#[test]
+fn trestle_cycles_in_view_and_only_reacquires_a_held_binding() {
+    use settings::Action;
+    for release in [false, true] {
+        let (mut app, _, _) = play_fixture(room("nightfall"), SPAWN);
+        app.world_mut()
+            .resource_mut::<Options>()
+            .prefs
+            .swap_keys(Action::Ability as usize, Action::Reload as usize);
+        keys(&mut app, &[KeyCode::Digit7]);
+        for _ in 0..55 {
+            frame(&mut app);
+        }
+        keys(&mut app, &[KeyCode::KeyR]);
+        for _ in 0..20 {
+            frame(&mut app);
+        }
+        assert!(app.world().resource::<Fight>().scoped());
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        frame(&mut app);
+        let f = app.world().resource::<Fight>();
+        assert!(!f.scoped() && f.supply.aim_held);
+        assert_eq!((f.serial, f.supply.mag[6]), (1, 2));
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .release(MouseButton::Left);
+        for i in 0..100 {
+            if release && i == 19 {
+                keys(&mut app, &[]);
+            }
+            frame(&mut app);
+            let f = app.world().resource::<Fight>();
+            assert_eq!(f.scoped(), !release && i >= 75, "tick {i}");
+            assert_eq!(f.serial, 1);
+        }
+        let opt = app.world().resource::<Options>();
+        assert_eq!(
+            app.world().resource::<Fight>().optic_power(opt),
+            if release { 1. } else { 3. }
+        );
+    }
+}
+#[test]
+fn trestle_drops_on_reload_and_does_not_inherit_aim_from_another_slot() {
+    let (mut app, _, _) = play_fixture(room("nightfall"), SPAWN);
+    keys(&mut app, &[KeyCode::Digit7]);
+    for _ in 0..60 {
+        frame(&mut app);
+    }
+    app.world_mut().resource_mut::<Fight>().supply.mag[6] = 1;
+    app.world_mut()
+        .resource_mut::<ButtonInput<MouseButton>>()
+        .press(MouseButton::Right);
+    frame(&mut app);
+    assert!(app.world().resource::<Fight>().scoped());
+    keys(&mut app, &[KeyCode::KeyR]);
+    frame(&mut app);
+    assert!(!app.world().resource::<Fight>().scoped());
+    for _ in 0..100 {
+        frame(&mut app);
+    }
+    let f = app.world().resource::<Fight>();
+    assert!(f.scoped());
+    assert_eq!(f.supply.mag[6], 3);
+    for key in [KeyCode::Digit1, KeyCode::Digit7] {
+        keys(&mut app, &[key]);
+        for _ in 0..50 {
+            frame(&mut app);
+            assert!(!app.world().resource::<Fight>().scoped());
+        }
+    }
+    assert_eq!(app.world().resource::<Fight>().serial, 0);
 }

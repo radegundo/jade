@@ -181,7 +181,7 @@ impl Fight {
         }
         self.supply.cancel();
         self.rack.obstructed = false;
-        self.supply.braced = 0.;
+        self.release_scope();
         self.rack.draw = next;
         self.want = next == 1;
         self.rack.hook_requested = false;
@@ -412,6 +412,11 @@ impl Fight {
     pub(super) fn discharge(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
         let kind = self.weapon_slot();
         self.fire = COOLDOWN[kind];
+        if kind == 6 {
+            // Drop the optic on the same frame as the shot. Preserve the
+            // physical hold separately so releasing during the bolt works.
+            self.supply.braced = 0.;
+        }
         self.cues.push(Cue::Load(kind));
         self.muzzle = self.origin(eye, aim, self.tip());
         self.streak = 0.;
@@ -619,7 +624,7 @@ fn surface_normal(map: &Map, from: Vec3, dir: Vec3, distance: f32, point: Vec3) 
 }
 
 pub(super) const MOVES: [&str; 8] = [
-    "FAN", "CHOKE", "PIN", "FUSE", "GROUND", "RECALL", "BRACE", "KICK",
+    "FAN", "CHOKE", "PIN", "FUSE", "GROUND", "RECALL", "SCOPE", "KICK",
 ];
 impl Fight {
     /// A secondary press is consumed only once even on a long render frame.
@@ -675,12 +680,6 @@ impl Fight {
                     }
                     self.cues.push(Cue::CatchLine);
                     self.supply.alt_cool[i] = 0.27;
-                    return;
-                }
-                6 if self.supply.loading == 0 => {
-                    self.supply.braced = if self.supply.braced > 0. { 0. } else { 3. };
-                    self.cues.push(Cue::Swap);
-                    self.supply.alt_cool[i] = 0.14;
                     return;
                 }
                 7 => {

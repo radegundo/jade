@@ -62,7 +62,7 @@ Left click fires. Use **1–8** or scroll to switch. Tap **Q** to return to the 
 | 4 | Furnace | Detonate the oldest live rocket |
 | 5 | Dynamo | Clear nearby incoming bolts |
 | 6 | Sawbill | Redirect a flying disc toward the sight |
-| 7 | Trestle | Toggle a 3× scope for up to three seconds. Reloading or switching guns lowers it. |
+| 7 | Trestle | Hold to use the 3× scope. Release to lower it. The bolt cycles in view after a shot. Keep holding to aim again. The brass marks count remaining rounds. |
 | 8 | Bellows | Kick backward to make space |
 
 ## Watch the reload

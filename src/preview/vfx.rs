@@ -649,13 +649,13 @@ mod tests {
         let mut opt = Options::default();
         opt.prefs.lens = true;
         let base = camera_fov(&f, &opt);
-        for (left, power) in [(3., 1.), (2.93, 2.), (2., 3.), (0.09, 2.), (0., 1.)] {
+        for (left, power) in [(0., 1.), (0.07, 2.), (0.14, 3.), (0., 1.)] {
             f.supply.braced = left;
             let ratio = (0.5 * base).tan() / (0.5 * camera_fov(&f, &opt)).tan();
             assert!((ratio - power).abs() < 0.0001);
             assert!((ratio - f.optic_power(&opt)).abs() < 0.0001);
         }
-        f.supply.braced = 3.;
+        f.supply.braced = DT;
         opt.calm = true;
         let fixed = camera_fov(&f, &opt);
         assert_eq!(f.optic_power(&opt), 3.);

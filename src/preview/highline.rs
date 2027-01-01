@@ -137,6 +137,14 @@ impl Fight {
         self.crew_hunt(map, practice, ids);
     }
     pub(super) fn trip_relay(&mut self, map: &Map, p: Vec2) {
+        // Leave the first few strides free to look around. In a linked
+        // run, crossing the apron wakes the crew even on a silent approach.
+        if !self.started
+            && self.express().is_some()
+            && self.route.sheet.spawn.distance_squared(p) >= 144.
+        {
+            self.started = true;
+        }
         if self.relay()
             && self.ready_to_leave()
             && self
@@ -330,4 +338,88 @@ mod station_checks {
             assert_eq!(d.take(&keys, &default(), None, &mut o), Start(k));
         }
     }
+}
+
+#[test]
+fn the_compass_can_get_down_from_every_roof() {
+    let mut roofs = 0;
+    for name in NAMES {
+        let (map, mut f) = episode::level(name, 0.).unwrap();
+        assert!(f.board_line(&map, None));
+        f.hp.fill(0);
+        for s in &map.sectors {
+            for o in &s.obstacles {
+                if o.bottom > s.floor_height {
+                    continue;
+                }
+                let p = o
+                    .edges
+                    .iter()
+                    .map(|e| *e.start(&map.vertices))
+                    .sum::<Vec2>()
+                    / o.edges.len() as f32;
+                f.flight.deck =
+                    o.top + crate::EYE_OFFSET - crate::map::combat_eye(p, &map).unwrap();
+                f.flight.height = 0.;
+                f.update_boarding(&map, p);
+                let goal = f
+                    .boarding_hint()
+                    .unwrap_or_else(|| panic!("{name} roof {} at {p}", o.id));
+                assert!(goal.distance(p) < 24.);
+                let n = (p.distance(goal) * 3.).ceil() as u32;
+                let mut here = p;
+                for i in 1..=n {
+                    let q = p.lerp(goal, i as f32 / n as f32);
+                    here = f.walk(&map, here, q - here);
+                }
+                assert!(
+                    here.distance(goal) < 0.02 && f.flight.airborne() && f.flight.deck == 0.,
+                    "{name} {} {p}->{goal} via {here}",
+                    o.id
+                );
+                f.update_boarding(&map, goal);
+                assert!(
+                    f.boarding_hint().is_some(),
+                    "{name} {} after landing at {goal}",
+                    o.id
+                );
+                roofs += 1;
+            }
+        }
+    }
+    assert!(roofs > 65);
+}
+
+#[test]
+fn the_apron_gives_space_to_look_but_running_past_the_first_crew_wakes_them() {
+    let (m, mut f) = episode::express_level(0, 0.).unwrap();
+    let mut p = f.route.sheet.spawn;
+    for _ in 0..45 {
+        f.tick(
+            &m,
+            &mut p,
+            Control {
+                front: Vec2::X,
+                motion: Vec2::X,
+                ..default()
+            },
+        );
+    }
+    assert!(!f.started);
+    for _ in 0..10 {
+        f.tick(
+            &m,
+            &mut p,
+            Control {
+                front: Vec2::X,
+                motion: Vec2::X,
+                ..default()
+            },
+        );
+    }
+    assert!(f.started && f.combat_ticks > 0);
+    let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
+    assert!(f.board_line(&m, Some(0)));
+    f.trip_relay(&m, p);
+    assert!(!f.started);
 }

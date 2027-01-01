@@ -186,10 +186,16 @@ impl Flight {
             if tops {
                 let was_on_top = self.deck > 0. && !self.airborne();
                 let floor = b - crate::EYE_OFFSET;
-                self.deck = (Self::support(map, to, absolute) - floor).max(0.);
+                // (floor + 1.6) - 1.6 need not recover the exact floor.
+                // A few ulps must not hold the compass in rooftop mode.
+                let raised = Self::support(map, to, absolute) - floor;
+                self.deck = if raised > 0.0001 { raised } else { 0. };
                 // Falling off the far side must preserve world height, not
                 // teleport the player to the track or give a free landing.
                 self.height = (absolute - floor - self.deck).max(0.);
+                if self.up <= 0. && self.height < 0.0001 {
+                    self.height = 0.;
+                }
                 if was_on_top && self.airborne() {
                     self.remaining = 0;
                 }

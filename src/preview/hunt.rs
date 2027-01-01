@@ -48,6 +48,7 @@ pub(super) struct Hunt {
 }
 #[derive(Clone, Copy)]
 struct Boarding {
+    deck: f32,
     origin: Vec2,
     exit: Vec2,
     turn: Option<Vec2>,
@@ -322,10 +323,13 @@ impl Fight {
                 .paths
                 .get_or_insert_with(|| paths::Paths::new(map));
             let tick = self.combat_ticks;
+            let deck = self.flight.deck;
             if self.hunt.board.is_none_or(|b| {
                 b.exit != exit
+                    || (deck - b.deck).abs() > 0.05
                     || from.distance_squared(b.origin) > 16.
-                    || from != b.origin
+                    || deck == 0.
+                        && from != b.origin
                         && (tick.saturating_sub(b.tick) >= 12
                             || b.turn.is_none_or(|q| {
                                 (q != exit && from.distance_squared(q) < 1.)
@@ -333,10 +337,19 @@ impl Fight {
                                         && !paths::Paths::footpath(map, from, q))
                             }))
             }) {
+                let turn = if deck > 0. {
+                    let feet = crate::map::combat_eye(from, map).unwrap_or(crate::EYE_OFFSET)
+                        - crate::EYE_OFFSET
+                        + deck;
+                    paths.dismount(map, from, feet, exit)
+                } else {
+                    paths.boarding_turn(map, from, exit)
+                };
                 self.hunt.board = Some(Boarding {
+                    deck,
                     origin: from,
                     exit,
-                    turn: paths.boarding_turn(map, from, exit),
+                    turn,
                     tick,
                 });
             }

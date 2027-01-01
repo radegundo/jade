@@ -1120,7 +1120,7 @@ impl Draw<'_> {
             return;
         }
         if let Some(run) = &f.route.run {
-            let at = format!("{}   {}/3", s.title, run.crew + 1);
+            let at = format!("{}   CREW {}/3", s.title, run.crew + 1);
             let wide = 8 * at.len() as i32 + 17;
             self.rect(12, 9, wide, 19, BLACK);
             self.print(19, 15, &at, 1, BONE);
@@ -1186,7 +1186,13 @@ impl Draw<'_> {
                 let name = if f.relay() { "RELAY" } else { "TRAIN" };
                 if let Some(turn) = f.boarding_hint() {
                     let guide = boarding_label(player, turn, q);
-                    if f.relay() {
+                    if f.flight.deck > 0. {
+                        self.label(
+                            y,
+                            &format!("DROP {}  /  TO {name}", bearing(player, turn.extend(0.))),
+                            press::HONEY,
+                        );
+                    } else if f.relay() {
                         self.label(
                             y,
                             &guide

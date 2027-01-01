@@ -2,6 +2,40 @@
 use super::*;
 
 impl Paths {
+    // The ground graph treats rolling stock as solid. On a roof, find a
+    // real landing before asking the ground graph to plan the next leg.
+    // Avoid a full map search each frame and do not steer into higher cars.
+    pub(in crate::nightfall) fn dismount(
+        &self,
+        map: &Map,
+        p: Vec2,
+        feet: f32,
+        exit: Vec2,
+    ) -> Option<Vec2> {
+        let mut options: Vec<_> = self
+            .nodes
+            .iter()
+            .filter(|n| n.free && n.p.distance_squared(p) < 24. * 24.)
+            .map(|n| (n.p, p.distance(n.p) + 0.75 * n.p.distance(exit)))
+            .collect();
+        options.sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
+        options.into_iter().map(|(q, _)| q).find(|&q| {
+            if crate::map::find_player_sector(q, map) != crate::map::find_player_sector(p, map) {
+                return false;
+            }
+            let mut here = p;
+            let steps = (q.distance(p) * 2.).ceil() as u32;
+            for j in 1..=steps {
+                let target = p.lerp(q, j as f32 / steps as f32);
+                here = collision::walk_above(map, here, target - here, feet + 0.0001, |_, _| {});
+                if here.distance_squared(target) > 0.0001 {
+                    return false;
+                }
+            }
+            true
+        })
+    }
+
     // The enemy graph leaves 1.36 units around walls. A player can stand
     // much closer than that. Step *a copy* through real collision to check
     // the short connection from the edge of a room to a safe waypoint.

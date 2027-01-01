@@ -247,6 +247,7 @@ mod tests {
         f.hp.fill(0);
         let exit = f.route.sheet.exit.unwrap();
         f.hunt.board = Some(Boarding {
+            deck: 0.,
             origin: SPAWN,
             exit,
             turn: None,

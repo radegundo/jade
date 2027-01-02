@@ -79,12 +79,15 @@ impl Flight {
     }
     // Reserve room for the head and the near plane under station awnings.
     // Count the footprint as well as the centre to avoid seeing through trim.
-    fn clearance(map: &Map, p: Vec2) -> f32 {
+    fn clearance(&self, map: &Map, p: Vec2) -> f32 {
         let Some(k) = crate::map::find_player_sector(p, map) else {
             return 0.;
         };
         let sector = &map.sectors[k];
         let eye = crate::map::combat_eye(p, map).unwrap_or(sector.floor_height + crate::EYE_OFFSET);
+        // A bridge is a ceiling while underneath and support while on top.
+        // Compare world heights, including ramps, before the next jump step.
+        let feet = eye - crate::EYE_OFFSET + self.deck + self.height;
         let mut roof = sector.ceiling_height;
         let nearby = |e: &crate::map::LineDef| {
             let a = *e.start(&map.vertices);
@@ -100,7 +103,8 @@ impl Flight {
             }
         }
         for o in &sector.obstacles {
-            if o.bottom >= eye
+            if feet + 0.0001 < o.top
+                && o.bottom >= eye
                 && o.bottom < roof
                 && (crate::map::inside_loop(p, &o.edges, &map.vertices)
                     || o.edges.iter().any(nearby))
@@ -113,7 +117,7 @@ impl Flight {
     // Clip the same disc as walking against the *upper* half of a portal
     // and the fascias of suspended structures before observing any gates.
     // Test the axes separately so a blocked pull can still slide sideways.
-    pub(super) fn clip_axis(&self, map: &Map, p: Vec2, delta: Vec2) -> Vec2 {
+    pub(super) fn clip_axis(&self, map: &Map, p: Vec2, delta: Vec2, tops: bool) -> Vec2 {
         if (!self.airborne() && self.deck == 0.) || delta == Vec2::ZERO {
             return delta;
         }
@@ -121,6 +125,7 @@ impl Flight {
             + self.deck
             + self.height
             + 0.24;
+        let feet = head - crate::EYE_OFFSET - 0.24;
         let mut limit = 1.0_f32;
         let mut clip = |w: &crate::map::LineDef| {
             limit = limit.min(collision::approach(
@@ -140,7 +145,10 @@ impl Flight {
                 }
             }
             for o in &s.obstacles {
-                if o.bottom >= s.floor_height + crate::EYE_OFFSET && head > o.bottom + 0.0001 {
+                if o.bottom >= s.floor_height + crate::EYE_OFFSET
+                    && head > o.bottom + 0.0001
+                    && (!tops || feet + 0.0001 < o.top)
+                {
                     for w in &o.edges {
                         clip(w);
                     }
@@ -161,7 +169,7 @@ impl Flight {
     // A lip can support the player's disc, even before its centre crosses.
     // Match the rounded sweep, leaving a tiny gap at exactly one radius so
     // a stationary jump against a wall never hoists the player onto it.
-    fn support(map: &Map, p: Vec2, feet: f32) -> f32 {
+    pub(super) fn support(map: &Map, p: Vec2, feet: f32) -> f32 {
         let Some(k) = crate::map::find_player_sector(p, map) else {
             return 0.;
         };
@@ -169,8 +177,7 @@ impl Flight {
         s.obstacles
             .iter()
             .filter(|o| {
-                o.bottom <= s.floor_height
-                    && o.top <= feet + 0.0001
+                o.top <= feet + 0.0001
                     && (crate::map::inside_loop(p, &o.edges, &map.vertices)
                         || o.edges.iter().any(|e| {
                             let a = *e.start(&map.vertices);
@@ -391,7 +398,7 @@ impl Fight {
         self.hit_dir = -away.normalize_or_zero();
         self.damage = if cost < 10 { 0.16 } else { 0.32 };
         self.cues.push(Cue::Pain);
-        if self.hull == 0 || Flight::clearance(map, eye.xy()) - self.flight.deck < 0.20 {
+        if self.hull == 0 || self.flight.clearance(map, eye.xy()) - self.flight.deck < 0.20 {
             return false;
         }
         self.slide.grip(false);
@@ -419,7 +426,7 @@ impl Fight {
         f.spring *= 0.86;
         f.scrape = f.scrape.saturating_sub(1);
         f.wait = f.wait.saturating_sub(1);
-        if f.lift > 0 && Flight::clearance(map, p) - f.height - f.deck > 0.20 {
+        if f.lift > 0 && f.clearance(map, p) - f.height - f.deck > 0.20 {
             if !f.airborne() {
                 f.jumped_twice = false;
                 f.takeoff(c.motion, self.slide.weight);
@@ -478,7 +485,7 @@ impl Fight {
             }
             f.height += 0.5 * (f.up + v.max(f.up)) * DT;
             if v > 0. {
-                let ceiling = (Flight::clearance(map, p) - f.deck).max(0.);
+                let ceiling = (f.clearance(map, p) - f.deck).max(0.);
                 if f.height >= ceiling {
                     f.height = ceiling;
                     f.up = 0.;
@@ -538,7 +545,9 @@ impl Fight {
         // nearest open angle without running any world triggers.
         let open = |test: Vec2| {
             let towards = test * 1.35;
-            let step = self.flight.clip_axis(map, p, towards);
+            let step = self
+                .flight
+                .clip_axis(map, p, towards, self.route.platform.is_some());
             let feet = self
                 .flight
                 .pass_height(map, p, self.route.platform.is_some());
@@ -677,6 +686,87 @@ mod tests {
             hold: false,
         }
     }
+    #[test]
+    fn run_off_a_boxcar_onto_each_low_gallery_and_jump_again() {
+        for (station, start, end, delay, strides) in [
+            ("nf_freight", [119.5, 123.5], [119.5, 133.5], 5, 40),
+            ("nf_spillway", [96.5, 137.], [85.5, 137.], 1, 44),
+            ("nf_viaduct", [112.25, 138.25], [101.75, 134.75], 0, 45),
+        ] {
+            let (m, mut f) = episode::level(station, 0.).unwrap();
+            let mut p = Vec2::from(start);
+            let dir = (Vec2::from(end) - p).normalize();
+            let ground = trace::ground(&m, p);
+            f.flight.deck = 2.;
+            f.flight.input(true, false, false);
+            for tick in 0..55 {
+                let v = if (delay..delay + strides).contains(&tick) {
+                    dir
+                } else {
+                    Vec2::ZERO
+                };
+                f.vertical_step(&m, p, control(v));
+                f.footwork(&m, &mut p, v, control(v));
+            }
+            assert!(p.distance(Vec2::from(end)) < 0.26, "{station} {p}");
+            assert_eq!(f.flight.deck, 4.5);
+            assert!(!f.flight.airborne());
+            let high = f.player_eye(&m, p, 0.);
+            let low = p.extend(ground + crate::EYE_OFFSET);
+            for (a, b, cap) in [(high, low, 4.5), (low, high, 3.75)] {
+                let hit = trace::surface(&m, a, b).unwrap();
+                assert!((a.lerp(b, hit).z - ground - cap).abs() < 0.001);
+            }
+            f.flight.input(true, false, false);
+            for _ in 0..25 {
+                f.vertical_step(&m, p, control(Vec2::ZERO));
+            }
+            assert!(f.flight.offset() > 6.5);
+            // The identical footprint also has a clear lower lane.
+            f.flight = Flight::default();
+            f.flight.input(true, false, false);
+            for _ in 0..25 {
+                f.vertical_step(&m, p, control(Vec2::ZERO));
+                assert!(f.player_eye(&m, p, 0.).z + 0.24 <= ground + 3.751);
+            }
+            assert_eq!(f.flight.deck, 0.);
+            for _ in 0..50 {
+                f.vertical_step(&m, p, control(Vec2::ZERO));
+            }
+            assert!(!f.flight.airborne());
+        }
+    }
+
+    #[test]
+    fn gallery_lip_blocks_a_side_dart_but_a_foot_above_it_can_cross() {
+        let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
+        let p = Vec2::new(115., 128.);
+        for (height, clear) in [
+            (0., true),
+            (2.4, false),
+            (4.48, false),
+            (4.5, true),
+            (5., true),
+        ] {
+            f.flight = Flight::default();
+            f.flight.height = height;
+            let q = f.walk(&m, p, Vec2::Y * 7.);
+            assert_eq!(
+                (q.y - 135.).abs() < 0.01,
+                clear,
+                "height {height} ended at {q}"
+            );
+            if height >= 4.5 {
+                assert_eq!(f.flight.deck, 4.5);
+                let r = f.walk(&m, q, Vec2::Y * 10.);
+                assert_eq!(r.y, 145.);
+                assert_eq!(f.flight.deck, 0.);
+                assert!(f.flight.airborne());
+                assert!((f.flight.height - height).abs() < 0.001);
+            }
+        }
+    }
+
     #[test]
     fn boxcars_support_single_double_and_shotgun_jumps_without_grounding_in_midair() {
         for (start, high, twice) in [(106., 2., false), (142., 4., true)] {

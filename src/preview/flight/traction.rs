@@ -8,7 +8,7 @@ impl Fight {
     pub(in super::super) fn grapnel_jump(&mut self, map: &Map, eye: Vec3, aim: Vec3, point: Vec3) {
         let distance = eye.distance(point);
         if !(0.35..=FLOOR_REACH).contains(&distance)
-            || Flight::clearance(map, eye.xy()) - self.flight.deck - self.flight.height <= 0.20
+            || self.flight.clearance(map, eye.xy()) - self.flight.deck - self.flight.height <= 0.20
         {
             return;
         }

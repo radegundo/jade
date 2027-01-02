@@ -5,6 +5,10 @@ use super::*;
 const STEP: f32 = 8.;
 const ORIGIN: f32 = 3.;
 
+pub(super) fn suspension(p: Vec2) -> Vec2 {
+    Vec2::new(ORIGIN + ((p.x - ORIGIN) / STEP).round() * STEP, p.y)
+}
+
 fn spans(v: &[Vec2]) -> impl Iterator<Item = (Vec2, Vec2)> + '_ {
     let (lo, hi) = v
         .iter()

@@ -23,11 +23,22 @@ impl Paths {
             if crate::map::find_player_sector(q, map) != crate::map::find_player_sector(p, map) {
                 return false;
             }
+            // The navigation mesh also goes *under* bridges. An exit point
+            // there can still be on this roof, or under a different lip.
+            if flight::Flight::support(map, q, feet) > trace::ground(map, q) + 0.0001 {
+                return false;
+            }
             let mut here = p;
             let steps = (q.distance(p) * 2.).ceil() as u32;
             for j in 1..=steps {
                 let target = p.lerp(q, j as f32 / steps as f32);
-                here = collision::walk_above(map, here, target - here, feet + 0.0001, |_, _| {});
+                let Some(eye) = crate::map::combat_eye(here, map) else {
+                    return false;
+                };
+                let mut probe = flight::Flight::default();
+                probe.deck = (feet - (eye - crate::EYE_OFFSET)).max(0.);
+                let delta = probe.clip_axis(map, here, target - here, true);
+                here = collision::walk_above(map, here, delta, feet + 0.0001, |_, _| {});
                 if here.distance_squared(target) > 0.0001 {
                     return false;
                 }

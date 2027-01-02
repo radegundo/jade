@@ -151,6 +151,87 @@ fn stairs(g: &mut Geo, map: &Map, s: &crate::map::Sector, e: &LineDef) {
         last = top;
     }
 }
+// Suspended loading decks hang from the same overhead lines as the grapnel.
+// Only thread-thin stays cross open space. Everything heavy stays inside the
+// collision slab. Two cuts of brass mark a lip from above and from below.
+pub(super) fn gallery(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, roof: f32, style: usize) {
+    let (lo, hi) = v
+        .iter()
+        .fold((Vec2::MAX, Vec2::MIN), |(a, b), &p| (a.min(p), b.max(p)));
+    let size = hi - lo;
+    let axis = if size.x > size.y { Vec2::X } else { Vec2::Y };
+    let (steel, edge, signal, pitch) = match style {
+        4 => (DECK, BRONZE, HONEY, 3.6),
+        5 => (MIST, SHADE, LIGHT, 2.4),
+        _ => (SHADE, DECK, HONEY, 4.8),
+    };
+    cap(g, v, bottom, BLACK);
+    cap(g, v, top, steel);
+    lining(g, v, axis.perp(), top + 0.016, pitch);
+    // Shadowed battens keep the long underside readable while running through.
+    let low = lo.dot(axis);
+    let mut at = low + pitch;
+    while at < hi.dot(axis) - 0.6 {
+        if let Some((a, b)) = cuts(v, -axis.perp(), at) {
+            paint(g, a, b, 0.22, bottom - 0.018, DUSK);
+        }
+        at += pitch * 2.;
+    }
+    for (&a, &b) in v.iter().zip(v.iter().cycle().skip(1)) {
+        let w = a.distance(b);
+        let u = (b - a) / w;
+        let n = u.perp();
+        let mid = (a + b) * 0.5;
+        wall(g, a, b, bottom, top, BLACK);
+        if w < 2.1 {
+            continue;
+        }
+        let d = n * 0.022;
+        wall(g, a + d, b + d, bottom + 0.12, top - 0.20, edge);
+        wall(
+            g,
+            a + d,
+            b + d,
+            top - 0.13,
+            top - 0.05,
+            if n.x < -0.5 || n.y > 0.5 { MIST } else { EDGE },
+        );
+        let bays = (w / 12.).ceil().max(1.) as usize;
+        for i in 0..bays {
+            let p = a.lerp(b, (i as f32 + 0.5) / bays as f32);
+            let len = (w / bays as f32 * 0.28).min(1.62);
+            for s in [-1., 1.] {
+                let x = p + u * s * 0.14;
+                let y = p + u * s * len;
+                wall(g, x + d * 2., y + d * 2., top - 0.31, top - 0.035, signal);
+                paint(g, x - n * 0.25, y - n * 0.25, 0.24, top + 0.034, signal);
+            }
+        }
+        if n.dot(axis).abs() < 0.99 {
+            continue;
+        }
+        for s in [-1., 1.] {
+            let eye = mid + u * s * (w * 0.5 - 0.40);
+            let end = contact_wire::suspension(eye);
+            cord(
+                g,
+                eye.extend(top).to_array(),
+                end.extend(roof + 0.2).to_array(),
+                0.053,
+                BLACK,
+            );
+            wall(
+                g,
+                eye - u * 0.30 + d * 2.,
+                eye + u * 0.30 + d * 2.,
+                bottom + 0.05,
+                top,
+                DUSK,
+            );
+        }
+    }
+}
+
 // Plates are laid onto the collision hull, with the same bevels and top.
 // A pair of bright cuts runs round a climbable edge onto the roof.
 pub(super) fn load(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, style: usize) {

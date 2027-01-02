@@ -423,7 +423,7 @@ fn the_compass_can_get_down_from_every_roof() {
         f.hp.fill(0);
         for s in &map.sectors {
             for o in &s.obstacles {
-                if o.bottom > s.floor_height {
+                if o.bottom > s.floor_height && o.top - o.bottom != 0.75 {
                     continue;
                 }
                 let p = o
@@ -461,7 +461,7 @@ fn the_compass_can_get_down_from_every_roof() {
             }
         }
     }
-    assert!(roofs > 65);
+    assert!(roofs >= 190);
 }
 
 #[test]

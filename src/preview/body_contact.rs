@@ -185,7 +185,9 @@ impl Fight {
         if at + axis == at {
             return (at, Vec2::ZERO);
         }
-        let step = self.flight.clip_axis(map, at, axis);
+        let step = self
+            .flight
+            .clip_axis(map, at, axis, self.route.platform.is_some());
         let (allowed, normal) = self.clip_bodies(map, at, step);
         let tops = self.route.platform.is_some();
         let feet = self.flight.pass_height(map, at, tops);

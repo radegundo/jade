@@ -664,6 +664,15 @@ impl Fight {
             let count = usize::from(self.supply.mag[0]).min(FAN_RISE.len());
             self.supply.fan = &FAN_RISE[..count];
         }
+        // An airborne Trestle shot is deliberately loose. Commit to the
+        // centre ray when it actually passes through a lit case. Re-test
+        // on this simulation tick, before debiting the only cartridge.
+        if i == 6 && self.choir.flying.iter().any(Option::is_some) {
+            self.sight_brass(map, eye, aim);
+            if self.choir.aligned != 0 {
+                self.aimed_trigger = Some(aim);
+            }
+        }
         self.supply.mag[i] -= cost;
         if i == 1 {
             self.choir.spent |= ((1 << cost) - 1) << self.supply.mag[1];

@@ -558,6 +558,44 @@ mod tests {
     }
 
     #[test]
+    fn a_lit_pair_catches_an_airborne_hip_shot_but_turning_away_voids_the_mark() {
+        for miss in [false, true] {
+            let (map, mut f) = fire(true);
+            open(&map, &mut f);
+            f.supply.cancel();
+            rack(6, &mut f);
+            f.fire = 0.;
+            f.flight.height = 1.5;
+            for _ in 0..117 {
+                f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+            }
+            f.sight_brass(&map, EYE, Vec3::X);
+            assert_eq!(f.choir.aligned, 2);
+            assert!(f.rifle_spread() > 0.05);
+            let dir = if miss {
+                Vec2::from_angle(0.26)
+            } else {
+                Vec2::X
+            };
+            f.press_fire(dir.extend(0.));
+            f.triggers(
+                &map,
+                EYE,
+                Control {
+                    front: dir,
+                    ..default()
+                },
+            );
+            assert_eq!(
+                f.choir.flying.iter().flatten().count(),
+                if miss { 2 } else { 0 }
+            );
+            assert_eq!(f.choir.trick == Trick::Twin, !miss);
+            assert_eq!(f.supply.mag[6], 0);
+        }
+    }
+
+    #[test]
     fn brass_respects_a_miss_a_nearer_guard_and_the_press() {
         let (map, mut f) = fire(true);
         crossing(&map, &mut f);

@@ -4,7 +4,7 @@ use super::*;
 
 impl Fight {
     pub(super) fn defer_tell(&self, slot: usize, map: &Map, eye: Vec3) -> bool {
-        let mut others = (0..3).filter(|&j| j != slot && self.active(j));
+        let mut others = (0..MAX_FOES).filter(|&j| j != slot && self.active(j));
         if self.hunt.mode < 2 && self.express().is_none() {
             return others.any(|j| (0.32..=0.60).contains(&self.timers[j]));
         }
@@ -86,8 +86,8 @@ mod tests {
         let (map, mut f) = episode::level("nightfall", 0.).unwrap();
         f.set_hunt(&map, 10);
         f.started = true;
-        f.timers = [1.0; 3];
-        assert_eq!(f.hunt.id, [9, 10, 11]);
+        f.timers = [1.0; MAX_FOES];
+        assert_eq!(f.hunt.id, trio([9, 10, 11]));
         (map, f, SPAWN.extend(crate::EYE_OFFSET))
     }
     #[test]
@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn a_charge_waits_out_a_fan_but_a_bolt_can_answer_it() {
         let (m, mut f, eye) = booth();
-        f.hunt.id = [8, 6, 9];
+        f.hunt.id = trio([8, 6, 9]);
         f.timers[0] = 0.10;
         assert!(f.defer_tell(1, &m, eye));
         assert!(!f.defer_tell(2, &m, eye));

@@ -166,9 +166,11 @@ fn barrel_caught_on_side_cover_cannot_fire_along_the_clear_sight_line() {
         f.centers[0] = eye + Vec3::X * 8.;
         f.shoot(&m, eye, Vec3::X);
         assert_eq!(
-            f.hp, [3; 3],
+            f.hp,
+            trio([3; 3]),
             "muzzle {:?}, impact {:?}",
-            f.muzzle, f.aim_end
+            f.muzzle,
+            f.aim_end
         );
         assert!(f.aim_end.x <= 85.65);
     }
@@ -216,7 +218,7 @@ fn exposed_target_in_front_of_a_thin_post_wins_and_a_protruding_target_behind_it
     close(f.aim_end.x, 90.);
     f.centers[1] = Vec3::new(85., 50., 5.6);
     f.shoot(&m, eye, Vec3::X);
-    assert_eq!(f.hp, [3, 2, 3]);
+    assert_eq!(f.hp, trio([3, 2, 3]));
     close(f.aim_end.x, 85. - RADIUS);
 }
 
@@ -290,17 +292,17 @@ fn both_weapon_ranges_end_before_distant_armor() {
             want: burst,
             ..default()
         };
-        f.centers = [
+        f.centers = trio([
             p + Vec3::X * (range + RADIUS + 0.1),
             p - Vec3::X * 5.,
             p - Vec3::X * 9.,
-        ];
+        ]);
         f.shoot(&m, p, Vec3::X);
-        assert_eq!(f.hp, [3; 3]);
+        assert_eq!(f.hp, trio([3; 3]));
         close(f.aim_end.x, p.x + range);
         f.centers[0].x -= 0.2;
         f.shoot(&m, p, Vec3::X);
-        assert_eq!(f.hp, [2, 3, 3]);
+        assert_eq!(f.hp, trio([2, 3, 3]));
     }
 }
 
@@ -367,7 +369,7 @@ struct Observation {
     tick: u32,
     player: Vec2,
     hull: i32,
-    actors: [u8; 3],
+    actors: [u8; MAX_FOES],
     gates: [bool; 2],
     stage: Stage,
     serial: u32,
@@ -381,7 +383,7 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
         started: true,
         age: 0.,
         serial: 17,
-        timers: [90.; 3],
+        timers: [90.; MAX_FOES],
         ..default()
     };
     let mut front = Vec2::X;
@@ -392,11 +394,11 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
         pos,
         dir,
     };
-    f.centers = [
+    f.centers = trio([
         Vec3::new(80., 68., 5.6),
         Vec3::new(82., 74., 5.6),
         Vec3::new(65., 35., 5.6),
-    ];
+    ]);
     let mut ticks = 24;
     match case {
         Scenario::Nearest => {
@@ -442,7 +444,7 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
             trigger = true;
             front = Vec2::NEG_X;
             f.centers[0] = Vec3::new(58., 50., 5.6);
-            f.hp = [1, 0, 0];
+            f.hp = trio([1, 0, 0]);
             f.hull = 20;
             f.shots.push(bolt(p.extend(5.6), Vec3::X));
         }
@@ -503,7 +505,7 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
     let count = |cue| first.events.iter().filter(|e| **e == cue).count();
     match case {
         Scenario::Nearest => {
-            assert_eq!(first.actors, [3, 0, 3]);
+            assert_eq!(first.actors, trio([3, 0, 3]));
             assert_eq!(count(Cue::Shot), 3);
             assert_eq!(first.hull, 100);
             assert_eq!(count(Cue::Hit), 3);
@@ -535,7 +537,7 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
         }
         Scenario::RepairUnderFire => {
             assert_eq!(first.hull, 20);
-            assert_eq!(first.actors, [0, 3, 3]);
+            assert_eq!(first.actors, trio([0, 3, 3]));
             assert_eq!(first.stage, Stage::Fighting);
             assert_eq!(count(Cue::Pain), 1);
             assert_eq!(count(Cue::Repair), 1);
@@ -802,7 +804,7 @@ fn unfocusing_cancels_pressed_edges_and_restarting_requires_trigger_release() {
     }
     let f = app.world().resource::<Fight>();
     assert_eq!(f.stage(), Stage::Scout);
-    assert_eq!((f.serial, f.hp, f.hull), (0, [3; 3], 100));
+    assert_eq!((f.serial, f.hp, f.hull), (0, trio([3; 3]), 100));
     assert!(f.locked && f.shots.is_empty());
     assert_eq!(position(&app, player), SPAWN);
 }
@@ -813,8 +815,8 @@ fn weapon_lane(map: &Map, burst: bool, distance: f32) -> (Fight, Vec2, Control) 
     let mut fight = Fight {
         burst,
         want: burst,
-        timers: [80.; 3],
-        hp: [3, 0, 0],
+        timers: [80.; MAX_FOES],
+        hp: trio([3, 0, 0]),
         hull: 60,
         ..default()
     };
@@ -868,13 +870,13 @@ fn weapon_range_and_recovery_bound_the_number_of_ticks_to_kill() {
 fn a_spread_can_break_three_targets_and_repair_once_for_each() {
     let map = step_room();
     let (mut f, mut pos, held) = weapon_lane(&map, true, 14.5);
-    f.hp = [1; 3];
+    f.hp = trio([1; 3]);
     f.hull = 20;
     // Place the outer targets ahead of the centre target's armour.
     f.centers[1] = Vec3::new(55., 52.25, held.eye);
     f.centers[2] = Vec3::new(55., 47.75, held.eye);
     f.advance(1. / 120., &map, &mut pos, held);
-    assert_eq!(f.hp, [0; 3]);
+    assert_eq!(f.hp, [0; MAX_FOES]);
     assert_eq!((f.serial, f.landed, f.hull), (1, 1, 80));
     assert_eq!(f.cues.iter().filter(|cue| **cue == Cue::Repair).count(), 3);
 }

@@ -84,11 +84,11 @@ fn focus(mark: Mark, f: &Fight, cam: &Transform, scale: f32) -> Vec2 {
                 .and_then(|i| f.emitter.get(i))
                 .map(|&i| i as usize)
                 .unwrap_or_else(|| {
-                    (0..3)
+                    (0..f.contact.len())
                         .min_by(|&a, &b| f.hurt[a].total_cmp(&f.hurt[b]))
                         .unwrap()
                 });
-            locate(f.contact[index.min(2)], cam, scale)
+            locate(f.contact[index.min(f.contact.len() - 1)], cam, scale)
         }
     }
 }

@@ -14,7 +14,7 @@ pub(super) struct Exposure {
 
 #[derive(Default)]
 pub(super) struct Reel {
-    pub stills: [Option<Exposure>; 3],
+    pub stills: [Option<Exposure>; MAX_FOES],
     pub lead: Option<usize>,
     pub elapsed: f32,
     pub serial: u16,
@@ -73,7 +73,7 @@ impl Fight {
         );
     }
     pub(super) fn break_apart(&mut self) {
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             let Some(still) = &mut self.wreck.stills[i] else {
                 continue;
             };
@@ -284,8 +284,8 @@ mod print_tests {
     fn distant_volley() -> Fight {
         let center = Vec3::NEG_Z * 60.;
         let mut f = Fight {
-            hp: [1, 3, 3],
-            centers: [center; 3],
+            hp: trio([1, 3, 3]),
+            centers: [center; MAX_FOES],
             ..default()
         };
         f.pellet_hits(std::array::from_fn(|j| {
@@ -493,7 +493,7 @@ mod tests {
     use super::*;
     fn volley(hp: u8, n: usize) -> Fight {
         let mut f = Fight {
-            hp: [hp, 3, 3],
+            hp: trio([hp, 3, 3]),
             ..default()
         };
         f.pellet_hits(std::array::from_fn(|j| {
@@ -520,7 +520,7 @@ mod tests {
     #[test]
     fn the_crossfire_stays_separate_and_only_one_cut_plays() {
         let mut f = Fight {
-            hp: [1, 1, 1],
+            hp: trio([1, 1, 1]),
             ..default()
         };
         f.pellet_hits(std::array::from_fn(|j| {

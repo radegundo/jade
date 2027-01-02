@@ -83,7 +83,16 @@ mod wreck;
 mod wrist;
 pub(crate) use profile::check_slot;
 use sound::Cue;
-const NESTS: [Vec2; 3] = [
+// The campaign and editor store three lead actors. High Line can add six more
+// live machines. Layouts on disk keep their original, fixed-size format.
+const MAX_FOES: usize = 9;
+const LEADS: usize = 3;
+fn trio<T: Copy + Default>(core: [T; LEADS]) -> [T; MAX_FOES] {
+    let mut slots = [T::default(); MAX_FOES];
+    slots[..LEADS].copy_from_slice(&core);
+    slots
+}
+const NESTS: [Vec2; LEADS] = [
     Vec2::new(73., 50.),
     Vec2::new(84., 66.),
     Vec2::new(84., 34.),
@@ -177,12 +186,12 @@ pub(super) struct Fight {
     encore: encore::Encore,
     sensor_calm: bool,
     pellet_walls: [bool; tool::PELLETS],
-    lane_start: [f32; 3],
-    lane_side: [f32; 3],
-    lane_time: [f32; 3],
+    lane_start: [f32; MAX_FOES],
+    lane_side: [f32; MAX_FOES],
+    lane_time: [f32; MAX_FOES],
     hull: i32,
-    hp: [u8; 3],
-    timers: [f32; 3],
+    hp: [u8; MAX_FOES],
+    timers: [f32; MAX_FOES],
     shots: Vec<Bolt>,
     guard: counter::Guard,
     drill: bool,
@@ -199,12 +208,12 @@ pub(super) struct Fight {
     carry: f64,
     age: f32,
     ending: f32,
-    busted: [f32; 3],
-    debris_gap: [f32; 3],
-    hurt: [f32; 3],
-    sent: [f32; 3],
-    facing: [f32; 3],
-    centers: [Vec3; 3],
+    busted: [f32; MAX_FOES],
+    debris_gap: [f32; MAX_FOES],
+    hurt: [f32; MAX_FOES],
+    sent: [f32; MAX_FOES],
+    facing: [f32; MAX_FOES],
+    centers: [Vec3; MAX_FOES],
     fire_age: f32,
     // Trails and lens pulses can outlast the weapon that made the shot.
     fired_kiln: bool,
@@ -215,7 +224,7 @@ pub(super) struct Fight {
     hit_dir: Vec2,
     aim_end: Vec3,
     muzzle: Vec3,
-    contact: [Vec3; 3],
+    contact: [Vec3; MAX_FOES],
     streak: f32,
     repairs: i32,
     repair_total: i32,
@@ -258,12 +267,12 @@ impl Default for Fight {
             encore: default(),
             sensor_calm: false,
             pellet_walls: [false; tool::PELLETS],
-            lane_start: [0.; 3],
-            lane_side: [1.; 3],
-            lane_time: [0.; 3],
+            lane_start: [0.; MAX_FOES],
+            lane_side: [1.; MAX_FOES],
+            lane_time: [0.; MAX_FOES],
             hull: 100,
-            hp: [3; 3],
-            timers: [2.2, 3.3, 4.4],
+            hp: trio([3; LEADS]),
+            timers: trio([2.2, 3.3, 4.4]),
             shots: Vec::with_capacity(12),
             guard: default(),
             drill: false,
@@ -280,12 +289,16 @@ impl Default for Fight {
             carry: 0.,
             age: 0.,
             ending: 0.,
-            busted: [0.; 3],
-            debris_gap: [0.; 3],
-            hurt: [10.; 3],
-            sent: [10.; 3],
-            facing: NESTS.map(|p| (SPAWN - p).to_angle()),
-            centers: NESTS.map(|p| p.extend(1.8)),
+            busted: {
+                let mut ages = [10.; MAX_FOES];
+                ages[..LEADS].fill(0.);
+                ages
+            },
+            debris_gap: [0.; MAX_FOES],
+            hurt: [10.; MAX_FOES],
+            sent: [10.; MAX_FOES],
+            facing: trio(NESTS.map(|p| (SPAWN - p).to_angle())),
+            centers: trio(NESTS.map(|p| p.extend(1.8))),
             fire_age: 10.,
             fired_kiln: false,
             dash_age: 10.,
@@ -295,7 +308,7 @@ impl Default for Fight {
             hit_dir: Vec2::ZERO,
             aim_end: Vec3::ZERO,
             muzzle: Vec3::ZERO,
-            contact: [Vec3::ZERO; 3],
+            contact: [Vec3::ZERO; MAX_FOES],
             streak: 0.,
             repairs: 0,
             repair_total: 0,
@@ -447,7 +460,7 @@ impl Fight {
         }
         self.dash_age += DT;
         self.repair_age += DT;
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             self.hurt[i] += DT;
             self.sent[i] += DT;
             if self.hp[i] == 0 && !self.wreck.held(i) {
@@ -537,7 +550,7 @@ impl Fight {
         self.combat_ticks = self.combat_ticks.saturating_add(1);
         self.elapsed = self.combat_ticks as f32 / 120.;
         let mut hits = 0;
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             if !self.active(i) {
                 continue;
             }

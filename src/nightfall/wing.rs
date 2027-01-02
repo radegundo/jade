@@ -511,7 +511,7 @@ mod tests {
         f.guard.raised_at = Some(2.);
         assert_eq!(travel(&f), (0., 1.));
         f.guard.contact = Some((2., bolt));
-        f.hp = [0; 3];
+        f.hp.fill(0);
         f.age += 0.103;
         assert!(wrist(&f, false, 0.).is_some());
         opt.calm = true;

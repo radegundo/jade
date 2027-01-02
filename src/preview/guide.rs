@@ -286,8 +286,8 @@ mod tests {
         let (mut map, mut f) = episode::level("nightfall", 0.).unwrap();
         map.sectors[0].obstacles[0].top = 2.;
         let eye = Vec3::new(52., 29., 1.);
-        f.hunt.id = [1, 5, 9];
-        f.centers = [eye + Vec3::X * 11., eye + Vec3::X * 3., eye - Vec3::X * 3.];
+        f.hunt.id = trio([1, 5, 9]);
+        f.centers = trio([eye + Vec3::X * 11., eye + Vec3::X * 3., eye - Vec3::X * 3.]);
         assert_eq!(visible(&f, &map, eye, Vec3::X).map(|h| h.0), Some(1));
         assert_eq!(visible(&f, &map, eye, Vec3::Z), None);
         f.hp[1] = 0;

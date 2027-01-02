@@ -213,7 +213,7 @@ impl Material for Enamel {
 }
 
 #[derive(Resource)]
-pub(super) struct Coats(pub [Handle<Enamel>; 3]);
+pub(super) struct Coats(pub [Handle<Enamel>; MAX_FOES]);
 
 pub(super) fn prepare(
     mut commands: Commands,
@@ -266,7 +266,7 @@ mod tests {
             drill: true,
             ..default()
         };
-        f.hp = [1, 1, 1];
+        f.hp = trio([1, 1, 1]);
         let mut opt = Options::default();
         for i in 0..3 {
             let code = 4. * (i + 1) as f32;
@@ -326,11 +326,11 @@ mod tests {
         let eye = f.centers[0] - Vec3::X;
         let mut opt = Options::default();
         f.clear_scrap(eye);
-        assert_eq!(f.debris_gap, [0.; 3]);
+        assert_eq!(f.debris_gap, [0.; MAX_FOES]);
         f.hp[0] = 0;
         f.contact[0] = eye;
         f.clear_scrap(eye - Vec3::X * 8.);
-        assert_eq!(f.debris_gap, [0.; 3]);
+        assert_eq!(f.debris_gap, [0.; MAX_FOES]);
         f.clear_scrap(eye);
         let full = impression(&f, &opt, 0);
         assert!(full.tear.w > 3. && full.tear.w <= 4.1);
@@ -342,7 +342,7 @@ mod tests {
         opt.calm = false;
         opt.prefs.ink_shading = false;
         assert_eq!(impression(&f, &opt, 0), plain);
-        assert_eq!(&f.debris_gap[1..], &[0.; 2]);
+        assert_eq!(&f.debris_gap[1..], &[0.; MAX_FOES - 1]);
     }
 
     #[test]

@@ -129,7 +129,7 @@ fn crew_line(f: &Fight, player: &Transform, i: usize, action: &str) -> String {
 fn hunt_notice(f: &Fight) -> Option<(usize, &'static str)> {
     // Protect the last fifth of a second before a strike. A new release
     // outranks an early tell, which in turn outranks a lingering hazard.
-    let (_, _, i) = (0..3)
+    let (_, _, i) = (0..MAX_FOES)
         .filter(|&i| f.active(i) && f.supply.pin[i] <= 0.)
         .filter_map(|i| {
             if f.timers[i] <= 0.60 {
@@ -878,7 +878,7 @@ impl Draw<'_> {
         if !f.started || f.ended() {
             return;
         }
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             if !f.active(i) || f.timers[i] > 0.60 {
                 continue;
             }
@@ -1067,22 +1067,23 @@ impl Draw<'_> {
     }
 
     fn tally(&mut self, f: &Fight, calm: bool) {
-        let since = (0..3)
+        let size = f.crew_size();
+        let since = (0..size)
             .filter(|&i| f.hp[i] == 0)
             .map(|i| f.busted[i])
             .fold(f32::INFINITY, f32::min);
         if since > 1.17 {
             return;
         }
-        let count = f.hp.iter().filter(|&&hp| hp == 0).count();
+        let count = f.hp[..size].iter().filter(|&&hp| hp == 0).count();
         let arrive = if calm {
             1.
         } else {
             ease(since / 0.096) * tail((since - 0.93).max(0.), 0.24)
         };
-        let x = 572 + ((1. - arrive) * 77.) as i32;
-        // A fly-by of three notched quills records actual shutdowns in this room.
-        for j in 0..3 {
+        let width = (size as i32 - 3) * 12;
+        let x = 572 - width + ((1. - arrive) * (77 + width) as f32) as i32;
+        for j in 0..size {
             let d = if !calm && j + 1 == count {
                 (tail(since, 0.23) * 8.) as i32
             } else {
@@ -1345,12 +1346,12 @@ impl Draw<'_> {
         }
         let last_call = f.route.sheet.deadline > 0. && f.deadline() - f.elapsed <= 7.;
         let ready = f.dash < 0.00001 && f.dash_age > DASH && f.dash_age < DASH + 0.38;
-        if f.hunt.id != [0; 3] {
+        if f.hunt.id != [0; MAX_FOES] {
             if let Some((i, action)) = hunt_notice(f) {
                 self.label(y, &crew_line(f, player, i, action), SIGNAL);
                 return;
             }
-        } else if let Some(i) = (0..3)
+        } else if let Some(i) = (0..MAX_FOES)
             .filter(|&i| f.active(i) && (f.timers[i] <= 0.60 || f.sent[i] < 0.32))
             .min_by(|&a, &b| f.timers[a].total_cmp(&f.timers[b]))
         {
@@ -1369,7 +1370,7 @@ impl Draw<'_> {
             self.label(y, "LAST CALL", SIGNAL);
         } else if ready {
             self.label(y, "DASH READY", LIGHT);
-        } else if let Some(i) = (0..3).find(|&i| {
+        } else if let Some(i) = (0..MAX_FOES).find(|&i| {
             f.hunt.id[i] == 13
                 && f.active(i)
                 && f.supply.pin[i] <= 0.
@@ -1836,7 +1837,7 @@ pub(super) fn paint(
         }
         let words = keys.pressed(KeyCode::F1);
         d.route(&f, &player, &opt.prefs, words);
-        if !f.drill && (opt.prefs.tutorial || words) && f.hunt.id != [0; 3] {
+        if !f.drill && (opt.prefs.tutorial || words) && f.hunt.id != [0; MAX_FOES] {
             focus.draw(&mut d, &f, &map, &player, &view, words);
         }
         if !f.drill {
@@ -1949,7 +1950,7 @@ mod tests {
     fn high_line_captions_use_the_machine_and_the_current_lock() {
         let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
         assert!(f.board_line(&m, None));
-        f.timers = [0.1, 2., 3.];
+        f.timers = trio([0.1, 2., 3.]);
         f.hunt.id[0] = 9;
         assert_eq!(hunt_notice(&f), Some((0, "TRACKING")));
         f.hunt.actors[0].locked = true;
@@ -2048,11 +2049,11 @@ mod tests {
     fn captions_follow_the_urgent_wingman_and_yield_to_pause() {
         let mut f = Fight::default();
         f.hunt.mode = 2;
-        f.hunt.id = [1, 2, 3];
+        f.hunt.id = trio([1, 2, 3]);
         f.started = true;
         f.route.sheet.actors[2].wake = Some(0);
-        f.centers = [Vec3::NEG_X, Vec3::Y, Vec3::X];
-        f.timers = [1.84, 0.15, 0.01];
+        f.centers = trio([Vec3::NEG_X, Vec3::Y, Vec3::X]);
+        f.timers = trio([1.84, 0.15, 0.01]);
         f.sent[0] = 0.10;
         let mut player = Transform::default();
         check_caption(&f, &player, Some(("SPUR LEFT  /  SET TO RUSH", SIGNAL)));

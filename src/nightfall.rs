@@ -39,6 +39,7 @@ mod vfx;
 mod wing;
 pub(crate) use profile::check_slot;
 use sound::Cue;
+const MAX_FOES: usize = 3;
 const NESTS: [Vec2; 3] = [
     Vec2::new(73., 50.),
     Vec2::new(84., 66.),

@@ -155,8 +155,8 @@ fn spare_force_preserves_the_true_order_of_a_fatal_pattern() {
 fn live_high_line_uses_the_volley_spacing_even_on_the_original_desk() {
     let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
     assert!(f.board_line(&m, None));
-    f.hunt.id = [6, 3, 8];
-    f.timers = [1.2; 3];
+    f.hunt.id = trio([6, 3, 8]);
+    f.timers = [1.2; MAX_FOES];
     let eye = f.player_eye(&m, SPAWN, 1.6);
     assert!(!f.defer_tell(0, &m, eye));
     f.hunt.actors[2].salvo = 1;

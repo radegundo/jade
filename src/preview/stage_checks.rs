@@ -277,7 +277,7 @@ fn closing_tick_checks_the_clock_before_boarding_and_allows_the_last_legal_step(
         let mut p = f.route.sheet.spawn;
         let exit = f.route.sheet.exit.unwrap();
         f.started = true;
-        f.hp = [0; 3];
+        f.hp = [0; MAX_FOES];
         let dt = 1. / hz as f64;
         for _ in 0..(hz * 38) {
             f.advance(dt, &m, &mut p, forward());
@@ -298,7 +298,7 @@ fn closing_tick_checks_the_clock_before_boarding_and_allows_the_last_legal_step(
         f.started = true;
         f.combat_ticks = 4559;
         f.elapsed = 4559. / 120.;
-        f.hp = [0; 3];
+        f.hp = [0; MAX_FOES];
         f.advance(dt, &m, &mut p, forward());
         assert!(f.route.extracted && !f.route.timeout);
         assert_eq!(f.cues, [Cue::Clear]);
@@ -346,7 +346,7 @@ fn platform_pause_freezes_a_live_bolt_and_resumes_it_once() {
     let (map, mut fight) = station("nf_platform");
     let mut at = Vec2::new(124., 50.);
     fight.crossing(Vec2::new(70., 50.), at);
-    fight.hp = [0, 0, 3];
+    fight.hp = trio([0, 0, 3]);
     fight.timers[2] = 0.61;
     fight.cues.clear();
     for _ in 0..80 {
@@ -397,7 +397,7 @@ fn crossing_the_platform_exit_early_does_not_reserve_a_clear() {
     let (map, mut fight) = station("nf_platform");
     let exit = fight.route.sheet.exit.unwrap();
     fight.crossing(Vec2::new(70., 50.), exit);
-    fight.hp = [0, 0, 1];
+    fight.hp = trio([0, 0, 1]);
     let mut at = exit;
     fight.cues.clear();
     fight.advance(1. / 60., &map, &mut at, forward());
@@ -439,7 +439,7 @@ fn the_platform_resolves_the_deadline_and_boarding_before_an_incoming_hit() {
             fight.crossing(Vec2::new(70., 50.), at);
             fight.cues.clear();
             fight.hull = 20;
-            fight.hp = [0; 3];
+            fight.hp = [0; MAX_FOES];
             fight.combat_ticks = ticks;
             fight.elapsed = ticks as f32 / 120.;
             fight.shots.push(Bolt {
@@ -516,7 +516,7 @@ fn final_return_arms_boarding_and_the_next_tick_races_the_bell() {
         let mut f = Fight::load_sheet(base.route.sheet.clone(), &map, 0.);
         let mut p = f.route.sheet.exit.unwrap();
         f.crossing(Vec2::new(70., 50.), p);
-        f.hp = [0, 0, 3];
+        f.hp = trio([0, 0, 3]);
         f.started = true;
         f.cues.clear();
         let eye = p.extend(crate::map::combat_eye(p, &map).unwrap());
@@ -592,7 +592,7 @@ fn the_siding_can_be_skipped_or_walked_from_either_throat() {
             // Boarding is locked until the last enemy drops. This spur never
             // advances a campaign room and does not change the episode digest.
             assert!(!f.ended());
-            f.hp = [0; 3];
+            f.hp = [0; MAX_FOES];
             f.update_route(p);
             assert_eq!(f.stage(), Stage::Cleared);
             assert!(f.route.sheet.next().is_none());
@@ -607,7 +607,7 @@ fn steam_uses_the_declared_ticks_and_never_charges_twice_in_one_blast() {
     let v = f.route.sheet.vent.unwrap();
     let mut p = v.at;
     let c = forward();
-    f.timers = [100.; 3];
+    f.timers = [100.; MAX_FOES];
     for _ in 0..800 {
         f.tick(&m, &mut p, c);
     }
@@ -653,7 +653,7 @@ fn entering_a_live_vent_late_costs_one_hit_and_leaves_a_specific_loss_reason() {
     let v = f.route.sheet.vent.unwrap();
     let mut p = v.at + Vec2::X * 2.;
     f.hull = 20;
-    f.timers = [100.; 3];
+    f.timers = [100.; MAX_FOES];
     f.trigger = true;
     for _ in 0..340 {
         f.tick(&m, &mut p, forward());

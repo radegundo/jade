@@ -15,8 +15,8 @@ pub(super) struct Core {
 }
 #[derive(Default)]
 pub(super) struct Encore {
-    pub cores: [Option<Core>; 3],
-    pub pending: u8,
+    pub cores: [Option<Core>; MAX_FOES],
+    pub pending: u16,
     pub opened: u32,
 }
 impl Core {
@@ -69,7 +69,7 @@ impl Fight {
     pub(super) fn cast_cores(&mut self, map: &Map, eye: Vec3) {
         let spawn = std::mem::take(&mut self.encore.pending);
         if self.ended() {
-            self.encore.cores = [None; 3];
+            self.encore.cores = [None; MAX_FOES];
             return;
         }
         for (i, slot) in self.encore.cores.iter_mut().enumerate() {
@@ -120,7 +120,7 @@ impl Fight {
         // The first vent faces the nearest exposed machine. The rest tear
         // across the room in a fan. Each physical ray pierces bodies until
         // it meets masonry. No ray can pop a second core by itself.
-        let bearing = (0..3)
+        let bearing = (0..MAX_FOES)
             .filter(|&j| self.active(j))
             .map(|j| self.centers[j] - from)
             .filter(|to| {
@@ -130,7 +130,7 @@ impl Fight {
             })
             .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
             .map_or(aim, Vec3::normalize);
-        let mut hit = [false; 3];
+        let mut hit = [false; MAX_FOES];
         for lane in 0..12 {
             let ray = if lane == 0 {
                 bearing
@@ -199,7 +199,7 @@ mod tests {
         f.rack.draw = 0;
         f.swap_age = 1.;
         f.muzzle = EYE;
-        f.centers = [7., 18., 26.].map(|s| EYE + Vec3::X * s);
+        f.centers = trio([7., 18., 26.].map(|s| EYE + Vec3::X * s));
         f.hit_machine(0, f.centers[0], EYE, 4);
         for _ in 0..20 {
             f.feedback(EYE);
@@ -221,7 +221,7 @@ mod tests {
                 ..default()
             },
         );
-        assert_eq!(f.hp, [0; 3]);
+        assert_eq!(f.hp, [0; MAX_FOES]);
         assert_eq!(f.encore.opened, 1);
         assert!(f.encore.cores[0].is_none());
         assert_eq!(f.cues.last(), Some(&Cue::Encore));

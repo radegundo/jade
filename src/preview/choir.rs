@@ -849,7 +849,7 @@ mod tests {
     fn a_clear_sight_with_an_obstructed_barrel_has_no_gold_mark() {
         let (map, mut f) = episode::level("nf_siding", 0.).unwrap();
         rack(0, &mut f);
-        f.hp = [0; 3];
+        f.hp = [0; MAX_FOES];
         let brass = Vec3::new(89.10909, 40.664543, 1.76);
         f.choir.flying[0] = Some(Hull {
             pos: brass,
@@ -942,7 +942,7 @@ mod tests {
             let (mut map, _) = episode::level("nightfall", 0.).unwrap();
             map.sectors[0].obstacles.clear();
             let mut f = Fight {
-                timers: [100.; 3],
+                timers: [100.; MAX_FOES],
                 ..default()
             };
             rack(1, &mut f);
@@ -1068,7 +1068,7 @@ mod tests {
         {
             let (map, _) = episode::level("nightfall", 0.).unwrap();
             let mut f = Fight {
-                timers: [100.; 3],
+                timers: [100.; MAX_FOES],
                 ..default()
             };
             rack(1, &mut f);

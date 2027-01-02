@@ -266,7 +266,7 @@ mod tests {
         // in this fixture to measure the full left and right arcs.
         map.sectors[0].obstacles.clear();
         let fight = Fight {
-            timers: [100.; 3],
+            timers: [100.; MAX_FOES],
             ..default()
         };
         (map, fight, SPAWN)

@@ -279,9 +279,9 @@ pub(super) struct Packet {
     pub sliding: bool,
     pub room: usize,
     pub lower: bool,
-    pub warning: [bool; 3],
+    pub warning: [bool; MAX_FOES],
     // Follow the active machine through a turn or dash without retriggering it.
-    pub tracking: [Option<[f32; 2]>; 3],
+    pub tracking: [Option<[f32; 2]>; MAX_FOES],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vent: Option<[f32; 2]>,
     pub long_tells: bool,
@@ -693,7 +693,8 @@ impl Director {
                     Cue::ReturnHit => {
                         // This replaces the ordinary plate tap. A bolt may have
                         // hit a different guard or travelled past the player.
-                        let i = usize::from(f.emitter.get(index).copied().unwrap_or(0)).min(2);
+                        let i = usize::from(f.emitter.get(index).copied().unwrap_or(0))
+                            .min(MAX_FOES - 1);
                         p.add(Riposte, tick, bearing(front, machine(i)), 1., 0);
                         plate = true;
                     }
@@ -703,7 +704,8 @@ impl Director {
                     }
                     Cue::Hit => {}
                     Cue::Break => {
-                        let i = usize::from(f.emitter.get(index).copied().unwrap_or(0)).min(2);
+                        let i = usize::from(f.emitter.get(index).copied().unwrap_or(0))
+                            .min(MAX_FOES - 1);
                         p.add(
                             if f.flanker(i) { Collapse } else { Shatter },
                             tick,
@@ -742,7 +744,8 @@ impl Director {
                     }
                     Cue::Tell(_) => {}
                     Cue::Launch => {
-                        let i = usize::from(f.emitter.get(index).copied().unwrap_or(0)).min(2);
+                        let i = usize::from(f.emitter.get(index).copied().unwrap_or(0))
+                            .min(MAX_FOES - 1);
                         if f.flanker(i) && f.hunt.id[i] == 0 {
                             p.add(
                                 Skid,

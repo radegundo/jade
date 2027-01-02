@@ -11,7 +11,7 @@ pub(super) struct Pass {
     owner: usize,
     direction: f32,
     until: u32,
-    queue: u8,
+    queue: u16,
     opposed: bool,
 }
 
@@ -24,10 +24,10 @@ pub(super) fn reserve(f: &Fight, paths: &paths::Paths) -> [Option<Pass>; 2] {
         if gate.to_y - gate.from_y > 12. {
             return None;
         }
-        let mut queue = 0u8;
+        let mut queue = 0u16;
         let mut nearest = f32::INFINITY;
         let mut owner = 0;
-        let mut directions = [0.; 3];
+        let mut directions = [0.; MAX_FOES];
         for (i, direction) in directions.iter_mut().enumerate() {
             let a = f.hunt.actors[i];
             let p = f.centers[i].xy();
@@ -117,7 +117,7 @@ fn shoulder(f: &Fight, paths: &paths::Paths, i: usize, goal: Vec2) -> Option<Vec
 fn clear_of_crew(f: &Fight, i: usize, at: Vec2) -> bool {
     let p = f.centers[i].xy();
     let leg = at - p;
-    (0..3).all(|j| {
+    (0..MAX_FOES).all(|j| {
         if j == i || f.hp[j] == 0 {
             return true;
         }
@@ -131,7 +131,7 @@ fn clear_of_crew(f: &Fight, i: usize, at: Vec2) -> bool {
 pub(super) struct Track {
     opened: [bool; 2],
     phase: Option<vent::Phase>,
-    allies: [Option<Vec2>; 3],
+    allies: [Option<Vec2>; MAX_FOES],
     target: Vec2,
     anchor: Vec2,
     since: u32,
@@ -254,7 +254,7 @@ mod tests {
         let (map, mut f) = episode::level(name, 0.).unwrap();
         f.set_hunt(&map, 1);
         f.started = true;
-        f.timers = [10.; 3];
+        f.timers = [10.; MAX_FOES];
         f.hp[2] = 0;
         (map, f)
     }

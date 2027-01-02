@@ -386,7 +386,7 @@ mod tests {
         opt.edition = 0;
         f.damage = 0.;
         f.route.sheet.exit = Some(Vec2::ONE);
-        f.hp = [0; 3];
+        f.hp = [0; MAX_FOES];
         assert_eq!(margin(&f, &opt, true).w, 3.);
         f.route.extracted = true;
         assert_eq!(margin(&f, &opt, true), Vec4::ZERO);

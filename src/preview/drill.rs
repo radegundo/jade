@@ -37,7 +37,7 @@ impl Fight {
             // Each sentry waits its turn. Give a first-time visitor time
             // to read the pad, then a short breath between lanes.
             self.started = true;
-            self.timers = [1.65, 1.15, 1.15];
+            self.timers = trio([1.65, 1.15, 1.15]);
         }
     }
 
@@ -278,7 +278,7 @@ mod tests {
         assert!(f.taken >= 6);
         assert_eq!(
             (f.hp, f.hull, f.serial, f.guard.attempts),
-            ([3; 3], 100, 0, 0)
+            (trio([3; 3]), 100, 0, 0)
         );
         assert_eq!(f.stage(), Stage::Fighting);
         assert_eq!(f.left(), 1);
@@ -301,9 +301,9 @@ mod tests {
             assert!(f.shots.is_empty() && f.guard.darts.is_empty() && f.guard.contact.is_none());
             assert_eq!(
                 (f.hp, f.age, f.elapsed, f.guard.cooldown),
-                ([3; 3], 0., 0., 0)
+                (trio([3; 3]), 0., 0., 0)
             );
-            assert_eq!(f.timers, [1.65, 1.15, 1.15]);
+            assert_eq!(f.timers, trio([1.65, 1.15, 1.15]));
         };
         again(&f);
         f.guard.input(false, false);

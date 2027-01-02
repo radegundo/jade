@@ -305,7 +305,7 @@ pub(super) fn setup(
         set(Effect::Return(i), &dart);
     }
     let pulse = meshes.add(arc(MOON, LIVERY, 6).mesh());
-    for i in 0..3 {
+    for i in 0..MAX_FOES {
         set(Effect::Cut(i), &crack);
         set(Effect::Crack(i), &curl);
         set(Effect::Halo(i), &halo);
@@ -707,7 +707,7 @@ mod tests {
     #[test]
     fn debris_is_bounded_and_lands_in_the_room() {
         let mut f = Fight {
-            hp: [0, 3, 3],
+            hp: trio([0, 3, 3]),
             ..default()
         };
         let eye = SPAWN.extend(1.6);
@@ -813,7 +813,7 @@ mod tests {
         let p = Vec2::new(121., 50.);
         f.route.sheet.exit = Some(p);
         assert!(paint(&f, false).is_none());
-        f.hp = [0; 3];
+        f.hp = [0; MAX_FOES];
         for calm in [false, true] {
             assert_eq!(paint(&f, calm).unwrap().translation.xy(), p);
         }

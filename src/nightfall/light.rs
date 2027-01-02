@@ -288,7 +288,7 @@ mod tests {
         let light = |f: &Fight, opt: &Options| expose(f, opt, Vec3::Z, Vec4::ONE).wind;
         f.route.sheet.exit = Some(Vec2::new(117.5, 49.));
         assert_eq!(light(&f, &opt).w, 0.);
-        f.hp = [0; 3];
+        f.hp = [0; MAX_FOES];
         f.route.exit_age = 0.25;
         assert_eq!(light(&f, &opt), Vec4::new(0., 117.5, 49., 1.25));
         opt.calm = true;

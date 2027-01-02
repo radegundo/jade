@@ -4,8 +4,8 @@ use super::*;
 const CONFIRM: u8 = 24;
 const GRID: f32 = 12.;
 
-pub(in crate::nightfall::hunt) fn relay(f: &Fight, map: &Map) -> [Option<Echo>; 3] {
-    let mut heard = [None; 3];
+pub(in crate::nightfall::hunt) fn relay(f: &Fight, map: &Map) -> [Option<Echo>; MAX_FOES] {
+    let mut heard = [None; MAX_FOES];
     if !f.started || (f.hunt.mode < 2 && f.express().is_none()) {
         return heard;
     }
@@ -71,7 +71,7 @@ mod tests {
         f.set_hunt(&m, 10);
         f.started = true;
         f.age = 1.;
-        f.timers = [5.; 3];
+        f.timers = [5.; MAX_FOES];
         // The observer is in the west room. Its partner is through the doorway.
         let eye = Vec3::new(59., 38.25, crate::EYE_OFFSET);
         f.centers[0] = Vec3::new(62., 48., 2.03);
@@ -184,7 +184,7 @@ mod tests {
         assert_eq!(observe(&mut f, &m, 1, eye, false), Some(spotted));
         assert!(f.hunt.actors[1].echo.is_none());
         assert_eq!(f.hunt.actors[1].next, 222);
-        f.hunt.calls = [None; 3];
+        f.hunt.calls = [None; MAX_FOES];
         // Near gunfire beats the second-hand hint. A second shot just one
         // tick later cannot flip the search point. The aim fix never moves.
         let close = Vec3::new(69., 50., crate::EYE_OFFSET);
@@ -221,7 +221,7 @@ mod tests {
         let (m, mut f, eye) = pair();
         confirm(&mut f, &m, eye);
         let guess = observe(&mut f, &m, 1, eye, false).unwrap();
-        f.hunt.calls = [None; 3];
+        f.hunt.calls = [None; MAX_FOES];
         f.run = 1.;
         f.dash_age = 1.;
         let behind = Vec3::new(69., 50., crate::EYE_OFFSET);

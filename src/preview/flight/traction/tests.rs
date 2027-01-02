@@ -9,7 +9,7 @@ fn grapnel() -> Fight {
         age: 1.,
         burst: true,
         want: true,
-        timers: [100.; 3],
+        timers: [100.; MAX_FOES],
         rack: rack::Rack {
             mounted: 1,
             draw: 1,
@@ -161,7 +161,7 @@ fn no_impulse_from_a_body_open_boundary_fabricated_contact_or_blocked_floor() {
     assert!((f.aim_end.z - 12.).abs() < 0.001);
     f.shoot(&map, SPAWN.extend(1.6), Vec3::new(1., 0., -0.3).normalize());
     assert!(f.aim_end.distance(SPAWN.extend(1.6)) > FLOOR_REACH);
-    f.hp = [0; 3];
+    f.hp = [0; MAX_FOES];
     let near = Vec3::new(55., 29., 1.6);
     for end in [near - Vec3::Z, Vec3::new(57., 29., 0.)] {
         f.grapnel_jump(&map, near, (end - near).normalize(), end);

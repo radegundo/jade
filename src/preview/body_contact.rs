@@ -102,7 +102,7 @@ impl Fight {
         let mut eye = self.player_eye(map, p, before.z);
         let now = self.sole(eye);
         let then = now + before.z - eye.z;
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             if !self.active(i) {
                 continue;
             }
@@ -130,7 +130,7 @@ impl Fight {
         let mut limit = step.length();
         let dir = step.normalize_or_zero();
         let mut normal = Vec2::ZERO;
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             if self.hp[i] == 0 {
                 continue;
             }
@@ -144,8 +144,12 @@ impl Fight {
             }
             let hit = at + dir * distance;
             if self.sleeping(i)
-                && !self.route.sheet.actors[i]
-                    .wake
+                && !self
+                    .route
+                    .sheet
+                    .actors
+                    .get(i)
+                    .and_then(|a| a.wake)
                     .is_some_and(|k| self.route.sheet.gates[k].crossed(at, hit))
             {
                 continue;
@@ -274,7 +278,7 @@ mod tests {
         let (map, mut f) = episode::level("nightfall", 0.).unwrap();
         for id in 0..=hunt::COUNT {
             f.set_hunt(&map, id + 1);
-            f.hp = [3, 0, 0];
+            f.hp = trio([3, 0, 0]);
             // Low pass puts every airframe in the player's vertical span.
             let q = Vec3::new(60., 50., 1.6);
             f.centers[0] = q;

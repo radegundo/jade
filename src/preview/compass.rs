@@ -152,7 +152,7 @@ impl Draw<'_> {
         // The large yards have several blind approaches. Keep a small notch
         // for each live machine, including the ones beyond the screen edge.
         if f.route.run.is_some() && !f.ready_to_leave() {
-            for i in 0..3 {
+            for i in 0..f.crew_size() {
                 if !f.active(i) {
                     continue;
                 }

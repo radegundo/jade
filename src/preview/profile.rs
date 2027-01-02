@@ -957,7 +957,7 @@ mod tests {
         f.route.sheet.map = String::from("nf_platform");
         f.route.prior = 24.;
         f.route.extracted = true;
-        f.hp = [0; 3];
+        f.hp = [0; MAX_FOES];
         f.elapsed = 7.;
         f.cues.push(Cue::Clear);
         let mut app = App::new();

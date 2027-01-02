@@ -45,10 +45,10 @@ pub(super) fn label(mode: u8) -> String {
 pub(super) struct Hunt {
     pub mode: u8,
     paths: Option<paths::Paths>,
-    pub id: [u8; 3],
-    pub actors: [Agent; 3],
+    pub id: [u8; MAX_FOES],
+    pub actors: [Agent; MAX_FOES],
     noise: u32,
-    calls: [Option<sense::Echo>; 3],
+    calls: [Option<sense::Echo>; MAX_FOES],
     board: Option<Boarding>,
     passes: [Option<traffic::Pass>; 2],
 }
@@ -93,6 +93,7 @@ pub(super) struct Agent {
     walk_velocity: Vec2,
     pub aim: Vec3,
     pub base: f32,
+    roost: Vec2,
     pub goal: Vec2,
     pub seen: bool,
     last: Vec3,
@@ -312,12 +313,13 @@ impl Fight {
             self.hunt.actors[i].base = self.centers[i].z - ground;
             self.hunt.actors[i].full = self.hp[i];
             self.hunt.actors[i].turret = self.facing[i];
+            self.hunt.actors[i].roost = at;
             self.hunt.actors[i].step = at;
             self.hunt.actors[i].goal = at;
         }
     }
     pub(super) fn tow(&mut self, map: &Map, p: &mut Vec2) {
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             let time = self.hunt.actors[i].tug;
             if time <= 0. {
                 continue;
@@ -401,7 +403,7 @@ impl Fight {
         self.hunt.noise = noise;
         // Every listener receives the same previous-tick snapshot, regardless of slot order.
         self.hunt.calls = sense::relay(self, map);
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             if !self.active(i) {
                 continue;
             }
@@ -413,7 +415,7 @@ impl Fight {
                 self.hunt.actors[i].tuck = tail((q.distance(eye) - 2.64).max(0.), 1.65);
             }
             let mut a = self.hunt.actors[i];
-            let home = self.route.sheet.actors[i].at;
+            let home = self.route.sheet.actors.get(i).map_or(a.roost, |b| b.at);
             if !self.started {
                 let base = (self.route.sheet.spawn - home).to_angle();
                 let scan = (self.age * (0.78 + 0.12 * i as f32) + i as f32 * 2.7).sin();
@@ -546,7 +548,7 @@ impl Fight {
                 15 => 13.6,
                 16 => 7.1,
                 _ if flanker => 13.8,
-                _ => [10.6, 12.2, 11.3][i],
+                _ => [10.6, 12.2, 11.3][i % LEADS],
             };
             let ground = !on_lane && !matches!(id, 5..=8 | 14);
             if ground && a.traffic.changed(self, i, target, lost || a.next == 0) {
@@ -602,7 +604,7 @@ impl Fight {
             if let Some(at) = steering {
                 v = (at - p).clamp_length_max(1.) * speed;
             } else if !attack && !braced && !on_lane {
-                for j in 0..3 {
+                for j in 0..MAX_FOES {
                     if j == i || !self.active(j) {
                         continue;
                     }
@@ -662,7 +664,7 @@ impl Fight {
                             || !self.meets_player(i, q, eye)
                             || at.distance_squared(eye.xy())
                                 >= p.distance_squared(eye.xy()).min(3.2 * 3.2))
-                        && (0..3).all(|j| {
+                        && (0..MAX_FOES).all(|j| {
                             i == j || self.hp[j] == 0 || {
                                 let other = self.centers[j].xy();
                                 at.distance_squared(other)
@@ -857,7 +859,7 @@ impl Fight {
     }
     pub(super) fn rush_risk(&self, map: &Map, eye: Vec3) -> Option<(usize, Vec2, Vec2)> {
         let window = (supply::WINDOW / DT).round() as u8;
-        (0..3)
+        (0..MAX_FOES)
             .filter(|&i| !matches!(self.hunt.id[i], 9 | 11))
             .filter_map(|i| {
                 self.contact_in(map, eye, i, window)
@@ -874,7 +876,7 @@ impl Fight {
     }
     pub(super) fn contact_warning(&self, map: &Map, eye: Vec3, aim: Vec3) -> bool {
         let front = aim.xy().normalize_or_zero();
-        (0..3).any(|i| {
+        (0..MAX_FOES).any(|i| {
             self.contact_in(map, eye, i, counter::OPEN)
                 .is_some_and(|(_, at)| front.dot((at - eye.xy()).normalize_or_zero()) > 0.48)
         })
@@ -1208,7 +1210,7 @@ mod tests {
         f.supply.limited = true;
         f.started = true;
         f.retry(&m, default());
-        assert_eq!(f.hunt.id, [1, 2, 3]);
+        assert_eq!(f.hunt.id, trio([1, 2, 3]));
         assert!(!f.started && f.supply.limited);
         let mut lesson = episode::level("nightfall", 0.).unwrap().1;
         lesson.set_drill(true);
@@ -1305,7 +1307,7 @@ mod tests {
             f.set_hunt(&m, 2);
             f.started = true;
             f.hull = 60;
-            f.hp = [4, 0, 0];
+            f.hp = trio([4, 0, 0]);
             f.centers[0].x = 57.;
             f.hunt.actors[0].aim = Vec3::NEG_X;
             f.sent[0] = 0.061;
@@ -1892,7 +1894,7 @@ mod tests {
         let (m, mut f) = episode::level("nightfall", 0.).unwrap();
         f.set_hunt(&m, id + 1);
         f.started = true;
-        f.timers = [2.5; 3];
+        f.timers = [2.5; MAX_FOES];
         let eye = SPAWN.extend(crate::EYE_OFFSET);
         f.centers[0] = eye + Vec3::new(12., 0., 0.4);
         f.centers[1] = eye + Vec3::new(12., 7., 0.4);

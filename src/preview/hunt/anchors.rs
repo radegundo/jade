@@ -37,7 +37,7 @@ fn every_workshop_slot_holds_its_spawn_while_repeatedly_painting_and_firing() {
             },
         );
         assert_eq!(f.centers, origin, "tick {tick}");
-        for (i, q) in origin.iter().enumerate() {
+        for (i, q) in origin[..f.crew_size()].iter().enumerate() {
             let a = f.hunt.actors[i];
             assert_eq!(a.velocity, Vec2::ZERO);
             assert_eq!(a.walk_velocity, Vec2::ZERO);
@@ -57,7 +57,7 @@ fn every_workshop_slot_holds_its_spawn_while_repeatedly_painting_and_firing() {
     }
     f.retry(&map, default());
     assert_eq!(f.centers, origin);
-    assert_eq!(f.hunt.id, [9; 3]);
+    assert_eq!(f.hunt.id, trio([9; LEADS]));
 }
 
 #[test]

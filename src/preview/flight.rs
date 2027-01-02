@@ -1131,7 +1131,7 @@ mod tests {
         for high in [false, true] {
             let mut f = Fight {
                 started: true,
-                timers: [9.; 3],
+                timers: [9.; MAX_FOES],
                 ..default()
             };
             let mut pos = SPAWN;

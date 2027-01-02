@@ -52,7 +52,7 @@ pub(super) fn lob(map: &Map, start: Vec3, target: Vec3) -> Option<[Vec3; 3]> {
 }
 impl Fight {
     pub(in crate::nightfall) fn mark_beam_risk(&mut self, eye: Vec3) {
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             if self.hunt.id[i] == 9 {
                 let live = self.active(i) && self.supply.pin[i] <= 0.;
                 let a = &mut self.hunt.actors[i];
@@ -172,7 +172,7 @@ impl Fight {
     }
     pub(super) fn dispatch(&mut self, i: usize, map: &Map, mark: Vec3) {
         let q = self.centers[i];
-        for j in 0..3 {
+        for j in 0..MAX_FOES {
             if i == j || !self.active(j) || self.hunt.id[j] == 9 || self.timers[j] <= 0.60 {
                 continue;
             }

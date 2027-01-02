@@ -250,7 +250,7 @@ pub(super) fn setup(
     let faces = [false, true].map(|w| meshes.add(relay_plate(w).mesh()));
     let dormant = meshes.add(signal_eye().mesh());
     let hot = meshes.add(clapper::core().mesh());
-    for i in 0..3 {
+    for i in 0..MAX_FOES {
         cmds.spawn((Part::Core(i), opaque(hot.clone()), Visibility::Hidden));
     }
     let hull = meshes.add(choir::hull().mesh());

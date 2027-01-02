@@ -378,18 +378,32 @@ impl Fight {
         if self.drill {
             return self.hp[..i].iter().any(|&hp| hp != 0);
         }
-        self.route.sheet.actors[i]
-            .wake
+        self.route
+            .sheet
+            .actors
+            .get(i)
+            .and_then(|a| a.wake)
             .is_some_and(|k| !self.route.opened[k])
     }
     pub(super) fn active(&self, i: usize) -> bool {
         self.hp[i] > 0 && !self.sleeping(i)
     }
     pub(super) fn flanker(&self, i: usize) -> bool {
-        self.route.sheet.actors[i].kind == Kind::Flanker
+        self.route
+            .sheet
+            .actors
+            .get(i)
+            .is_some_and(|a| a.kind == Kind::Flanker)
+    }
+    pub(super) fn crew_size(&self) -> usize {
+        LEADS
+            + self.hunt.id[LEADS..]
+                .iter()
+                .take_while(|&&id| id != 0)
+                .count()
     }
     pub(super) fn left(&self) -> usize {
-        (0..3).filter(|&i| self.active(i)).count()
+        (0..MAX_FOES).filter(|&i| self.active(i)).count()
     }
     pub(super) fn ready_to_leave(&self) -> bool {
         self.left() == 0 && self.route.sheet.exit.is_some()
@@ -781,7 +795,7 @@ mod tests {
                         fight.hp[0] = 0;
                         fight.retry(&m, default());
                     }
-                    assert_eq!(fight.hunt.id, ids);
+                    assert_eq!(fight.hunt.id[..LEADS], ids);
                     for i in 0..3 {
                         assert_eq!(fight.hp[i], s.actors[i].health);
                         assert_eq!(fight.centers[i].xy(), s.actors[i].at);

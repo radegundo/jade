@@ -324,7 +324,7 @@ mod tests {
     fn trial() -> (Map, Fight) {
         let (m, mut f) = episode::level("nightfall", 0.).unwrap();
         f.started = true;
-        f.timers = [100.; 3];
+        f.timers = [100.; MAX_FOES];
         (m, f)
     }
     fn dart(p: Vec3, dir: Vec3) -> Dart {
@@ -358,7 +358,7 @@ mod tests {
         f.shots.push(bolt(eye + Vec3::X * 3., Vec3::NEG_X));
         f.guard.input(true, true);
         f.tick(&m, &mut p, front());
-        assert_eq!(f.hp, [3; 3]);
+        assert_eq!(f.hp, trio([3; 3]));
         assert_eq!(f.guard.darts[0].pos, eye + Vec3::X * 3.);
         f.tick(&m, &mut p, front());
         assert!(f.guard.darts[0].pos.x > 53.);
@@ -370,12 +370,12 @@ mod tests {
         for _ in 0..60 {
             f.tick(&m, &mut p, front());
         }
-        assert_eq!(f.hp, [3; 3]);
+        assert_eq!(f.hp, trio([3; 3]));
         assert!(f.guard.darts[0].pos.x > 62.);
         for _ in 0..40 {
             f.tick(&m, &mut p, front());
         }
-        assert_eq!(f.hp, [0, 3, 3]);
+        assert_eq!(f.hp, trio([0, 3, 3]));
         assert_eq!(
             (f.guard.caught, f.guard.hits, f.serial, f.landed),
             (1, 1, 0, 0)
@@ -399,7 +399,7 @@ mod tests {
         for _ in 0..65 {
             f.advance_returns(&m, eye);
         }
-        assert_eq!(f.hp, [3, 0, 3]);
+        assert_eq!(f.hp, trio([3, 0, 3]));
         assert_eq!(f.guard.hits, 1);
     }
     #[test]
@@ -408,7 +408,7 @@ mod tests {
         let mut p = SPAWN;
         let eye = p.extend(1.6);
         f.hull = 20;
-        f.hp = [3, 0, 0];
+        f.hp = trio([3, 0, 0]);
         f.guard
             .darts
             .push(dart(f.centers[0] - Vec3::X * 1.7, Vec3::X));

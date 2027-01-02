@@ -61,7 +61,7 @@ struct Risk<'a> {
     height: f32,
     exposure: u32,
     steam: Option<vent::Vent>,
-    allies: [Option<Vec2>; 3],
+    allies: [Option<Vec2>; MAX_FOES],
 }
 impl Risk<'_> {
     fn at(&self, p: Vec2) -> u32 {
@@ -436,7 +436,7 @@ mod tests {
             let paths = Paths::new(&m);
             assert!(paths.nodes.len() <= 81 * 81);
             let goal = f.route.sheet.spawn;
-            for center in f.centers {
+            for center in &f.centers[..f.crew_size()] {
                 let mut p = center.xy();
                 for _ in 0..48 {
                     let q = paths.turn(p, goal);
@@ -469,7 +469,7 @@ mod tests {
             height: 2.,
             exposure: 1132,
             steam: None,
-            allies: [None; 3],
+            allies: [None; MAX_FOES],
         };
         let open = sample(&paths, 58., 35.);
         let shade = sample(&paths, 58., 24.);
@@ -559,7 +559,7 @@ mod tests {
         let goal = sample(&paths, 72., 49.);
         f.centers[0] = p.extend(2.);
         f.hunt.actors[0].base = 2.;
-        f.hp = [4, 0, 0];
+        f.hp = trio([4, 0, 0]);
         let mut vent = siding.route.sheet.vent.unwrap();
         vent.at = p.midpoint(goal);
         f.route.sheet.vent = Some(vent);
@@ -608,7 +608,7 @@ mod tests {
         let (map, mut f) = episode::level("nf_platform", 0.).unwrap();
         let paths = Paths::new(&map);
         let goal = f.route.sheet.spawn;
-        f.hp = [4, 0, 0];
+        f.hp = trio([4, 0, 0]);
         let mut p = f.centers[2].xy();
         let mut step = p;
         f.hunt.actors[0].base = 2.;

@@ -147,7 +147,7 @@ impl Fight {
         let up = aim.cross(side);
         let mut connected = false;
         let rising = self.sword.rising;
-        let mut targets = [(f32::INFINITY, 0usize); 3];
+        let mut targets = [(f32::INFINITY, 0usize); MAX_FOES];
         for (i, t) in targets.iter_mut().enumerate() {
             if !self.active(i) {
                 continue;

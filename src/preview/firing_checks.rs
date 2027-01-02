@@ -24,7 +24,7 @@ fn armed(slot: usize) -> Fight {
             draw: slot,
             ..default()
         },
-        timers: [100.; 3],
+        timers: [100.; MAX_FOES],
         ..default()
     }
 }
@@ -60,12 +60,12 @@ fn one_trigger_has_one_credit_and_only_the_flying_rounds_delay_damage() {
         f.centers[0] = from + 10. * Vec3::X;
         f.shoot(&map, from, Vec3::X);
         if matches!(slot, FURNACE | SAWBILL) {
-            assert_eq!(f.hp, [3; 3]);
+            assert_eq!(f.hp, trio([3; 3]));
             assert_eq!(f.landed, 0);
             assert_eq!(f.rack.projectiles.len(), 1);
             resolve(&mut f, &map, from);
         }
-        assert_eq!(f.hp, [3 - damage, 3, 3], "slot {slot}");
+        assert_eq!(f.hp, trio([3 - damage, 3, 3]), "slot {slot}");
         assert_eq!((f.serial, f.landed), (1, 1), "slot {slot}");
     }
 }
@@ -141,7 +141,7 @@ fn kestrel_fan_rises_off_a_distant_target_and_can_be_steered_back() {
     ] {
         let mut f = armed(KESTREL);
         let mut p = SPAWN;
-        f.hp = [8, 0, 0];
+        f.hp = trio([8, 0, 0]);
         f.centers[0] = f.player_eye(&map, p, crate::EYE_OFFSET) + Vec3::X * distance;
         f.supply.pin[0] = 3.;
         f.supply.alt = true;
@@ -233,10 +233,10 @@ fn riveter_drops_a_tap_during_recovery_and_accepts_a_fresh_one_afterward() {
     let map = boiler();
     let mut f = armed(RIVETER);
     let mut p = SPAWN;
-    f.centers = [eye(68., 50.), eye(59., 50.), eye(80., 50.)];
+    f.centers = trio([eye(68., 50.), eye(59., 50.), eye(80., 50.)]);
     f.trigger = true;
     f.tick(&map, &mut p, forward());
-    assert_eq!(f.hp, [3, 2, 3]);
+    assert_eq!(f.hp, trio([3, 2, 3]));
     f.trigger = true;
     for _ in 0..17 {
         f.tick(&map, &mut p, forward());
@@ -244,7 +244,7 @@ fn riveter_drops_a_tap_during_recovery_and_accepts_a_fresh_one_afterward() {
     assert_eq!(f.serial, 1);
     f.trigger = true;
     f.tick(&map, &mut p, forward());
-    assert_eq!((f.hp, f.serial, f.landed), ([3, 1, 3], 2, 2));
+    assert_eq!((f.hp, f.serial, f.landed), (trio([3, 1, 3]), 2, 2));
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn the_offset_barrel_and_its_path_to_the_sight_can_each_hit_a_jamb() {
             let (at, hit, _) = f.trace_round(&map, from, Vec3::X, 30.);
             assert_eq!(hit.map(|h| h.0), Some(0));
             f.shoot(&map, from, Vec3::X);
-            assert_eq!(f.hp, [3; 3], "slot {slot}, from {from}");
+            assert_eq!(f.hp, trio([3; 3]), "slot {slot}, from {from}");
             assert_eq!(f.landed, 0);
             assert!((f.aim_end.x - 56.).abs() < 0.001);
             assert_eq!(f.muzzle == f.aim_end, barrel);
@@ -405,7 +405,7 @@ fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
     let mut f = armed(TRESTLE);
     f.supply.aim_held = true;
     f.supply.braced = supply::SETTLE;
-    f.centers = [eye(44., 29.), eye(51., 29.), eye(63., 29.)];
+    f.centers = trio([eye(44., 29.), eye(51., 29.), eye(63., 29.)]);
     f.run = 1.;
     let moving = f.rifle_spread();
     assert!(moving > 0.);
@@ -428,7 +428,7 @@ fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
     f.flight.height = 0.;
     let from = eye(39., 29.);
     let mut pos = from.xy();
-    f.supply.pin = [2.; 3];
+    f.supply.pin = [2.; MAX_FOES];
     for _ in 0..10 {
         f.tick(&map, &mut pos, forward());
     }
@@ -441,7 +441,7 @@ fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
             ..forward()
         },
     );
-    assert_eq!(f.hp, [0, 0, 3]);
+    assert_eq!(f.hp, trio([0, 0, 3]));
     assert_eq!(f.serial, 1);
     assert!((f.aim_end - eye(56., 29.)).length() < 0.001);
     assert!(f.rifle_spread() > moving);
@@ -451,7 +451,7 @@ fn trestle_pays_for_a_quick_stop_and_a_settled_sight() {
 fn trestle_unsteady_shots_stay_inside_the_displayed_cone() {
     let map = boiler();
     let mut f = armed(TRESTLE);
-    f.centers = [eye(45., 48.), eye(59., 41.), eye(69., 63.)];
+    f.centers = trio([eye(45., 48.), eye(59., 41.), eye(69., 63.)]);
     let origin = eye(39., 29.);
     let hip = f.rifle_spread();
     assert!(hip > 0.);
@@ -482,9 +482,9 @@ fn trestle_unsteady_shots_stay_inside_the_displayed_cone() {
 fn trestle_pierces_two_bodies_but_stops_before_a_third_behind_the_press() {
     let map = boiler();
     let mut f = armed(TRESTLE);
-    f.centers = [eye(44., 29.), eye(51., 29.), eye(63., 29.)];
+    f.centers = trio([eye(44., 29.), eye(51., 29.), eye(63., 29.)]);
     f.shoot(&map, eye(39., 29.), Vec3::X);
-    assert_eq!(f.hp, [0, 0, 3]);
+    assert_eq!(f.hp, trio([0, 0, 3]));
     assert_eq!(f.landed, 1);
     assert!((f.aim_end.x - 56.).abs() < 0.001);
 }
@@ -494,14 +494,14 @@ fn furnace_hits_what_moves_into_the_lane_and_resolves_one_blast_with_falloff() {
     let map = boiler();
     let from = eye(50., 50.);
     let mut f = armed(FURNACE);
-    f.centers = [eye(67., 50.), eye(65., 40.), eye(63., 59.)];
+    f.centers = trio([eye(67., 50.), eye(65., 40.), eye(63., 59.)]);
     f.shoot(&map, from, Vec3::X);
     f.ordnance(&map, from);
-    assert_eq!(f.hp, [3; 3]);
+    assert_eq!(f.hp, trio([3; 3]));
     f.centers[0] = eye(63., 56.);
     f.centers[1] = eye(65., 50.);
     resolve(&mut f, &map, from);
-    assert_eq!(f.hp, [1, 0, 2]);
+    assert_eq!(f.hp, trio([1, 0, 2]));
     assert_eq!(f.landed, 1);
     assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Blast).count(), 1);
 }
@@ -511,10 +511,10 @@ fn furnace_wall_blast_reaches_the_near_side_only_and_respects_its_radius() {
     let map = boiler();
     let from = eye(50., 29.);
     let mut f = armed(FURNACE);
-    f.centers = [eye(54., 32.), eye(63., 29.), eye(54., 40.)];
+    f.centers = trio([eye(54., 32.), eye(63., 29.), eye(54., 40.)]);
     f.shoot(&map, from, Vec3::X);
     resolve(&mut f, &map, from);
-    assert_eq!(f.hp, [0, 3, 3]);
+    assert_eq!(f.hp, trio([0, 3, 3]));
     assert_eq!(f.landed, 1);
     assert_eq!(f.rack.rings.len(), 1);
 }
@@ -525,19 +525,19 @@ fn dynamo_prefers_the_nearest_visible_neighbor_and_never_revisits() {
     let from = eye(50., 50.);
     let mut f = armed(DYNAMO);
     // Both branches are in reach of the first target, but not of each other.
-    f.centers = [eye(60., 50.), eye(70., 37.), eye(66., 60.)];
+    f.centers = trio([eye(60., 50.), eye(70., 37.), eye(66., 60.)]);
     f.shoot(&map, from, Vec3::X);
-    assert_eq!(f.hp, [1, 3, 2]);
+    assert_eq!(f.hp, trio([1, 3, 2]));
     let mut f = armed(DYNAMO);
     // The third is out of direct reach but reachable through the second.
-    f.centers = [eye(60., 50.), eye(72., 50.), eye(85., 50.)];
+    f.centers = trio([eye(60., 50.), eye(72., 50.), eye(85., 50.)]);
     f.shoot(&map, from, Vec3::X);
-    assert_eq!(f.hp, [1, 2, 2]);
+    assert_eq!(f.hp, trio([1, 2, 2]));
     assert_eq!(f.landed, 1);
     let mut f = armed(DYNAMO);
-    f.centers = [eye(53., 29.), eye(64., 29.), eye(77., 29.)];
+    f.centers = trio([eye(53., 29.), eye(64., 29.), eye(77., 29.)]);
     f.shoot(&map, eye(45., 29.), Vec3::X);
-    assert_eq!(f.hp, [1, 3, 3]);
+    assert_eq!(f.hp, trio([1, 3, 3]));
 }
 
 // Launch normally, then put the saw one tick before an exact contact.
@@ -597,11 +597,11 @@ fn sawbill_expires_at_the_fourth_wall_and_a_return_can_hit_only_once() {
     assert_eq!(f.landed, 0);
 
     let mut f = armed(SAWBILL);
-    f.centers = [eye(43., 29.), eye(39., 29.), eye(63., 29.)];
+    f.centers = trio([eye(43., 29.), eye(39., 29.), eye(63., 29.)]);
     let from = eye(50., 29.);
     f.shoot(&map, from, Vec3::X);
     resolve(&mut f, &map, from);
-    assert_eq!(f.hp, [0, 3, 3]);
+    assert_eq!(f.hp, trio([0, 3, 3]));
     assert_eq!(f.landed, 1);
     assert_eq!(f.cues.iter().filter(|&&c| c == Cue::CatchLine).count(), 1);
 }
@@ -620,14 +620,14 @@ fn shrike_rejects_rear_distant_and_occluded_targets() {
     let map = boiler();
     let from = eye(54., 29.);
     let mut f = armed(SHRIKE);
-    f.centers = [eye(51., 29.), eye(54., 39.), eye(62., 29.)];
+    f.centers = trio([eye(51., 29.), eye(54., 39.), eye(62., 29.)]);
     for n in 0..=11 {
         f.trigger = n == 0;
         f.sweep(&map, from, forward());
     }
     assert_eq!((f.sword.swings, f.sword.cuts), (1, 0));
-    assert_eq!(f.hp, [3; 3]);
-    f.centers = [eye(54., 50.), eye(56., 48.), eye(59., 50.)];
+    assert_eq!(f.hp, trio([3; 3]));
+    f.centers = trio([eye(54., 50.), eye(56., 48.), eye(59., 50.)]);
     for _ in 0..38 {
         f.sweep(
             &map,
@@ -640,7 +640,7 @@ fn shrike_rejects_rear_distant_and_occluded_targets() {
     }
     assert_eq!((f.sword.swings, f.sword.cuts), (2, 1));
     assert!(f.sword.rising);
-    assert_eq!(f.hp, [0, 0, 3]);
+    assert_eq!(f.hp, trio([0, 0, 3]));
 }
 
 #[test]
@@ -799,7 +799,7 @@ fn grapnel_misses_out_of_range_and_retracts_without_dragging_point_blank() {
         retract(&mut f, &map, &mut p);
         assert_eq!(p, SPAWN);
         assert!(!f.cues.contains(&Cue::CatchLine));
-        assert_eq!(f.hp, [3; 3]);
+        assert_eq!(f.hp, trio([3; 3]));
     }
     let mut p = SPAWN;
     let mut f = launch(&map, &mut p, eye(88., 50.));
@@ -823,7 +823,7 @@ fn grapnel_stops_short_of_terrain_and_cannot_launch_through_a_blocked_barrel() {
     assert!((line.end.x - 56.).abs() < 0.001);
     retract(&mut f, &map, &mut p);
     assert!(p.x > 53. && p.x < 54.);
-    assert_eq!(f.hp, [3; 3]);
+    assert_eq!(f.hp, trio([3; 3]));
     // The wrist is now left of the sight. Aim just under the opposite jamb.
     let mut p = Vec2::new(55.34, 25.95);
     let f = launch(&map, &mut p, eye(65., 25.95));
@@ -906,7 +906,7 @@ fn retry_mid_swap_discards_a_live_rocket_and_forgets_the_queued_slot() {
         (f.weapon_slot(), f.target_slot(), f.serial),
         (SHRIKE, SHRIKE, 0)
     );
-    assert_eq!(f.hp, [3; 3]);
+    assert_eq!(f.hp, trio([3; 3]));
     assert_eq!(f.fire, 0.);
     assert!(!f.cues.contains(&Cue::Blast));
 }
@@ -1121,7 +1121,7 @@ fn only_trestle_rings_on_a_visible_damaging_socket_hit() {
         (KESTREL, false, true),
     ] {
         let mut f = armed(slot);
-        f.hp = [6, 0, 0];
+        f.hp = trio([6, 0, 0]);
         f.route.sheet.actors[0].kind = episode::Kind::Sentry;
         f.facing[0] = std::f32::consts::PI;
         f.centers[0] = eye(63., if cover { 29. } else { 50. });
@@ -1255,9 +1255,9 @@ fn a_rifle_round_can_pierce_two_hulls_but_armor_costs_an_extra_cartridge() {
     let map = boiler();
     let mut f = armed(TRESTLE);
     f.set_hunt(&map, 2);
-    f.hp = [6, 6, 0];
-    f.centers = [eye(56., 50.), eye(63., 50.), eye(67., 50.)];
-    f.facing = [std::f32::consts::PI; 3];
+    f.hp = trio([6, 6, 0]);
+    f.centers = trio([eye(56., 50.), eye(63., 50.), eye(67., 50.)]);
+    f.facing = [std::f32::consts::PI; MAX_FOES];
     let aim = Vec3::X;
     f.supply.pin[1] = 0.5;
     // The bill on the second machine crosses the torso of the first.
@@ -1271,7 +1271,7 @@ fn a_rifle_round_can_pierce_two_hulls_but_armor_costs_an_extra_cartridge() {
     assert!(!f.joint_open(0) && !f.joint_open(1));
     for hp in [[4, 3, 0], [2, 0, 0], [0, 0, 0]] {
         f.shoot(&map, from, aim);
-        assert_eq!(f.hp, hp);
+        assert_eq!(f.hp, trio(hp));
         assert!(!f.cues.contains(&Cue::Headshot));
         assert_eq!(f.last_breach, None);
     }

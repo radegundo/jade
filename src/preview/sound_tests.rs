@@ -189,7 +189,7 @@ fn closed_station_kills_loops_and_a_new_run_reopens_them() {
         if loss {
             f.hull = 0;
         } else {
-            f.hp = [0; 3];
+            f.hp = [0; MAX_FOES];
         }
         let p = visit(&mut d, &f, &o);
         assert!(p.results && !p.combat);
@@ -726,7 +726,7 @@ fn warnings_make_room_in_the_score_without_losing_the_riff() {
     let mut m = Mixer::new();
     let mut p = Packet {
         combat: true,
-        warning: [true, false, false],
+        warning: trio([true, false, false]),
         ..default()
     };
     m.update(&p);
@@ -751,7 +751,7 @@ fn simultaneous_warnings_reach_either_speaker_with_the_other_silent() {
         let mut p = Packet {
             combat: true,
             long_tells: slow,
-            warning: [true, true, false],
+            warning: trio([true, true, false]),
             ..default()
         };
         if mask & 1 != 0 {

@@ -34,7 +34,7 @@ impl Fight {
         let remaining = (counter::RANGE - b.pos.distance(b.start)).max(0.);
         let wall = trace::surface(map, b.pos, b.pos + b.dir * remaining);
         let limit = wall.unwrap_or(1.) * remaining;
-        let mut contacts = [(f32::INFINITY, 0); 3];
+        let mut contacts = [(f32::INFINITY, 0); MAX_FOES];
         for (i, entry) in contacts.iter_mut().enumerate() {
             if !self.active(i) {
                 continue;
@@ -98,7 +98,7 @@ mod tests {
         f.swap_age = 1.;
         f.hull = 45;
         f.muzzle = eye;
-        f.centers = [33., 26., 20.].map(|d| eye + Vec3::X * d);
+        f.centers = trio([33., 26., 20.].map(|d| eye + Vec3::X * d));
         f.reflect(
             Bolt {
                 start: f.centers[2],
@@ -128,7 +128,7 @@ mod tests {
         assert_eq!(f.supply.mag[0], rounds - 1);
         assert!(f.guard.darts.is_empty());
         assert_eq!(f.cues.last(), Some(&Cue::LastStop));
-        assert_eq!(f.hp, [3, 0, 0]);
+        assert_eq!(f.hp, trio([3, 0, 0]));
         assert_eq!(f.rack.trails.last().unwrap().end, f.contact[1]);
         assert!(f.contact[2].x < f.contact[1].x);
         f.counter(&map, EYE, Vec3::X);
@@ -137,7 +137,7 @@ mod tests {
             (1, 1, 1, 1)
         );
         assert_eq!((f.hull, f.repair_total), (65, 20));
-        assert_eq!(f.hp, [3, 0, 0]);
+        assert_eq!(f.hp, trio([3, 0, 0]));
     }
 
     #[test]
@@ -152,7 +152,7 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(f.hp, [3, 3, 0]);
+        assert_eq!(f.hp, trio([3, 3, 0]));
         assert_eq!(
             (f.guard.hits, f.landed, f.hull, f.repair_total),
             (1, 0, 65, 20)
@@ -166,7 +166,7 @@ mod tests {
         let eye = EYE + Vec3::new(0., 4., 1.);
         let aim = (f.guard.darts[0].pos - eye).normalize();
         f.shoot(&map, eye, aim);
-        assert_eq!(f.hp, [0, 0, 3]);
+        assert_eq!(f.hp, trio([0, 0, 3]));
         assert_eq!(f.contact[1].y, EYE.y);
         assert_eq!(f.contact[0].z, EYE.z);
         assert_eq!((f.serial, f.landed), (1, 1));
@@ -205,7 +205,7 @@ mod tests {
         f.shoot(&map, EYE, Vec3::X);
         assert!(f.guard.darts.is_empty());
         assert_eq!(f.cues.last(), Some(&Cue::LastStop));
-        assert_eq!(f.hp, [3, 3, 3]);
+        assert_eq!(f.hp, trio([3, 3, 3]));
         assert_eq!((f.guard.hits, f.serial, f.landed), (0, 1, 0));
         assert_eq!((f.hull, f.repair_total), (65, 20));
     }
@@ -214,10 +214,10 @@ mod tests {
     fn press_clips_the_rail_and_even_a_protruding_body_sphere() {
         let eye = Vec3::new(46., 29., 1.6);
         let (map, mut f) = returned(eye, 4.);
-        f.centers = [63., 56.4, 54.].map(|x| Vec3::new(x, 29., 1.6));
-        f.hp.fill(6);
+        f.centers = trio([63., 56.4, 54.].map(|x| Vec3::new(x, 29., 1.6)));
+        f.hp[..LEADS].fill(6);
         f.shoot(&map, eye, Vec3::X);
-        assert_eq!(f.hp, [6, 6, 3]);
+        assert_eq!(f.hp, trio([6, 6, 3]));
         assert!((f.rack.trails.last().unwrap().end.x - 56.).abs() < 0.001);
         assert_eq!((f.guard.hits, f.landed), (1, 1));
     }
@@ -229,7 +229,7 @@ mod tests {
             f.ready_blade();
             f.hull = 53;
             f.timers.fill(200.);
-            f.centers = [23., 31., 36.].map(|d| EYE + Vec3::X * d);
+            f.centers = trio([23., 31., 36.].map(|d| EYE + Vec3::X * d));
             f.shots.push(Bolt {
                 pos: EYE + Vec3::X * 6.,
                 start: f.centers[0],
@@ -259,7 +259,7 @@ mod tests {
             f.tick(&map, &mut p, c);
             assert_eq!(f.choir.trick, choir::Trick::LastStop, "{used}");
             assert!(f.guard.darts.is_empty() && f.choir.notice > 0.);
-            assert_eq!(f.hp, [0, 0, 3]);
+            assert_eq!(f.hp, trio([0, 0, 3]));
             assert_eq!(
                 (f.guard.caught, f.guard.hits, f.serial, f.landed),
                 (1, 1, 1, 1)

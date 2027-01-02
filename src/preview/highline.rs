@@ -191,11 +191,12 @@ impl Fight {
             self.supply.retire_crew();
             self.wreck = default();
             self.encore = default();
-            self.busted = [0.; 3];
-            self.debris_gap = [0.; 3];
-            self.hurt = [10.; 3];
-            self.sent = [10.; 3];
-            self.contact = [Vec3::ZERO; 3];
+            self.busted.fill(10.);
+            self.busted[..LEADS].fill(0.);
+            self.debris_gap = [0.; MAX_FOES];
+            self.hurt = [10.; MAX_FOES];
+            self.sent = [10.; MAX_FOES];
+            self.contact = [Vec3::ZERO; MAX_FOES];
             for (i, b) in self.route.sheet.actors.iter_mut().enumerate() {
                 b.at = at(plan.anchors[run.crew - 1][i]);
                 self.centers[i] =
@@ -284,9 +285,9 @@ mod tests {
                 let at = f.route.sheet.exit.unwrap();
                 assert_eq!(f.express(), Some(n));
                 assert_eq!(f.relay(), k + 1 < CREWS_PER_STATION);
-                assert_eq!(f.hunt.id, *ids);
+                assert_eq!(f.hunt.id[..LEADS], *ids);
                 f.route.sheet.validate(name, &map).unwrap();
-                for (i, p) in f.centers.iter().enumerate() {
+                for (i, p) in f.centers[..f.crew_size()].iter().enumerate() {
                     seen[f.hunt.id[i] as usize] = true;
                     assert!(origin.distance(p.xy()) > 20., "{p} vs {origin}");
                     assert!(
@@ -302,11 +303,11 @@ mod tests {
                 f.hp.fill(0);
                 f.trip_relay(&map, at + Vec2::Y * 4.);
                 assert_eq!(f.left(), 0);
-                f.supply.pin = [1.; 3];
+                f.supply.pin = [1.; MAX_FOES];
                 f.trip_relay(&map, at);
                 f.update_route(at);
                 if k + 1 < CREWS_PER_STATION {
-                    assert!(!f.ended() && f.supply.pin == [0.; 3]);
+                    assert!(!f.ended() && f.supply.pin == [0.; MAX_FOES]);
                     assert_eq!((f.hull, f.supply.mag[1], f.combat_ticks), (63, 1, 807));
                     assert_eq!(
                         (f.flight.height, f.flight.up, f.rack.hook_cool),
@@ -318,7 +319,7 @@ mod tests {
             assert!(f.stage() == Stage::Cleared);
             assert_eq!(f.route.sheet.exit, exit);
             f.retry(&map, default());
-            assert_eq!(f.hunt.id, LINE[n].crews[0]);
+            assert_eq!(f.hunt.id[..LEADS], LINE[n].crews[0]);
             assert!(f.relay() && f.supply.limited && f.hull == 100);
             assert_eq!(f.route.prior, 12.);
             assert_eq!(
@@ -378,7 +379,7 @@ mod station_checks {
             assert_eq!(f.express(), Some(i));
             assert_eq!(f.route.prior, 12. * i as f32);
             assert_eq!(f.practice_row(), Some(drill::HIGH + i));
-            assert_eq!(f.hunt.id, LINE[i].crews[0]);
+            assert_eq!(f.hunt.id[..LEADS], LINE[i].crews[0]);
             assert_eq!(f.weapon_slot(), 7);
             assert_eq!(view.eye_height, [0., 4., 1.][i] + crate::EYE_OFFSET);
         }

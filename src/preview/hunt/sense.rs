@@ -143,7 +143,7 @@ mod tests {
         f.set_hunt(&m, id + 1);
         f.hp[1..].fill(0);
         f.started = true;
-        f.timers = [5.; 3];
+        f.timers = [5.; MAX_FOES];
         f.dash_age = 10.;
         (m, f)
     }

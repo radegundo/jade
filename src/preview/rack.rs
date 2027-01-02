@@ -260,7 +260,7 @@ impl Fight {
         self.cues.push(Cue::Blast);
         self.furnace_jump(map, eye, center);
         let mut landed = false;
-        for i in 0..3 {
+        for i in 0..MAX_FOES {
             let to = self.centers[i];
             let distance = to.distance(center);
             if !self.active(i)
@@ -430,13 +430,13 @@ impl Fight {
                 self.arc(source, dest);
                 if let Some((mut i, _)) = victim {
                     let mut at = dest;
-                    let mut seen = [false; 3];
+                    let mut seen = [false; MAX_FOES];
                     for j in 0..3 {
                         seen[i] = true;
                         landed = true;
                         self.hit_machine(i, at, eye, if j == 0 { 2 } else { 1 });
                         let a = self.centers[i];
-                        let next = (0..3)
+                        let next = (0..MAX_FOES)
                             .filter(|&k| !seen[k] && self.active(k))
                             .map(|k| (k, a.distance(self.centers[k])))
                             .filter(|&(k, d)| {
@@ -463,7 +463,7 @@ impl Fight {
                 self.aim_end = rail;
                 self.rack.streak(source, rail, 0.094, 0.235);
                 self.rack.ring(source + aim * 1.65, aim, 1.3);
-                for i in 0..3 {
+                for i in 0..MAX_FOES {
                     if !self.active(i) {
                         continue;
                     }

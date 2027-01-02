@@ -28,7 +28,7 @@ impl Fight {
             return (wounded(j) && reachable(j)).then_some(j);
         }
         let d = |j: usize| self.centers[j].distance_squared(self.centers[i]);
-        (0..3)
+        (0..MAX_FOES)
             .filter(|&j| wounded(j) && d(j) <= SEARCH * SEARCH && reachable(j))
             .min_by(|&j, &k| d(j).total_cmp(&d(k)))
     }
@@ -88,7 +88,7 @@ impl Fight {
     }
     pub(in crate::nightfall) fn intercept(&mut self, map: &Map, p: Vec3, q: Vec3) -> bool {
         let dir = (q - p).normalize_or_zero();
-        let candidate = (0..3)
+        let candidate = (0..MAX_FOES)
             .filter(|&i| {
                 self.hunt.id[i] == 15
                     && self.active(i)
@@ -177,7 +177,7 @@ mod tests {
         f.hp.fill(0);
         f.trip_relay(&map, relay);
         assert!(f.started);
-        assert_eq!(f.hunt.id, [14, 2, 13]);
+        assert_eq!(f.hunt.id, trio([14, 2, 13]));
         (map, f, relay.extend(5.6))
     }
 
@@ -230,7 +230,7 @@ mod tests {
                 f.hunt_attack(2, &m, eye, Vec2::X);
             }
             assert!(f.just_repaired(2) && !f.joint_open(2));
-            assert_eq!(f.hp, [before[0], before[1] + 1, before[2]]);
+            assert_eq!(f.hp, trio([before[0], before[1] + 1, before[2]]));
             assert_eq!(f.hunt.actors[2].repairs, 1);
         }
     }

@@ -54,7 +54,7 @@ pub(super) struct Supply {
     pub braced: f32,
     pub tight: bool,
     pub rivet: bool,
-    pub pin: [f32; 3],
+    pub pin: [f32; MAX_FOES],
 }
 // A fast dash leaves the blast before the contact test. Save the
 // specific incoming strike and pay on clearing its radius. Existing
@@ -146,13 +146,13 @@ impl Default for Supply {
             braced: 0.,
             tight: false,
             rivet: false,
-            pin: [0.; 3],
+            pin: [0.; MAX_FOES],
         }
     }
 }
 impl Supply {
     pub(super) fn retire_crew(&mut self) {
-        self.pin = [0.; 3];
+        self.pin = [0.; MAX_FOES];
         self.ground = None;
         self.rush = None;
         self.risk = None;
@@ -561,7 +561,7 @@ mod tests {
     fn run() -> (Map, Fight, Vec2) {
         let (m, mut f) = episode::level("nightfall", 0.).unwrap();
         f.started = true;
-        f.timers = [100.; 3];
+        f.timers = [100.; MAX_FOES];
         (m, f, SPAWN)
     }
     const EYE: Vec3 = Vec3::new(50., 50., 1.6);

@@ -82,7 +82,7 @@ impl Agent {
             if trace::surface(map, at_eye, mark).is_some() {
                 score -= 5.;
             }
-            for j in 0..3 {
+            for j in 0..MAX_FOES {
                 if j != i && f.active(j) {
                     let neighbor = f.centers[j].xy();
                     score -= (8. - at.distance(neighbor)).max(0.);
@@ -155,7 +155,7 @@ mod tests {
                 let old = f.centers;
                 let bearing = f.facing;
                 f.tick(&map, &mut p, still());
-                assert_eq!(f.hunt.id, [0; 3]);
+                assert_eq!(f.hunt.id, [0; MAX_FOES]);
                 if tick < 50 {
                     assert_eq!(home[0], f.centers[0]);
                 }
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn closing_range_changes_the_next_run_but_cannot_steer_this_one() {
         let (map, mut f) = episode::level("nightfall", 0.).unwrap();
-        f.hp = [3, 0, 0];
+        f.hp = trio([3, 0, 0]);
         f.started = true;
         f.combat_ticks = 90;
         let home = f.centers[0].xy();
@@ -214,7 +214,7 @@ mod tests {
     fn first_warning_stays_planted_the_locked_shot_misses_a_late_cut_then_iris_recovers() {
         for assist in [false, true] {
             let (map, mut f) = episode::level("nightfall", 0.).unwrap();
-            f.hp = [3, 0, 0];
+            f.hp = trio([3, 0, 0]);
             f.started = true;
             f.route.support.longer_tells = assist;
             let mut p = SPAWN;
@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn hearing_steers_a_bird_around_the_press_without_arming_a_shot_through_it() {
         let (map, mut f) = episode::level("nightfall", 0.).unwrap();
-        f.hp = [3, 0, 0];
+        f.hp = trio([3, 0, 0]);
         f.started = true;
         f.combat_ticks = 128;
         f.serial = 1;

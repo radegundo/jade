@@ -225,15 +225,15 @@ impl Fight {
         let landed = hits.iter().any(Option::is_some);
         // One strike per started group of three on the same machine.
         // Armour and repair range use that pellet's own contact and distance.
-        let mut sites = [[Vec3::ZERO; PELLETS]; 3];
-        let mut total = [0; 3];
+        let mut sites = [[Vec3::ZERO; PELLETS]; MAX_FOES];
+        let mut total = [0; MAX_FOES];
         for (i, _, point, _) in hits.iter().flatten() {
             sites[*i][total[*i]] = *point;
             total[*i] += 1;
         }
         // The working face may be under any one of the nine pellets.
         // Settle one hit per target before consuming the usual groups.
-        let mut opened = [false; 3];
+        let mut opened = [false; MAX_FOES];
         for &(i, d, point, _) in hits.iter().flatten() {
             if !opened[i] {
                 opened[i] = self.counter_group(
@@ -252,7 +252,7 @@ impl Fight {
         // Resolve resistance once per discharge. A pellet stripping the
         // last plate cannot turn its siblings into a free second shot.
         // Choke spends both barrels. A caught case keeps the full fan.
-        let groups: [usize; 3] = std::array::from_fn(|i| {
+        let groups: [usize; MAX_FOES] = std::array::from_fn(|i| {
             let hits = total[i].div_ceil(3);
             if kind == breach::Impact::Shot && self.plated(i) {
                 hits.min(1 + usize::from(self.supply.tight))
@@ -260,7 +260,7 @@ impl Fight {
                 hits
             }
         });
-        let mut contacts = [0; 3];
+        let mut contacts = [0; MAX_FOES];
         for (i, d, point, seed) in hits.into_iter().flatten() {
             if opened[i] {
                 continue;
@@ -296,7 +296,7 @@ mod tests {
     fn sight_on_a_machine_and_barrel_behind_cover_requires_a_step() {
         let (map, mut f) = episode::level("nf_siding", 0.).unwrap();
         f.set_hunt(&map, 3);
-        f.hp = [0, 6, 0];
+        f.hp = trio([0, 6, 0]);
         let to = Vec3::new(89.10909, 40.664543, 1.76);
         f.centers[1] = to;
         f.started = true;
@@ -323,7 +323,7 @@ mod tests {
         let map = world();
         for slot in 0..SHRIKE {
             let mut f = Fight {
-                hp: [0; 3],
+                hp: [0; MAX_FOES],
                 ..default()
             };
             f.rack.mounted = slot;
@@ -387,7 +387,7 @@ mod tests {
         f.centers[0] = Vec3::new(61., 50., 1.8);
         f.centers[1] = Vec3::new(69., 50., 1.8);
         f.shoot(&m, SPAWN.extend(1.6), Vec3::X);
-        assert_eq!(f.hp, [0, 3, 3]);
+        assert_eq!(f.hp, trio([0, 3, 3]));
         assert_eq!(f.hull, 80);
         assert_eq!(f.cues.iter().filter(|x| **x == Cue::Repair).count(), 1);
         f.equip(false);
@@ -418,10 +418,10 @@ mod tests {
             ..default()
         };
         f.shoot(&m, SPAWN.extend(1.6), Vec3::X);
-        assert_eq!(f.hp, [2, 3, 3]);
+        assert_eq!(f.hp, trio([2, 3, 3]));
         f.centers[0] = Vec3::new(63., 29., 1.6);
         f.shoot(&m, Vec3::new(53., 29., 1.6), Vec3::X);
-        assert_eq!(f.hp, [2, 3, 3]);
+        assert_eq!(f.hp, trio([2, 3, 3]));
     }
     #[test]
     fn both_patterns_land_on_the_floor_and_only_the_centre_kicks() {
@@ -431,7 +431,7 @@ mod tests {
             let mut f = Fight {
                 burst: true,
                 want: true,
-                hp: [0; 3],
+                hp: [0; MAX_FOES],
                 ..default()
             };
             f.supply.tight = tight;
@@ -454,14 +454,14 @@ mod tests {
             let mut f = Fight {
                 burst: true,
                 want: true,
-                hp: [6, 6, 0],
+                hp: trio([6, 6, 0]),
                 ..default()
             };
             f.centers[0] = eye + Vec3::new(15., 2.4, 0.);
             f.centers[1] = eye + Vec3::new(15., -2.4, 0.);
             f.supply.tight = tight;
             f.shoot(&map, eye, Vec3::X);
-            assert_eq!(f.hp, if tight { [6, 6, 0] } else { [5, 5, 0] });
+            assert_eq!(f.hp, trio(if tight { [6, 6, 0] } else { [5, 5, 0] }));
             assert_eq!(f.landed, u32::from(!tight));
         }
     }
@@ -474,7 +474,7 @@ mod tests {
         let mut f = Fight {
             burst: true,
             want: true,
-            hp: [6, 0, 0],
+            hp: trio([6, 0, 0]),
             ..default()
         };
         f.centers[0] = eye + Vec3::X * 15.;
@@ -494,13 +494,13 @@ mod tests {
             let mut f = Fight {
                 burst: true,
                 want: true,
-                hp: [health, 6, 0],
+                hp: trio([health, 6, 0]),
                 ..default()
             };
             f.centers[0] = eye + Vec3::X * 6.;
             f.centers[1] = eye + Vec3::X * 10.;
             f.shoot(&map, eye, Vec3::X);
-            assert_eq!(f.hp, [health.saturating_sub(3), 6, 0]);
+            assert_eq!(f.hp, trio([health.saturating_sub(3), 6, 0]));
             assert_eq!(f.pellet_walls, [false; PELLETS]);
             assert!(f.wings.iter().all(|p| p.x < f.centers[0].x));
         }

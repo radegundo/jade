@@ -41,7 +41,7 @@ fn dash_and_automatic_fire_match_at_multiple_display_rates() {
         assert_eq!(shots, 3);
         assert_eq!(f.supply.loading, 0);
         assert_eq!(f.supply.mag[0], 3);
-        assert_eq!(f.hp, [3; 3]);
+        assert_eq!(f.hp, trio([3; 3]));
         assert!((f.elapsed - 1.).abs() < 0.0001);
     }
 }
@@ -96,7 +96,7 @@ fn armed_clock_never_runs_during_scout_or_pause() {
     for _ in 0..40 {
         f.advance(0.25, &m, &mut pos, Control::default())
     }
-    assert_eq!(f.timers, [2.2, 3.3, 4.4]);
+    assert_eq!(f.timers, trio([2.2, 3.3, 4.4]));
     assert!(f.shots.is_empty());
     f.paused = true;
     let t = f.age;
@@ -146,7 +146,7 @@ fn partial_repair_reports_actual_gain_and_distance_is_strict() {
     ] {
         let mut f = Fight {
             hull: hp,
-            hp: [1, 3, 3],
+            hp: trio([1, 3, 3]),
             ..default()
         };
         f.strike(0, d);
@@ -160,7 +160,7 @@ fn paused_and_retried_collapse_never_replays_a_kill() {
     let m = map();
     let mut pos = SPAWN;
     let mut f = Fight {
-        hp: [1, 0, 0],
+        hp: trio([1, 0, 0]),
         ..default()
     };
     let c = Control {
@@ -181,7 +181,9 @@ fn paused_and_retried_collapse_never_replays_a_kill() {
     assert!(f.ending > 0.95);
     assert!(f.cues.is_empty());
     assert!(f.fx.row.iter().all(|s| s.age >= s.life));
-    assert_eq!(Fight::default().busted, [0.; 3]);
+    let age = Fight::default().busted;
+    assert_eq!(age[..LEADS], [0.; LEADS]);
+    assert!(age[LEADS..].iter().all(|&t| t >= 10.));
 }
 #[test]
 fn dropped_frame_keeps_ordered_ticks() {
@@ -205,7 +207,7 @@ fn dropped_frame_keeps_ordered_ticks() {
 #[test]
 fn last_strike_wins_before_incoming_bolt() {
     let mut f = Fight {
-        hp: [1, 0, 0],
+        hp: trio([1, 0, 0]),
         hull: 20,
         started: true,
         ..default()

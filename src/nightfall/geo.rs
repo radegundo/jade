@@ -178,8 +178,9 @@ impl Geo {
             *p = (q * Vec3::from(*p)).to_array();
         }
     }
-    /// Stretch a mounted set piece across a wider authored map while keeping
-    /// its elevation; transform normals with the inverse scale.
+    /// Stretch a mounted set piece across a wider map. Keep its elevation
+    /// and transform normals with the inverse scale.
+    #[cfg(feature = "preview")]
     pub(super) fn scale_xy(&mut self, scale: f32) {
         for p in &mut self.pos {
             p[0] *= scale;

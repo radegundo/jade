@@ -3,28 +3,100 @@
 use super::{geo::*, *};
 
 const RADIUS: f32 = 0.275;
+const MIN_RANGE: f32 = 0.55;
 // Give a fast flick about three degrees of leeway. A true hit uses the
 // front of the brass. A near miss pays the full depth to its centre, so
 // the assist cannot reach forward and steal a hit on a nearer machine.
-fn catch_depth(eye: Vec3, aim: Vec3, pos: Vec3) -> Option<f32> {
+fn catch_depth(eye: Vec3, aim: Vec3, pos: Vec3, scale: f32) -> Option<f32> {
     let v = pos - eye;
     let d = v.dot(aim);
-    if d <= 0. || v.length_squared() < 0.45 * 0.45 {
+    if d <= 0. || v.length_squared() < MIN_RANGE * MIN_RANGE {
         return None;
     }
-    let reach = (RADIUS + d * 0.056).min(0.68);
+    let radius = RADIUS * scale;
+    let reach = (radius + d * 0.056).min(0.68 * scale);
     if (v - d * aim).length_squared() > reach * reach {
         return None;
     }
-    Some(trace::sphere(eye, aim, pos, RADIUS).unwrap_or(d))
+    Some(trace::sphere(eye, aim, pos, radius).unwrap_or(d))
 }
 #[derive(Clone, Copy)]
 pub(super) struct Hull {
     pub pos: Vec3,
-    velocity: Vec3,
-    acceleration: Vec3,
+    bearing: Vec3,
+    range: f32,
+    scale: f32,
     focus: Vec3,
     age: f32,
+}
+
+impl Hull {
+    fn size(&self) -> f32 {
+        0.002 + 0.008 * ease(self.age / 0.24)
+    }
+
+    fn place(&mut self, map: &Map, eye: Vec3, aim: Vec3, index: usize) -> bool {
+        // Keep the firing bearing through fine aim. Only a larger turn
+        // takes up the slack, leaving the player free to miss or reacquire.
+        let along = self.bearing.dot(aim);
+        let across = self.bearing - aim * along;
+        if along <= 0. || across.length_squared() > (0.18 * along).powi(2) {
+            let edge = across.try_normalize().unwrap_or_else(|| aim.cross(Vec3::Z));
+            self.bearing = (aim + edge * 0.18).normalize_or_zero();
+        }
+        let right = self
+            .bearing
+            .cross(Vec3::Z)
+            .try_normalize()
+            .unwrap_or(Vec3::NEG_Y);
+        let up = right.cross(self.bearing);
+        let side = if index == 0 { 1. } else { -1. };
+        let t = self.age;
+        // Rebuild the arc from the *resolved* eye each tick. This includes
+        // dash, haul, steps, crouch and both vertical and horizontal recoil.
+        // Leave a gap between the rims even when both pass the sight.
+        let forward = 0.81 + (6.45 + side * 0.96) * t;
+        let width = 0.105 + 0.225 * ease(t / 0.33);
+        // Soften the last drop after the crossing so a long jump
+        // does not send the hull below the bottom of the view.
+        let rise = -0.14 + (3.2 - 3.375 * t) * t + 4.7 * (t - 0.95).max(0.).powi(2);
+        let offset = self.bearing * forward + right * (side * width) + up * rise;
+        let free = offset.length();
+        let dir = offset / free;
+
+        // A wall or low roof shortens the throw along its actual ray.
+        // On clearing an edge ease back out, never jump to full depth.
+        // The spinning mesh fits in a 31 mm sphere at source scale.
+        let margin = 31. * self.size() / free;
+        let reach = free.min(self.range + 16. * DT);
+        let probe = eye + dir * (reach * (1. + margin));
+        let mut range = reach * trace::surface(map, eye, probe).unwrap_or(1.);
+        // At a shallow angle the centre line alone would leave the
+        // spinning rim buried in the ceiling, especially on a double jump.
+        if let Some(id) = crate::map::find_player_sector(eye.xy(), map) {
+            let room = &map.sectors[id];
+            if dir.z + margin > 0. {
+                range = range.min((room.ceiling_height - eye.z) / (dir.z + margin));
+            }
+            if margin - dir.z > 0. {
+                range = range.min((eye.z - room.floor_height) / (margin - dir.z));
+            }
+        }
+        if range < MIN_RANGE {
+            return false;
+        }
+        let next = eye + dir * range;
+        // Never pull a disconnected shell across the level or let a
+        // sweep through a pillar respawn it on the far side.
+        if self.pos.distance(eye) > self.range + 3. || trace::surface(map, self.pos, next).is_some()
+        {
+            return false;
+        }
+        self.range = range;
+        self.scale = range / free;
+        self.pos = next;
+        true
+    }
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +143,7 @@ impl Choir {
 
     pub fn pose(&self, index: usize, calm: bool, eye: Vec3) -> Option<Transform> {
         let h = self.flying[index]?;
-        if h.pos.distance_squared(eye) < 0.45 * 0.45 {
+        if h.pos.distance_squared(eye) < MIN_RANGE * MIN_RANGE {
             return None;
         }
         let side = if index == 0 { 1. } else { -1. };
@@ -81,7 +153,7 @@ impl Choir {
             side * (0.48 + h.age * if calm { 1. } else { 8. }),
             h.age * 3.,
         );
-        let scale = 0.002 + 0.008 * ease(h.age / 0.24);
+        let scale = h.size() * h.scale;
         Some(
             Transform::from_translation(h.pos)
                 .with_rotation(rotation)
@@ -91,18 +163,14 @@ impl Choir {
 }
 
 impl Fight {
-    pub(super) fn eject(&mut self, map: &Map, eye: Vec3, aim: Vec3, drift: Vec2) {
+    pub(super) fn eject(&mut self, map: &Map, eye: Vec3, aim: Vec3, _drift: Vec2) {
         let c = &mut self.choir;
         c.notice = (c.notice - DT).max(0.);
-        for entry in &mut c.flying {
+        for (i, entry) in c.flying.iter_mut().enumerate() {
             let Some(h) = entry else { continue };
-            let next = h.pos + (h.velocity + 0.5 * DT * h.acceleration) * DT;
-            h.velocity += h.acceleration * DT;
             h.age += DT;
-            if h.age > 1.65 || trace::surface(map, h.pos, next).is_some() {
+            if h.age > 1.65 || !h.place(map, eye, aim, i) {
                 *entry = None;
-            } else {
-                h.pos = next;
             }
         }
         // A supply pickup can fill empty chambers before the next reload.
@@ -115,8 +183,6 @@ impl Fight {
         {
             return;
         }
-        let right = aim.cross(Vec3::Z).normalize_or_zero();
-        let up = right.cross(aim);
         // Keep the sight point when the breech opens. Moving sideways or
         // turning to catch a hull does not drag the far end of either cone.
         let focus = self.trace_round(map, eye, aim, 56.).0;
@@ -125,25 +191,15 @@ impl Fight {
             if spent & (1 << i) == 0 {
                 continue;
             }
-            let side = if i == 0 { 1. } else { -1. };
-            let out = right * side;
-            let pos = eye + aim * 0.81 - up * 0.14 + out * 0.105;
-            if trace::surface(map, eye, pos).is_some() {
-                continue;
-            }
-            // Carry the run at ejection, never the player's later turns.
-            // A shallower arc keeps both rims together near the sight for
-            // long enough to finish a switch and fire either follow-up.
-            *slot = Some(Hull {
-                pos,
+            let mut h = Hull {
+                pos: eye,
+                bearing: aim,
+                range: 0.81,
+                scale: 1.,
                 age: 0.,
                 focus,
-                velocity: drift.clamp_length_max(RUN_SPEED).extend(0.)
-                    + aim * (6.45 + side * 0.96)
-                    + up * 3.2
-                    + out * 1.24,
-                acceleration: -Vec3::Z * 6.75 - out * 3.,
-            });
+            };
+            *slot = h.place(map, eye, aim, i).then_some(h);
         }
     }
 
@@ -158,7 +214,7 @@ impl Fight {
         let mut order = [(f32::INFINITY, 0); 2];
         for (i, entry) in self.choir.flying.iter().enumerate() {
             let Some(h) = entry else { continue };
-            let Some(d) = catch_depth(eye, aim, h.pos) else {
+            let Some(d) = catch_depth(eye, aim, h.pos, h.scale) else {
                 continue;
             };
             if d > 0.
@@ -170,6 +226,14 @@ impl Fight {
             }
         }
         order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        // A Trestle follow-through must also clear the actual segment
+        // from the first case to the second around a post.
+        if order[1].0.is_finite() {
+            let [a, b] = order.map(|(_, i)| self.choir.flying[i].unwrap().pos);
+            if trace::surface(map, a, b).is_some() {
+                order[1].0 = f32::INFINITY;
+            }
+        }
         order
     }
     pub(super) fn sight_brass(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
@@ -404,8 +468,9 @@ mod tests {
         let brass = Vec3::new(89.10909, 40.664543, 1.76);
         f.choir.flying[0] = Some(Hull {
             pos: brass,
-            velocity: Vec3::ZERO,
-            acceleration: Vec3::ZERO,
+            bearing: Vec3::X,
+            range: 13.,
+            scale: 1.,
             focus: brass,
             age: 0.6,
         });
@@ -438,21 +503,21 @@ mod tests {
         rack(0, &mut f);
         let h = f.choir.flying[1].as_mut().unwrap();
         h.pos = EYE + Vec3::new(6., 0.52, 0.);
-        assert_eq!(catch_depth(EYE, Vec3::X, h.pos), Some(6.));
+        assert_eq!(catch_depth(EYE, Vec3::X, h.pos, h.scale), Some(6.));
         assert_eq!(
-            catch_depth(EYE, Vec3::X, EYE + Vec3::new(6., 0.73, 0.)),
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(6., 0.73, 0.), 1.),
             None
         );
         assert_eq!(
-            catch_depth(EYE, Vec3::X, EYE + Vec3::new(19., 0.75, 0.)),
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(19., 0.75, 0.), 1.),
             None
         );
         assert_eq!(
-            catch_depth(EYE, Vec3::X, EYE + Vec3::new(-1., 0., 0.)),
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(-1., 0., 0.), 1.),
             None
         );
         assert_eq!(
-            catch_depth(EYE, Vec3::X, EYE + Vec3::new(0.44, 0., 0.)),
+            catch_depth(EYE, Vec3::X, EYE + Vec3::new(0.44, 0., 0.), 1.),
             None
         );
         assert!(
@@ -465,7 +530,7 @@ mod tests {
         assert_eq!(f.cues.last(), Some(&Cue::Choir(false)));
     }
     #[test]
-    fn moving_cases_take_one_velocity_sample_and_stay_in_the_world() {
+    fn moving_cases_follow_actual_displacement_even_when_input_is_reversed() {
         let (map, mut f) = fire(false);
         let dir = Vec2::Y * 8.;
         let mut eye = EYE;
@@ -479,7 +544,172 @@ mod tests {
             eye += dir.extend(0.) * DT;
         }
         let h = f.choir.flying[1].unwrap();
-        assert!(catch_depth(eye, Vec3::X, h.pos).is_some());
-        assert!(catch_depth(EYE, Vec3::X, h.pos).is_none());
+        assert!(catch_depth(eye, Vec3::X, h.pos, h.scale).is_some());
+        assert!(catch_depth(EYE, Vec3::X, h.pos, h.scale).is_none());
+    }
+
+    #[test]
+    fn run_reverse_slide_jump_dash_and_hook_keep_a_paid_follow_up_in_view() {
+        for twin in [false, true] {
+            let (mut map, _) = episode::level("nightfall", 0.).unwrap();
+            map.sectors[0].obstacles.clear();
+            let mut f = Fight {
+                timers: [100.; 3],
+                ..default()
+            };
+            rack(1, &mut f);
+            let mut p = SPAWN;
+            let mut c = Control {
+                front: Vec2::NEG_X,
+                eye: crate::EYE_OFFSET,
+                ..default()
+            };
+            f.trigger = !twin;
+            f.supply.alt = twin;
+            f.tick(&map, &mut p, c);
+            f.supply.reload = true;
+            for _ in 0..76 {
+                f.tick(&map, &mut p, c);
+                if f.choir.flying[1].is_some() {
+                    break;
+                }
+            }
+            let end = usize::from(!twin);
+            let focus = f.choir.flying[end].unwrap().focus;
+            let slot = if twin { 6 } else { 0 };
+            f.choose_slot(slot);
+            let ammo = f.supply.mag[slot];
+            let mut ready = 0;
+            let mut peak = 0_f32;
+            for n in 0..107 {
+                if twin {
+                    f.supply.aim_held = true;
+                    f.rack.hook_requested = n == 45;
+                } else {
+                    c.motion = match n {
+                        0..20 | 59..74 => Vec2::Y,
+                        20..59 | 74..94 => Vec2::NEG_Y,
+                        _ => Vec2::X,
+                    };
+                    f.flight
+                        .input(matches!(n, 38 | 70), n == 23, (23..38).contains(&n));
+                    f.jump = n == 74;
+                }
+                f.tick(&map, &mut p, c);
+                if !twin && n == 30 {
+                    assert!(f.flight.sliding());
+                }
+                peak = peak.max(f.flight.height);
+                assert_eq!(f.serial, 1);
+                let eye = f.player_eye(&map, p, c.eye);
+                for i in end..2 {
+                    let h = f.choir.flying[i].unwrap();
+                    let v = h.pos - eye;
+                    assert!(v.x < -0.55 && v.y.abs() < -0.25 * v.x && v.z.abs() < -0.25 * v.x);
+                    assert_eq!(h.focus, focus);
+                    for calm in [false, true] {
+                        assert_eq!(f.choir.pose(i, calm, eye).unwrap().translation, h.pos);
+                    }
+                }
+                ready += usize::from(f.choir.aligned == 1 + u8::from(twin));
+            }
+            assert!(ready > 12);
+            if twin {
+                assert!(f.scoped() && f.cues.contains(&Cue::CatchLine));
+                assert!(p.x < SPAWN.x - 4.);
+            } else {
+                assert!(peak > 3. && f.flight.jumped_twice);
+                assert!(f.cues.contains(&Cue::Dash));
+            }
+            let mut expected = f.choir.flying[end].unwrap();
+            expected.age += DT;
+            if twin {
+                f.press_fire(Vec3::NEG_X);
+            } else {
+                c.hold = true;
+            }
+            f.tick(&map, &mut p, c);
+            let eye = f.player_eye(&map, p, c.eye);
+            assert!(expected.place(&map, eye, Vec3::NEG_X, end));
+            assert_eq!(f.aim_end, expected.pos);
+            assert!(f.choir.flying.iter().all(Option::is_none));
+            assert_eq!((f.serial, f.supply.mag[slot]), (2, ammo - 1));
+            assert!(f.cues.contains(&Cue::Choir(twin)));
+        }
+    }
+
+    #[test]
+    fn a_turn_keeps_the_rim_visible_but_the_player_must_aim_to_catch_it() {
+        let (map, mut f) = fire(false);
+        open(&map, &mut f);
+        f.choose_slot(0);
+        f.fire = 0.;
+        let mut aim = Vec3::X;
+        for n in 0..102 {
+            f.chamber();
+            aim = Vec2::from_angle(n as f32 * 0.025).extend(0.);
+            f.eject(&map, EYE, aim, Vec2::ZERO);
+            let v = f.choir.flying[1].unwrap().pos - EYE;
+            assert!(v.dot(aim) > 0.55);
+            assert!(v.dot(aim.cross(Vec3::Z)).abs() < 0.38 * v.dot(aim));
+            assert!(v.z.abs() < 0.30 * v.dot(aim));
+        }
+        f.sight_brass(&map, EYE, aim);
+        assert_eq!(f.choir.aligned, 0);
+        f.shoot(&map, EYE, aim);
+        let h = f.choir.flying[1].unwrap();
+        assert_eq!(f.choir.notice, 0.);
+        let aim = (h.pos - EYE).normalize();
+        for _ in 0..41 {
+            f.feedback(EYE);
+            f.eject(&map, EYE, aim, Vec2::ZERO);
+        }
+        let at = f.choir.flying[1].unwrap().pos;
+        let aim = (at - EYE).normalize();
+        f.sight_brass(&map, EYE, aim);
+        assert_eq!(f.choir.aligned, 1);
+        f.shoot(&map, EYE, aim);
+        assert_eq!(f.aim_end, at);
+        assert!(f.choir.flying[1].is_none());
+    }
+
+    #[test]
+    fn short_throws_keep_visual_and_hit_size_together_and_cannot_pierce_the_press() {
+        let (mut map, mut f) = fire(false);
+        map.sectors[0].ceiling_height = 1.87;
+        let eye = Vec3::new(54., 29., 1.6);
+        for n in 0..143 {
+            f.supplies(&map, eye);
+            f.eject(&map, eye, Vec3::X, Vec2::ZERO);
+            if n < 50 {
+                continue;
+            }
+            let h = f.choir.flying[1].unwrap();
+            let pose = f.choir.pose(1, false, eye).unwrap();
+            assert!(h.range >= MIN_RANGE && h.pos.x < 56.);
+            assert!(h.pos.z + 31. * pose.scale.x <= 1.871);
+            assert!(trace::surface(&map, eye, h.pos).is_none());
+            assert_eq!(pose.translation, h.pos);
+            assert!((pose.scale.x - h.size() * h.scale).abs() < 1e-6);
+        }
+        let h = f.choir.flying[1].unwrap();
+        assert!(h.scale < 0.5);
+        let miss = (Vec3::X - Vec3::Y * 0.13).normalize();
+        assert!(catch_depth(eye, miss, h.pos, h.scale).is_none());
+        rack(0, &mut f);
+        f.hp[0] = 9;
+        f.centers[0] = eye + 10. * Vec3::X;
+        f.shoot(&map, eye, (h.pos - eye).normalize());
+        assert_eq!(f.aim_end, h.pos);
+        assert!(f.choir.flying[1].is_none());
+        assert_eq!(f.hp[0], 9);
+        let (map, mut f) = fire(false);
+        let eye = Vec3::new(55.7, 29., 1.6);
+        for _ in 0..50 {
+            f.supplies(&map, eye);
+            f.eject(&map, eye, Vec3::X, Vec2::ZERO);
+        }
+        assert_eq!(f.choir.spent, 0);
+        assert!(f.choir.flying.iter().all(Option::is_none));
     }
 }

@@ -458,8 +458,67 @@ pub(super) fn express_level(station: usize, prior: f32) -> Result<(Map, Fight), 
                 .into(),
         );
     }
+    run.ready_blade();
     Ok((map, run))
 }
+
+// Keep only the weapon in hand. The next station supplies the rest of the
+// rack and its reserves. A chamber in mid-reload still owes every remaining tick.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Equipped {
+    slot: usize,
+    rounds: u8,
+    loading: u16,
+    spent: u8,
+}
+impl Equipped {
+    pub(super) fn capture(f: &Fight) -> Self {
+        let slot = f.weapon_slot();
+        Self {
+            slot,
+            rounds: f.supply.mag[slot],
+            loading: f.supply.loading,
+            spent: if slot == 1 { f.choir.spent } else { 0 },
+        }
+    }
+
+    pub(super) fn valid(self) -> bool {
+        let i = self.slot;
+        if i == SHRIKE {
+            return self.rounds == supply::CLIP[i] && self.loading == 0 && self.spent == 0;
+        }
+        if !rack::is_gun(i) {
+            return false;
+        }
+        let clip = supply::CLIP[i];
+        // Perfect dodges can overfill a magazine, never the Trestle chamber.
+        let maximum = if i == 6 {
+            clip
+        } else {
+            clip + clip.div_ceil(2)
+        };
+        self.rounds <= maximum
+            && self.loading <= supply::LOAD[i]
+            && (self.loading == 0 || self.rounds < clip)
+            && (self.spent == 0 || i == 1 && self.spent < 1 << maximum)
+    }
+
+    pub(super) fn equip(self, fresh: &mut Fight) {
+        if !self.valid() || self.slot == SHRIKE {
+            fresh.ready_blade();
+            return;
+        }
+        fresh.rack.mounted = self.slot;
+        fresh.rack.draw = self.slot;
+        fresh.burst = self.slot == 1;
+        fresh.want = fresh.burst;
+        fresh.supply.mag[self.slot] = self.rounds;
+        fresh.supply.loading = self.loading;
+        fresh.choir.spent = self.spent;
+    }
+}
+
 pub(super) fn travel(
     f: &mut Fight,
     player: &mut Transform,
@@ -485,12 +544,17 @@ pub(super) fn travel(
         level(CHAPTERS[n], committed)
     };
     match trip {
-        Ok((next, run)) => {
+        Ok((next, mut run)) => {
             *map = next;
-            let with_help = n != 0 && (f.route.prior_help || f.assisted());
+            if n == 0 {
+                run.ready_blade();
+            } else {
+                Equipped::capture(f).equip(&mut run);
+                run.supply.limited = f.supply.limited;
+                run.route.prior_help = f.route.prior_help || f.assisted();
+            }
             *f = run;
-            f.ready_blade();
-            f.route.prior_help = with_help;
+            f.guard.interrupt();
             f.locked = true;
             *player = Transform::from_translation(f.route.sheet.spawn.extend(0.));
             view.pitch = 0.;
@@ -508,6 +572,126 @@ pub(super) fn travel(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn transfer(map: &mut Map, f: &mut Fight, next: usize) {
+        f.hp.fill(0);
+        f.route.extracted = true;
+        f.elapsed = 12.;
+        f.route.travel_to = Some(next);
+        let mut player = Transform::IDENTITY;
+        let mut view = ViewInfo::default();
+        assert!(travel(f, &mut player, &mut view, map, 0.2));
+        assert_eq!(f.route.travel_to, Some(next));
+        assert!(travel(f, &mut player, &mut view, map, 0.3));
+        assert!(!f.route.error && f.route.travel_to.is_none());
+        assert_eq!(f.route.prior, next as f32 * 12.);
+    }
+
+    #[test]
+    fn both_routes_keep_every_mounted_weapon_until_the_loop_restarts() {
+        for high in [false, true] {
+            for slot in settings::PLAYABLE.map(sword::slot) {
+                let (mut map, mut f) = if high {
+                    express_level(0, 0.)
+                } else {
+                    level(CHAPTERS[0], 0.)
+                }
+                .unwrap();
+                f.ready_blade();
+                f.choose_slot(slot);
+                for _ in 0..40 {
+                    f.chamber();
+                }
+                let other = usize::from(slot == 0);
+                f.supply.mag[other] = 0;
+                if slot != SHRIKE {
+                    f.supply.mag[slot] -= 1;
+                }
+                if slot == 1 {
+                    f.choir.spent = 2;
+                }
+                let rounds = f.supply.mag[slot];
+                if high {
+                    while f.relay() {
+                        f.hp.fill(0);
+                        f.trip_relay(&map, f.route.sheet.exit.unwrap());
+                        assert_eq!((f.weapon_slot(), f.supply.mag[slot]), (slot, rounds));
+                        assert_eq!(f.left(), 3);
+                    }
+                }
+                f.trigger = true;
+                f.aimed_trigger = Some(Vec3::X);
+                f.supply.aim_held = true;
+                f.supply.braced = supply::SETTLE;
+                f.supply.fan = &[0.08];
+                f.guard.input(true, true);
+                for next in [1, 2] {
+                    transfer(&mut map, &mut f, next);
+                    assert_eq!((f.weapon_slot(), f.target_slot()), (slot, slot));
+                    assert_eq!(f.lower(), 0.);
+                    assert_eq!(f.supply.mag[slot], rounds);
+                    assert_eq!(f.supply.mag[other], supply::CLIP[other]);
+                    assert_eq!(f.choir.spent, if slot == 1 { 2 } else { 0 });
+                    assert!(f.locked && !f.trigger && f.aimed_trigger.is_none());
+                    assert!(f.supply.fan.is_empty() && !f.supply.aim_held && !f.scoped());
+                    f.guard.input(true, true);
+                    assert!(!f.guard.busy());
+                }
+                transfer(&mut map, &mut f, 0);
+                assert!(f.holding_blade());
+                assert_eq!(f.supply.mag, supply::CLIP);
+            }
+        }
+    }
+
+    #[test]
+    fn swap_at_the_exit_uses_the_mounted_side_of_the_changeover() {
+        for (ticks, mounted) in [(14, 0), (15, 1)] {
+            let (mut map, mut f) = level(CHAPTERS[0], 0.).unwrap();
+            f.choose_slot(1);
+            for _ in 0..ticks {
+                f.chamber();
+            }
+            assert_eq!(f.weapon_slot(), mounted);
+            f.hp.fill(0);
+            let mut p = f.route.sheet.spawn;
+            f.advance(0.25, &map, &mut p, default());
+            assert_eq!(f.weapon_slot(), mounted);
+            transfer(&mut map, &mut f, 1);
+            assert_eq!((f.weapon_slot(), f.target_slot()), (mounted, mounted));
+            assert_eq!(f.lower(), 0.);
+            f.retry(&map, default());
+            assert!(f.holding_blade());
+        }
+    }
+
+    #[test]
+    fn an_empty_trestle_still_needs_each_reload_tick_after_transfer() {
+        for left in [0, 1, 83] {
+            let (mut map, mut f) = level(CHAPTERS[0], 0.).unwrap();
+            f.choose_slot(6);
+            for _ in 0..40 {
+                f.chamber();
+            }
+            f.supply.limited = true;
+            f.supply.mag[6] = 0;
+            f.supply.reserve[6] = u8::from(left != 0);
+            f.supply.loading = left;
+            transfer(&mut map, &mut f, 1);
+            assert_eq!((f.supply.mag[6], f.supply.loading), (0, left));
+            assert!(f.supply.limited && f.supply.reserve[6] > 0);
+            let eye = f.route.sheet.spawn.extend(crate::EYE_OFFSET);
+            if left == 0 {
+                f.supplies(&map, eye);
+                assert_eq!(f.supply.loading, supply::LOAD[6]);
+            }
+            for _ in 0..f.supply.loading {
+                assert_eq!(f.supply.mag[6], 0);
+                f.supplies(&map, eye);
+            }
+            assert_eq!((f.supply.mag[6], f.supply.reserve[6], f.serial), (1, 0, 0));
+        }
+    }
+
     #[test]
     fn large_platforms_have_two_crossings_per_court_and_a_walkable_way_home() {
         for name in ["nf_freight", "nf_spillway", "nf_viaduct"] {

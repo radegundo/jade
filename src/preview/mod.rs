@@ -407,7 +407,11 @@ impl Fight {
     fn feedback(&mut self, p: Vec3) {
         self.age += DT;
         self.fire_age += DT;
-        self.chamber();
+        // The clear screen can last many frames. A queued draw must not
+        // change the mounted weapon after the checkpoint has been taken.
+        if !self.ended() {
+            self.chamber();
+        }
         self.marks.tick();
         self.sword.motion.tick(DT);
         self.break_apart();
@@ -1029,6 +1033,9 @@ pub(super) fn play(
                 *map = world;
                 *f = run;
                 f.set_drill(lesson);
+                if continuing {
+                    book.equip_checkpoint(f);
+                }
                 if practice.is_some() && !lesson {
                     f.supply.limited = book.desk.limited;
                     if !f.board_line(&map, Some(book.desk.quarry)) {

@@ -17,6 +17,17 @@ struct Stop {
     next: usize,
     ticks: u64,
 }
+// Previous builds reject extra profile fields. A separate, optional file
+// belongs to one exact campaign stop and never makes the profile unreadable.
+const WEAPON_FILE: &str = "nightfall-weapon.json";
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SavedWeapon {
+    campaign: String,
+    stop: Stop,
+    assisted: bool,
+    weapon: episode::Equipped,
+}
 /// The original v1 and v2 layouts are readable. V3 adds campaign identity.
 /// A route that used assistance in any station has a separate time table.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -173,6 +184,8 @@ pub(crate) struct Book {
     page: Page,
     file: Option<PathBuf>,
     original: Option<Vec<u8>>,
+    checkpoint_weapon: Option<episode::Equipped>,
+    original_weapon: Option<Vec<u8>>,
     pub error: bool,
     pub title: bool,
     pub loading_failed: bool,
@@ -219,6 +232,8 @@ impl Book {
             title: file.is_some(),
             file,
             original: None,
+            checkpoint_weapon: None,
+            original_weapon: None,
             error: false,
             loading_failed: false,
             clock: 0.,
@@ -294,6 +309,21 @@ impl Book {
                 Err(_) => b.prefs_error = true,
             }
         }
+        if !b.error
+            && let Some(file) = &b.file
+            && let Ok(Some(bytes)) = read_existing(&file.with_file_name(WEAPON_FILE))
+            && let Ok(saved) = serde_json::from_slice::<SavedWeapon>(&bytes)
+            && saved.campaign == storage::CAMPAIGN
+            && saved.weapon.valid()
+        {
+            if b.page.campaign.as_deref() == Some(storage::CAMPAIGN)
+                && b.page.checkpoint == Some(saved.stop)
+                && b.checkpoint_assisted() == saved.assisted
+            {
+                b.checkpoint_weapon = Some(saved.weapon);
+            }
+            b.original_weapon = Some(bytes);
+        }
         b.row = usize::from(b.checkpoint().is_some());
         b
     }
@@ -334,6 +364,47 @@ impl Book {
         }
         self.page.checkpoint.map(|x| (x.next, seconds(x.ticks)))
     }
+    pub(super) fn equip_checkpoint(&self, fresh: &mut Fight) {
+        if let Some((next, prior)) = self.checkpoint()
+            && fresh.route.sheet.ordinal() == Some(next)
+            && fresh.route.prior == prior
+            && let Some(weapon) = self.checkpoint_weapon
+        {
+            weapon.equip(fresh);
+        }
+    }
+
+    fn save_weapon(&mut self, f: &Fight) {
+        self.checkpoint_weapon = None;
+        let (Some(file), Some(profile), Some(stop)) =
+            (&self.file, &self.original, self.page.checkpoint)
+        else {
+            return;
+        };
+        if self.error || !self.tracking || f.route.sheet.ordinal() != Some(stop.next - 1) {
+            return;
+        }
+        let weapon = episode::Equipped::capture(f);
+        self.checkpoint_weapon = Some(weapon);
+        let saved = SavedWeapon {
+            campaign: storage::CAMPAIGN.into(),
+            stop,
+            assisted: self.checkpoint_assisted(),
+            weapon,
+        };
+        let bytes = serde_json::to_vec(&saved).expect("serializable checkpoint weapon");
+        if commit(
+            &file.with_file_name(WEAPON_FILE),
+            self.original_weapon.as_deref(),
+            &bytes,
+            Keep::Weapon(profile),
+        )
+        .is_ok()
+        {
+            self.original_weapon = Some(bytes);
+        }
+    }
+
     pub(super) fn checkpoint_assisted(&self) -> bool {
         self.page.assisted.as_ref().is_some_and(|a| a.continuing)
     }
@@ -434,7 +505,8 @@ fn read_existing(p: &Path) -> std::io::Result<Option<Vec<u8>>> {
         Err(e) => Err(e),
     }
 }
-enum Keep {
+enum Keep<'a> {
+    Weapon(&'a [u8]),
     None,
     Previous,
     Damaged,
@@ -442,7 +514,12 @@ enum Keep {
 fn atomic(file: &Path, expected: Option<&[u8]>, bytes: &[u8]) -> std::io::Result<()> {
     commit(file, expected, bytes, Keep::None)
 }
-fn commit(file: &Path, expected: Option<&[u8]>, bytes: &[u8], keep: Keep) -> std::io::Result<()> {
+fn commit(
+    file: &Path,
+    expected: Option<&[u8]>,
+    bytes: &[u8],
+    keep: Keep<'_>,
+) -> std::io::Result<()> {
     let parent = file
         .parent()
         .ok_or_else(|| std::io::Error::other("no profile directory"))?;
@@ -482,6 +559,14 @@ fn commit(file: &Path, expected: Option<&[u8]>, bytes: &[u8], keep: Keep) -> std
         let last = file.with_extension("last-good.json");
         match keep {
             Keep::None => {}
+            Keep::Weapon(profile) => {
+                // Both files share nightfall.lock. A newer slot wins the race.
+                if read_existing(&file.with_file_name("nightfall.json"))?.as_deref()
+                    != Some(profile)
+                {
+                    return Err(std::io::Error::other("checkpoint changed during play"));
+                }
+            }
             Keep::Previous => {
                 if let Some(known) = read_existing(&last)?
                     && Page::parse(&known).is_none()
@@ -590,10 +675,75 @@ pub(super) fn persist(mut book: ResMut<Book>, f: Res<Fight>, options: Res<Option
         }
     }
     book.write();
+    if completed && (f.route.prior > 0. || f.route.sheet.ordinal() == Some(0)) {
+        book.save_weapon(&f);
+    }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn continue_restores_only_the_matching_checkpoint_weapon() {
+        let path = test_file("weapon");
+        let gear = path.with_file_name(WEAPON_FILE);
+        let mut book = Book::load(Some(path.clone()));
+        book.tracking = true;
+        let (_, mut f) = episode::level(episode::CHAPTERS[0], 0.).unwrap();
+        f.choose_slot(6);
+        for _ in 0..40 {
+            f.chamber();
+        }
+        f.supply.mag[6] = 0;
+        f.supply.loading = 64;
+        f.hp.fill(0);
+        f.elapsed = 12.;
+        f.cues.push(Cue::Clear);
+        let mut app = App::new();
+        app.insert_resource(book)
+            .insert_resource(f)
+            .insert_resource(Options::default())
+            .add_systems(Update, persist);
+        app.update();
+        let original = fs::read(&path).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&gear).unwrap()).unwrap();
+        let resume = || {
+            let b = Book::load(Some(path.clone()));
+            assert!(!b.error);
+            let (next, prior) = b.checkpoint().unwrap();
+            let (_, mut f) = episode::level(episode::CHAPTERS[next], prior).unwrap();
+            f.set_drill(false);
+            b.equip_checkpoint(&mut f);
+            f
+        };
+        let mut resumed = resume();
+        assert_eq!((resumed.weapon_slot(), resumed.target_slot()), (6, 6));
+        assert_eq!((resumed.supply.mag[6], resumed.supply.loading), (0, 64));
+        resumed.set_drill(true);
+        assert!(resumed.holding_blade());
+        check_slot(path.parent().unwrap()).unwrap();
+        for (key, bad) in [
+            ("/stop/next", serde_json::json!(2)),
+            ("/stop/ticks", serde_json::json!(1)),
+            ("/assisted", serde_json::json!(true)),
+            ("/campaign", serde_json::json!("old")),
+            ("/weapon/slot", serde_json::json!(2)),
+            ("/weapon/slot", serde_json::json!(999)),
+            ("/weapon/rounds", serde_json::json!(2)),
+            ("/weapon/loading", serde_json::json!(127)),
+        ] {
+            let mut altered = saved.clone();
+            *altered.pointer_mut(key).unwrap() = bad;
+            fs::write(&gear, serde_json::to_vec(&altered).unwrap()).unwrap();
+            assert!(resume().holding_blade(), "{key}");
+        }
+        fs::write(&gear, b"{").unwrap();
+        assert!(resume().holding_blade());
+        fs::remove_file(&gear).unwrap();
+        assert!(resume().holding_blade());
+        assert_eq!(fs::read(&path).unwrap(), original);
+        fs::remove_dir_all(path.parent().unwrap()).unwrap();
+    }
+
     #[test]
     fn import_checks_semantics_and_protects_unknown_slots() {
         let path = test_file("import");

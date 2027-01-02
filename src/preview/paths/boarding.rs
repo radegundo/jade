@@ -41,7 +41,9 @@ impl Paths {
     // the short connection from the edge of a room to a safe waypoint.
     pub(in crate::nightfall) fn footpath(map: &Map, p: Vec2, q: Vec2) -> bool {
         let n = (q.distance(p) / 0.25).ceil().max(1.) as usize;
-        if n > 720 {
+        // Long, unobstructed lanes can now cross an entire High Line yard.
+        // Bound malformed input while keeping the same quarter-unit sweep.
+        if n > 4096 {
             return false;
         }
         let mut at = p;

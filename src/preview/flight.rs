@@ -679,12 +679,12 @@ mod tests {
     }
     #[test]
     fn boxcars_support_single_double_and_shotgun_jumps_without_grounding_in_midair() {
-        for (start, high, twice) in [(52., 2., false), (65., 4., true)] {
+        for (start, high, twice) in [(106., 2., false), (142., 4., true)] {
             let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
-            let mut p = Vec2::new(start, 59.);
+            let mut p = Vec2::new(start, 118.);
             // Start the high jump beside the second wagon, clear of the first.
             if twice {
-                p = Vec2::new(76., 46.);
+                p = Vec2::new(152., 102.);
             }
             let dir = if twice { Vec2::Y } else { Vec2::X };
             let dest = p + dir * 16.;
@@ -707,10 +707,10 @@ mod tests {
     #[test]
     fn ledge_preserves_altitude_and_the_next_floor_returns_the_jump() {
         let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
-        let p = Vec2::new(64., 59.);
+        let p = Vec2::new(128., 115.);
         f.flight.deck = 2.;
         let q = f.walk(&m, p, Vec2::new(0., -7.));
-        assert_eq!(q.y, 52.);
+        assert_eq!(q.y, 108.);
         assert_eq!((f.flight.deck, f.flight.height), (0., 2.));
         assert!(f.flight.airborne());
         let eye = f.player_eye(&m, q, 0.);
@@ -724,12 +724,12 @@ mod tests {
     #[test]
     fn single_jump_cannot_climb_a_double_height_face_or_catch_its_lip() {
         let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
-        let mut p = Vec2::new(76., 46.);
+        let mut p = Vec2::new(152., 102.);
         f.flight.input(true, false, false);
         for _ in 0..130 {
             f.vertical_step(&m, p, control(Vec2::Y));
             p = f.walk(&m, p, Vec2::Y * 0.38);
-            assert!(p.y <= 55.351 && f.flight.deck == 0.);
+            assert!(p.y <= 111.351 && f.flight.deck == 0.);
         }
         assert!(!f.flight.airborne());
         let (m, mut f) = episode::level("nf_siding", 0.).unwrap();

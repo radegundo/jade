@@ -1,6 +1,5 @@
-//! Three consecutive crews per station. The player can enter either crossing.
-//! All three machines are live together, but no distant crew shoots through
-//! the starting court. An illuminated relay calls in the next crew.
+//! Eight consecutive three-machine crews per enlarged station. The player can enter either crossing.
+//! Each lit relay advances along the station; laser Surveyors keep anchored firing positions.
 use super::*;
 pub(super) const NAMES: [&str; 3] = ["nf_freight", "nf_spillway", "nf_viaduct"];
 const SHEETS: [&str; 3] = [
@@ -8,35 +7,106 @@ const SHEETS: [&str; 3] = [
     include_str!("../../assets/encounters/nf_spillway.json"),
     include_str!("../../assets/encounters/nf_viaduct.json"),
 ];
+const CREWS_PER_STATION: usize = 8;
 
 struct Dispatch {
-    crews: [[u8; 3]; 3],
-    switches: [[u16; 2]; 2],
-    anchors: [[[u16; 2]; 3]; 2],
+    crews: [[u8; 3]; CREWS_PER_STATION],
+    switches: [[u16; 2]; CREWS_PER_STATION - 1],
+    final_exit: [u16; 2],
+    anchors: [[[u16; 2]; 3]; CREWS_PER_STATION - 1],
 }
 const LINE: [Dispatch; 3] = [
     Dispatch {
-        crews: [[2, 5, 1], [6, 3, 8], [12, 7, 10]],
-        switches: [[95, 70], [205, 78]],
+        crews: [
+            [2, 5, 1],
+            [9, 4, 11],
+            [6, 3, 8],
+            [12, 7, 10],
+            [14, 2, 13],
+            [8, 15, 12],
+            [16, 5, 14],
+            [9, 6, 1],
+        ],
+        switches: [
+            [186, 151],
+            [229, 82],
+            [316, 147],
+            [395, 88],
+            [474, 115],
+            [544, 82],
+            [600, 142],
+        ],
+        final_exit: [630, 128],
         anchors: [
-            [[141, 85], [171, 69], [163, 111]],
-            [[256, 54], [272, 100], [296, 64]],
+            [[189, 210], [145, 168], [184, 74]],
+            [[302, 146], [271, 66], [287, 102]],
+            [[326, 203], [264, 179], [381, 144]],
+            [[435, 107], [378, 62], [363, 75]],
+            [[532, 102], [470, 165], [520, 70]],
+            [[595, 111], [573, 65], [536, 150]],
+            [[628, 197], [560, 156], [624, 89]],
         ],
     },
     Dispatch {
-        crews: [[9, 4, 11], [14, 2, 13], [8, 15, 12]],
-        switches: [[96, 78], [132, 167]],
+        crews: [
+            [9, 4, 11],
+            [14, 2, 13],
+            [8, 15, 12],
+            [5, 7, 10],
+            [16, 1, 3],
+            [11, 4, 6],
+            [12, 14, 2],
+            [9, 13, 8],
+        ],
+        switches: [
+            [195, 139],
+            [265, 210],
+            [198, 292],
+            [187, 398],
+            [192, 472],
+            [282, 495],
+            [361, 514],
+        ],
+        final_exit: [390, 550],
         anchors: [
-            [[130, 115], [94, 143], [179, 152]],
-            [[107, 232], [142, 243], [184, 268]],
+            [[258, 135], [194, 89], [278, 103]],
+            [[335, 232], [244, 253], [194, 224]],
+            [[153, 284], [134, 291], [208, 328]],
+            [[225, 418], [210, 450], [147, 405]],
+            [[251, 478], [208, 422], [205, 536]],
+            [[327, 497], [255, 547], [288, 447]],
+            [[362, 466], [437, 500], [405, 546]],
         ],
     },
     Dispatch {
-        crews: [[7, 6, 4], [11, 9, 15], [16, 5, 14]],
-        switches: [[90, 84], [219, 83]],
+        crews: [
+            [7, 6, 4],
+            [11, 9, 15],
+            [16, 5, 14],
+            [2, 8, 1],
+            [13, 10, 3],
+            [4, 14, 12],
+            [5, 11, 7],
+            [9, 16, 6],
+        ],
+        switches: [
+            [177, 108],
+            [299, 113],
+            [344, 188],
+            [423, 177],
+            [477, 108],
+            [575, 141],
+            [665, 152],
+        ],
+        final_exit: [730, 190],
         anchors: [
-            [[160, 64], [203, 81], [204, 114]],
-            [[329, 80], [312, 55], [320, 105]],
+            [[210, 117], [233, 111], [242, 101]],
+            [[377, 128], [310, 180], [324, 92]],
+            [[313, 214], [385, 188], [331, 136]],
+            [[447, 112], [414, 249], [397, 136]],
+            [[540, 118], [514, 110], [545, 104]],
+            [[605, 88], [624, 192], [638, 136]],
+            [[723, 148], [666, 91], [638, 197]],
         ],
     },
 ];
@@ -57,7 +127,7 @@ impl Run {
             .switches
             .get(self.crew)
             .copied()
-            .map_or_else(|| self.original.exit.expect("stock platform"), at)
+            .map_or_else(|| at(LINE[self.station].final_exit), at)
     }
 }
 impl Fight {
@@ -69,7 +139,10 @@ impl Fight {
             .map(|r| r.station)
     }
     pub(super) fn relay(&self) -> bool {
-        self.route.run.as_ref().is_some_and(|r| r.crew < 2)
+        self.route
+            .run
+            .as_ref()
+            .is_some_and(|r| r.crew + 1 < CREWS_PER_STATION)
     }
     pub(super) fn board_line(&mut self, map: &Map, practice: Option<u8>) -> bool {
         let Some(station) = self.route.platform else {
@@ -210,7 +283,7 @@ mod tests {
             for (k, ids) in LINE[n].crews.iter().enumerate() {
                 let at = f.route.sheet.exit.unwrap();
                 assert_eq!(f.express(), Some(n));
-                assert_eq!(f.relay(), k < 2);
+                assert_eq!(f.relay(), k + 1 < CREWS_PER_STATION);
                 assert_eq!(f.hunt.id, *ids);
                 f.route.sheet.validate(name, &map).unwrap();
                 for (i, p) in f.centers.iter().enumerate() {
@@ -232,7 +305,7 @@ mod tests {
                 f.supply.pin = [1.; 3];
                 f.trip_relay(&map, at);
                 f.update_route(at);
-                if k < 2 {
+                if k + 1 < CREWS_PER_STATION {
                     assert!(!f.ended() && f.supply.pin == [0.; 3]);
                     assert_eq!((f.hull, f.supply.mag[1], f.combat_ticks), (63, 1, 807));
                     assert_eq!(

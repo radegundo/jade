@@ -1142,7 +1142,7 @@ impl Draw<'_> {
             return;
         }
         if let Some(run) = &f.route.run {
-            let at = format!("{}   CREW {}/3", s.title, run.crew + 1);
+            let at = format!("{}   CREW {}/8", s.title, run.crew + 1);
             let wide = 8 * at.len() as i32 + 17;
             self.rect(12, 9, wide, 19, BLACK);
             self.print(19, 15, &at, 1, BONE);

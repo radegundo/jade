@@ -178,6 +178,19 @@ impl Geo {
             *p = (q * Vec3::from(*p)).to_array();
         }
     }
+    /// Stretch a mounted set piece across a wider authored map while keeping
+    /// its elevation; transform normals with the inverse scale.
+    pub(super) fn scale_xy(&mut self, scale: f32) {
+        for p in &mut self.pos {
+            p[0] *= scale;
+            p[1] *= scale;
+        }
+        for n in &mut self.normals {
+            *n = Vec3::new(n[0] / scale, n[1] / scale, n[2])
+                .normalize_or_zero()
+                .to_array();
+        }
+    }
 
     /// A shape can be reused on doors, carriages and platform signs.
     pub(super) fn mount(&mut self, mut part: Geo, at: Vec3, q: Quat, s: f32) {

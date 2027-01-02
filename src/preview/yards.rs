@@ -7,16 +7,18 @@ pub(super) fn exposed(i: usize, a: Vec2, b: Vec2) -> bool {
     let y = a.y == b.y;
     match i {
         4 => {
-            y && matches!(a.y, 0. | 120. | 148. | 122. | 10. | 82. | 100. | 42. | 62.)
-                || x && matches!(a.x, 108. | 124. | 212. | 228. | 320.)
+            y && matches!(
+                a.y,
+                0. | 240. | 296. | 244. | 20. | 164. | 200. | 84. | 124.
+            ) || x && matches!(a.x, 216. | 248. | 424. | 456. | 640.)
         }
         5 => {
             x && matches!(
                 a.x,
-                12. | 152. | 204. | 236. | 118. | 144. | 80. | 104. | 158. | 185.
-            ) || y && matches!(a.y, 84. | 102. | 178. | 196. | 292.)
+                24. | 304. | 408. | 472. | 236. | 288. | 160. | 208. | 80. | 104. | 158. | 185.
+            ) || y && matches!(a.y, 168. | 204. | 356. | 392. | 584.)
         }
-        6 => y || x && matches!(a.x, 98. | 144. | 228. | 282. | 370.),
+        6 => y || x && matches!(a.x, 196. | 288. | 456. | 564. | 740.),
         _ => false,
     }
 }
@@ -90,7 +92,7 @@ fn rails(g: &mut Geo, v: &[Vec2], u: Vec2, at: f32, z: f32) {
                 z + 0.01,
                 SHADE,
             );
-            d += 1.84;
+            d += 3.65;
         }
     }
 }
@@ -211,7 +213,7 @@ pub(super) fn load(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, style: usize)
             4 => {
                 // Dark weathered corrugations. The sliding door has a pair
                 // of brass locking bars, a waybill and one enamel kick plate.
-                let ribs = (w / 0.85).floor() as usize;
+                let ribs = (w / 2.45).floor() as usize;
                 for i in 1..ribs {
                     let k = w * (i as f32 / ribs as f32 - 0.5);
                     rect(g, k - 0.13, k + 0.04, 0.22, h - 0.31, 2., DUSK);
@@ -291,7 +293,7 @@ pub(super) fn load(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, style: usize)
             _ => {
                 // The diagonal of the bridge truss continues down its piers.
                 if w > 3.1 {
-                    let count = (w / 6.).ceil() as usize;
+                    let count = (w / 10.).ceil() as usize;
                     for k in 0..count {
                         let step = (2. * l) / count as f32;
                         let x = k as f32 * step - l;
@@ -337,8 +339,8 @@ pub(super) fn paving(g: &mut Geo, map: &Map, s: &crate::map::Sector, i: usize) {
     let v = plan(map, &s.walls);
     let lo = s.floor_height;
     let cross = if i == 5 { Vec2::Y } else { Vec2::X };
-    lining(g, &v, cross, lo + 0.005, 6.);
-    lining(g, &v, cross.perp(), lo + 0.006, 9.);
+    lining(g, &v, cross, lo + 0.005, 9.);
+    lining(g, &v, cross.perp(), lo + 0.006, 12.);
     for e in &s.walls {
         stairs(g, map, s, e);
     }
@@ -371,7 +373,7 @@ pub(super) fn paving(g: &mut Geo, map: &Map, s: &crate::map::Sector, i: usize) {
             _ => &[51., 95.],
         };
         for &d in lines {
-            rails(g, &v, cross, d, lo);
+            rails(g, &v, cross, d * 2., lo);
         }
     }
 }
@@ -504,6 +506,7 @@ fn crown(g: &mut Geo, base: Vec3) {
     );
 }
 pub(super) fn build(g: &mut Geo, style: usize) {
+    let mut art = Geo::default();
     match style {
         4 => {
             for (x, a, b, h) in [
@@ -511,12 +514,12 @@ pub(super) fn build(g: &mut Geo, style: usize) {
                 (167., 8., 159., 26.),
                 (278., -8., 132., 22.),
             ] {
-                gantry(g, x, a, b, h);
+                gantry(&mut art, x, a, b, h);
             }
             for (x, y, h) in [(149., 163., 32.), (241., -16., 26.), (262., -22., 15.)] {
-                turbine(g, x, y, h);
+                turbine(&mut art, x, y, h);
             }
-            crown(g, Vec3::new(322., 64., 11.));
+            crown(&mut art, Vec3::new(322., 64., 11.));
         }
         5 => {
             for (x, y, h) in [
@@ -524,28 +527,28 @@ pub(super) fn build(g: &mut Geo, style: usize) {
                 (169., 42., 34.),
                 (213., 109., 32.),
                 (225., 152., 42.),
-                (79., 260., 31.),
+                (59., 260., 31.),
                 (141., 305., 39.),
                 (198., 309., 22.),
                 (247., 226., 28.),
             ] {
-                turbine(g, x, y, h);
+                turbine(&mut art, x, y, h);
             }
             // Four sluices between the upper and lower basins, each behind a rail.
             for x in [75., 86., 97., 108.] {
-                g.slab([x, 93., 5.], [10., 10., 32.], 0.35, DUSK);
-                g.slab([x, 93., 19.], [10.5, 11., 1.35], 0.08, BLACK);
+                art.slab([x, 93., 5.], [10., 10., 32.], 0.35, DUSK);
+                art.slab([x, 93., 19.], [10.5, 11., 1.35], 0.08, BLACK);
                 for j in -2..=2 {
                     let p = x + j as f32 * 1.65;
-                    g.slab([p, 93., 3.], [0.42, 10.6, 24.], 0., MIST);
+                    art.slab([p, 93., 3.], [0.42, 10.6, 24.], 0., MIST);
                 }
-                g.slab([x, 93., 16.8], [5.8, 10.6, 0.36], 0., SIGNAL);
+                art.slab([x, 93., 16.8], [5.8, 10.6, 0.36], 0., SIGNAL);
             }
             for (x, y, h) in [(158., 85., 25.), (237., 262., 31.), (64., 182., 26.)] {
                 for j in [-1., 1.] {
                     let at = y + j * 1.3;
-                    cord(g, [x, at, h], [x + 17., at, h + 9.], 1.2, BLACK);
-                    cord(g, [x, at, 0.], [x, at, h + 0.6], 1.4, SHADE);
+                    cord(&mut art, [x, at, h], [x + 17., at, h + 9.], 1.2, BLACK);
+                    cord(&mut art, [x, at, 0.], [x, at, h + 0.6], 1.4, SHADE);
                 }
             }
         }
@@ -560,7 +563,7 @@ pub(super) fn build(g: &mut Geo, style: usize) {
                 (238., 271., 99., 34.),
                 (224., 290., 154., 41.),
             ] {
-                suspension(g, a, b, y, h);
+                suspension(&mut art, a, b, y, h);
             }
             for (x, y0, y1, z) in [
                 (105., 69., 87., 26.),
@@ -568,17 +571,19 @@ pub(super) fn build(g: &mut Geo, style: usize) {
                 (238., 74., 99., 35.),
                 (271., 74., 99., 35.),
             ] {
-                g.slab(
+                art.slab(
                     [x, (y0 + y1) * 0.5, z],
                     [3.6, y1 - y0 + 6., 1.6],
                     0.15,
                     BLACK,
                 );
             }
-            gantry(g, 373., 20., 141., 31.);
-            crown(g, Vec3::new(371., 79., 23.));
+            gantry(&mut art, 373., 20., 141., 31.);
+            crown(&mut art, Vec3::new(371., 79., 23.));
         }
     }
+    art.scale_xy(2.0);
+    g.mount(art, Vec3::ZERO, Quat::IDENTITY, 1.0);
 }
 #[cfg(test)]
 mod tests {

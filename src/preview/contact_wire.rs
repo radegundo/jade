@@ -16,14 +16,17 @@ fn spans(v: &[Vec2]) -> impl Iterator<Item = (Vec2, Vec2)> + '_ {
     (first..=last).filter_map(|j| yards::cuts(v, Vec2::Y, -(ORIGIN + STEP * j as f32)))
 }
 
-pub(super) fn build(g: &mut Geo, v: &[Vec2], z: f32) {
+pub(super) fn build(g: &mut Geo, v: &[Vec2], z: f32, yard: bool) {
     for (a, b) in spans(v) {
         let c = (a + b) * 0.5;
         let len = a.distance(b);
         // Dark messenger, copper contact strip and staggered ceramic clips.
         g.slab([c.x, c.y, z + 0.20], [0.12, len + 0.4, 0.12], 0., BLACK);
         g.slab([c.x, c.y, z + 0.03], [0.10, len + 0.4, 0.06], 0., BRONZE);
-        let n = (len / 15.).ceil() as usize;
+        // Longer hanger spacing suits the enlarged High Line gantries.
+        // Leave the continuous contact strip and hook acquisition unchanged.
+        let span = if yard { 24. } else { 15. };
+        let n = (len / span).ceil() as usize;
         for i in 0..n {
             let at = a.lerp(b, (i as f32 + 0.5) / n as f32);
             g.slab([at.x, at.y, z + 0.08], [0.33, 1.05, 0.25], 0., BLACK);

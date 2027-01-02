@@ -520,7 +520,7 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
         }
         #[cfg(feature = "preview")]
         if !roof {
-            contact_wire::build(g, &v, hi);
+            contact_wire::build(g, &v, hi, matches!(room, Some(4..=6)));
         }
         for e in &s.walls {
             let a = map.vertices[e.start_idx];

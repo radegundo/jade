@@ -1,5 +1,5 @@
-//! Grapnel scars are presentation only. Recover the local plane at a real
-//! trace endpoint without extending the shot or changing hit resolution.
+//! Grapnel scars and recoil share the visible plane at a real trace endpoint.
+//! A painted mark never participates in hit resolution.
 use super::{geo::*, *};
 use crate::map::{LineDef, inside_loop};
 
@@ -67,7 +67,7 @@ pub(super) fn solid_face(map: &Map, p: Vec3, view: Vec3) -> bool {
     plane(map, p, view).is_some()
 }
 
-fn plane(map: &Map, p: Vec3, view: Vec3) -> Option<(Vec3, f32)> {
+pub(super) fn plane(map: &Map, p: Vec3, view: Vec3) -> Option<(Vec3, f32)> {
     let room = station::dressing(map);
     let mut result = None;
     let mut incidence = 0.;

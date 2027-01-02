@@ -2,6 +2,8 @@
 //! so even the fastest hop still hits walls and trips the right pressure plates.
 use super::*;
 
+mod traction;
+
 const AIR_FOCUS: f64 = 1.20;
 const LIFT_DELAY: f64 = 0.15;
 const FOCUS_RATE: f64 = 0.32;
@@ -368,32 +370,21 @@ impl Fight {
             return;
         }
         let strength = 1. - distance / RADIUS;
-        self.impulse(
-            map,
-            eye,
-            delta.xy(),
-            15. + 12. * strength,
-            9. + 15. * strength,
-            20,
-        );
-    }
-    // Only the centre ray of a real discharge can kick the player up.
-    // The reticle must hit floor nearby. A jamb, a body, the outer eight
-    // pellets and the second shell of a choke shot cannot add an impulse.
-    pub(super) fn grapnel_jump(&mut self, map: &Map, eye: Vec3, aim: Vec3, point: Vec3) {
-        let level = if self.route.platform.is_some() {
-            Flight::support(map, point.xy(), point.z + 0.035)
-        } else {
-            trace::ground(map, point.xy())
-        };
-        if aim.z > -0.68 || eye.z - point.z > 2.65 || (point.z - level).abs() > 0.035 {
-            return;
+        if self.impulse(map, eye, delta.xy(), 15. + 12. * strength, 20) {
+            let f = &mut self.flight;
+            f.coasting = false;
+            let thrust = 9. + 15. * strength;
+            let kick = delta.xy().normalize_or_zero() * thrust + f.drift * f.extra * 0.35;
+            f.drift = kick.normalize_or_zero();
+            f.extra = kick.length().min(MAX_EXTRA);
         }
-        self.impulse(map, eye, -aim.xy(), 20.5, 12., 6);
     }
-    fn impulse(&mut self, map: &Map, eye: Vec3, away: Vec2, vertical: f32, thrust: f32, cost: i32) {
+
+    // One damage event and one vertical takeoff. Only a surviving player
+    // with room to move receives the weapon's horizontal impulse.
+    fn impulse(&mut self, map: &Map, eye: Vec3, away: Vec2, vertical: f32, cost: i32) -> bool {
         if self.drill || self.hull <= 0 {
-            return;
+            return false;
         }
         self.hull = (self.hull - cost).max(0);
         self.taken = self.taken.saturating_add(1);
@@ -401,7 +392,7 @@ impl Fight {
         self.damage = if cost < 10 { 0.16 } else { 0.32 };
         self.cues.push(Cue::Pain);
         if self.hull == 0 || Flight::clearance(map, eye.xy()) - self.flight.deck < 0.20 {
-            return;
+            return false;
         }
         self.slide.grip(false);
         let f = &mut self.flight;
@@ -411,11 +402,8 @@ impl Fight {
         f.wall = Vec2::ZERO;
         f.crouch = 0.;
         f.spring = -1.;
-        f.coasting = false;
         f.up = (vertical + 0.20 * f.up.max(0.)).min(29.);
-        let kick = away.normalize_or_zero() * thrust + f.drift * f.extra * 0.35;
-        f.drift = kick.normalize_or_zero();
-        f.extra = kick.length().min(MAX_EXTRA);
+        true
     }
     pub(super) fn player_eye(&self, map: &Map, p: Vec2, fallback: f32) -> Vec3 {
         p.extend(crate::map::combat_eye(p, map).map_or(fallback, |z| z + self.flight.offset()))

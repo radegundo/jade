@@ -589,6 +589,65 @@ pub(super) fn build(g: &mut Geo, style: usize) {
 mod tests {
     use super::*;
     #[test]
+    fn the_entire_backdrop_clears_every_crew_and_edited_yard() {
+        for name in ["nf_freight", "nf_spillway", "nf_viaduct"] {
+            let (mut map, _) = episode::level(name, 0.).unwrap();
+            for translation in [Vec2::ZERO, Vec2::new(-804., 263.)] {
+                for v in &mut map.vertices {
+                    *v += translation;
+                }
+                let room = dressing(&map);
+                assert_eq!(room.is_some(), translation == Vec2::ZERO);
+                let frame = horizon(&map, room);
+                let sky = frame.landscape();
+                let lo = map.vertices.iter().copied().reduce(Vec2::min).unwrap();
+                let hi = map.vertices.iter().copied().reduce(Vec2::max).unwrap();
+                let foot = map
+                    .sectors
+                    .iter()
+                    .map(|s| s.floor_height)
+                    .reduce(f32::min)
+                    .unwrap();
+                let roof = map
+                    .sectors
+                    .iter()
+                    .map(|s| s.ceiling_height)
+                    .reduce(f32::max)
+                    .unwrap();
+                let floor = lo.extend(foot) - Vec3::splat(1.);
+                let ceiling = hi.extend(roof) + Vec3::splat(1.);
+                // Checking vertices alone misses long faces that cut a whole
+                // court. Every triangle must lie beyond a separating plane.
+                for [a, b, c] in sky.triangles() {
+                    let min = a.min(b).min(c);
+                    let max = a.max(b).max(c);
+                    assert!(
+                        min.cmpgt(ceiling).any() || max.cmplt(floor).any(),
+                        "{name} {room:?}: {min}…{max}"
+                    );
+                }
+                let mid = (floor + ceiling) * 0.5;
+                let half = (ceiling - floor).length() * 0.5;
+                assert!(
+                    sky.pos
+                        .iter()
+                        .all(|v| Vec3::from_array(*v).distance(mid) + half < SKY_LIMIT)
+                );
+                let light = frame.moon();
+                assert!(light.xyz().distance(mid) - light.w > half);
+                assert!(
+                    sky.pos
+                        .iter()
+                        .any(
+                            |v| (Vec3::from_array(*v).distance(light.xyz()) - light.w).abs()
+                                < 0.005
+                        )
+                );
+            }
+        }
+    }
+
+    #[test]
     fn every_outdoor_assembly_has_finite_meshes_and_the_correct_light_cache() {
         for (i, name) in ["nf_freight", "nf_spillway", "nf_viaduct"]
             .into_iter()
@@ -601,11 +660,11 @@ mod tests {
             assert_eq!(dressing(&map), room);
             let g = architecture(&map, room);
             g.verify();
-            landscape(room).verify();
+            horizon(&map, room).landscape().verify();
             assert!(g.pos.len() < 165_000, "{name}: {}", g.pos.len());
             let field = planned_field(i + 4);
             assert!(field.1.is_finite());
-            let actual = ground_light::bake(&map, &g, moon(room).xy());
+            let actual = ground_light::bake(&map, &g, horizon(&map, room).moon().xy());
             assert_eq!(field.1, actual.1);
             assert_eq!(field.0.data, actual.0.data, "{name}");
         }

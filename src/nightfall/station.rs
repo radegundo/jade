@@ -45,7 +45,8 @@ pub(super) fn build(
         ));
     }
     let hall = architecture(&map, room);
-    let source = moon(room);
+    let sky = horizon(&map, room);
+    let source = sky.moon();
     let field = fields.for_map(&map, &hall, room);
     let lamp = light::PrintLight::new(field, press.surface_ink(), &mut images, source.xyz(), room);
     if let Some(i) = room.filter(|i| *i < episode::CHAPTERS.len()) {
@@ -62,7 +63,7 @@ pub(super) fn build(
     }
     cmds.spawn((
         Station,
-        Mesh3d(meshes.add(landscape(room).mesh())),
+        Mesh3d(meshes.add(sky.landscape().mesh())),
         MeshMaterial3d(surfaces.add(lamp.backdrop(source.w))),
     ));
     cmds.spawn((
@@ -81,7 +82,7 @@ pub(super) struct Fields([Arc<OnceLock<Field>>; PLANS_TOTAL]);
 
 impl Fields {
     fn for_map(&self, map: &Map, hall: &Geo, room: Option<usize>) -> Field {
-        let bake = || ground_light::bake(map, hall, moon(room).xy());
+        let bake = || ground_light::bake(map, hall, horizon(map, room).moon().xy());
         match room {
             Some(i) => self.0[i].get_or_init(bake).clone(),
             None => bake(),
@@ -107,7 +108,7 @@ impl Fields {
 fn planned_field(i: usize) -> Field {
     let map = save::geometry(plans()[i].clone());
     let hall = architecture(&map, Some(i));
-    ground_light::bake(&map, &hall, moon(Some(i)).xy())
+    ground_light::bake(&map, &hall, horizon(&map, Some(i)).moon().xy())
 }
 
 fn plans() -> &'static [SaveMap; PLANS_TOTAL] {
@@ -278,7 +279,72 @@ fn umbrella(g: &mut Geo, p: Vec3, h: f32) {
         }
     }
 }
+#[cfg(feature = "preview")]
+pub(super) const SKY_LIMIT: f32 = 8_192.;
 const SKY_ORIGIN: Vec3 = Vec3::new(50., 50., 1.6);
+// Mountains, trees, the arched bridge and the dome form one opaque model.
+// A ridge inside a yard would hide targets without stopping a single pellet.
+// Keep the original framing for the four small stations. Fit larger plans,
+// including renamed or edited copies, inside the empty centre of the model.
+#[derive(Clone, Copy)]
+struct Horizon {
+    room: Option<usize>,
+    offset: Vec3,
+    scale: f32,
+}
+
+fn horizon(map: &Map, room: Option<usize>) -> Horizon {
+    if matches!(room, Some(0..=3)) || map.vertices.is_empty() {
+        return Horizon {
+            room,
+            offset: Vec3::ZERO,
+            scale: 1.,
+        };
+    }
+    let lo = map.vertices.iter().copied().reduce(Vec2::min).unwrap();
+    let hi = map.vertices.iter().copied().reduce(Vec2::max).unwrap();
+    let ground = map
+        .sectors
+        .iter()
+        .map(|s| s.floor_height)
+        .reduce(f32::min)
+        .unwrap_or(0.);
+    let top = map
+        .sectors
+        .iter()
+        .map(|s| s.ceiling_height)
+        .reduce(f32::max)
+        .unwrap_or(0.);
+    // The nearest standing scenery clears ±32 in at least one
+    // horizontal axis. Leave a margin for the camera, feet and overhangs.
+    let scale = ((hi - lo).max_element() / 64.)
+        .max((top - ground) / 64.)
+        .max(1.);
+    let centre = ((lo + hi) * 0.5).extend(ground + SKY_ORIGIN.z);
+    Horizon {
+        room,
+        offset: centre - SKY_ORIGIN * scale,
+        scale,
+    }
+}
+
+impl Horizon {
+    fn moon(self) -> Vec4 {
+        let lamp = moon(self.room);
+        (self.offset + lamp.xyz() * self.scale).extend(lamp.w * self.scale)
+    }
+
+    fn landscape(self) -> Geo {
+        let mut sky = landscape(self.room);
+        if self.scale != 1. || self.offset != Vec3::ZERO {
+            for p in &mut sky.pos {
+                *p = (self.offset + Vec3::from_array(*p) * self.scale).to_array();
+            }
+        }
+        sky
+    }
+}
+
 fn moon(room: Option<usize>) -> Vec4 {
     let (offset, lift, r) = match room {
         Some(1) => (0.31, 0.12, 0.17),
@@ -1016,7 +1082,7 @@ mod tests {
             let which = dressing(&map);
             assert_eq!(which, Some(i));
             let hall = architecture(&map, which);
-            let fresh = ground_light::bake(&map, &hall, moon(which).xy());
+            let fresh = ground_light::bake(&map, &hall, horizon(&map, which).moon().xy());
             fields.0[i].get_or_init(|| planned_field(i));
             let cached = fields.for_map(&map, &hall, which);
             assert_eq!(cached.1, fresh.1);
@@ -1028,7 +1094,7 @@ mod tests {
                 assert!(edited.is_none());
                 let bare = architecture(&map, edited);
                 let actual = fields.for_map(&map, &bare, edited);
-                let expected = ground_light::bake(&map, &bare, moon(edited).xy());
+                let expected = ground_light::bake(&map, &bare, horizon(&map, edited).moon().xy());
                 assert_eq!(actual.1, expected.1);
                 assert_eq!(actual.0.data, expected.0.data);
                 assert_ne!(actual.0.data, cached.0.data);
@@ -1068,7 +1134,7 @@ mod tests {
             assert_eq!(dressing(&map), Some(i));
             let world = architecture(&map, Some(i));
             world.verify();
-            landscape(Some(i)).verify();
+            horizon(&map, Some(i)).landscape().verify();
             assert!(world.pos.len() < 150_000);
         }
     }

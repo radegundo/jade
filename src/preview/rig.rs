@@ -107,7 +107,7 @@ pub(super) fn setup(
             IsDefaultUiCamera,
             Projection::Perspective(PerspectiveProjection {
                 near: 0.012,
-                far: 760.,
+                far: station::SKY_LIMIT,
                 ..default()
             }),
             bevy::core_pipeline::tonemapping::Tonemapping::None,

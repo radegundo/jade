@@ -221,6 +221,15 @@ impl Geo {
             self.face(&[p - r, p + r, b + r, b - r], c)
         }
     }
+    #[cfg(all(feature = "preview", test))]
+    pub(super) fn triangles(&self) -> impl Iterator<Item = [Vec3; 3]> + '_ {
+        self.idx
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|t| t.map(|i| Vec3::from_array(self.pos[i as usize])))
+    }
+
     #[cfg(test)]
     pub(super) fn verify(&self) {
         assert!(!self.pos.is_empty());

@@ -549,6 +549,7 @@ impl Fight {
         // integer clock. Repeated floating-point additions drift in long takes.
         self.combat_ticks = self.combat_ticks.saturating_add(1);
         self.elapsed = self.combat_ticks as f32 / 120.;
+        let last_hit = self.hit_dir;
         let mut hits = 0;
         for i in 0..MAX_FOES {
             if !self.active(i) {
@@ -639,6 +640,16 @@ impl Fight {
             shot.pos += step;
             shot.pos.is_finite() && shot.pos.distance_squared(eye) < 300. * 300.
         });
+        // A fan of converging attacks gets one damage beat. Resolve the
+        // physical contacts first so a parry or a dodge can still pay out.
+        // Leave separate telegraphs, recoil jumps and vent damage intact.
+        if hits > 0 && self.crew_size() > LEADS {
+            hits = 1;
+            if self.damage > 0.38 - 0.16 {
+                hits = 0;
+                self.hit_dir = last_hit;
+            }
+        }
         if let Some(vent) = self.route.sheet.vent
             && self.steam.step(vent, *p)
         {
@@ -733,7 +744,7 @@ pub(super) fn check_level(name: &str) -> Result<(), String> {
         name,
         f.route.sheet.version,
         map.sectors.len(),
-        f.hp.len(),
+        f.route.sheet.actors.len(),
         f.route.sheet.gates.len()
     );
     Ok(())

@@ -437,9 +437,6 @@ fn the_compass_can_get_down_from_every_roof() {
         f.hp.fill(0);
         for s in &map.sectors {
             for o in &s.obstacles {
-                if o.bottom > s.floor_height && o.top - o.bottom != 0.75 {
-                    continue;
-                }
                 let p = o
                     .edges
                     .iter()
@@ -593,4 +590,70 @@ fn the_relay_below_a_bridge_cannot_be_triggered_from_its_roof() {
         }
     }
     assert!(roofs >= 3);
+}
+
+#[test]
+fn chime_covers_the_first_crossing_and_drops_after_the_opening_volley() {
+    let (map, mut f) = episode::level("nf_freight", 0.).unwrap();
+    assert!(f.board_line(&map, None));
+    let mut p = f.route.sheet.spawn;
+    let c = Control {
+        front: Vec2::X,
+        eye: crate::EYE_OFFSET,
+        ..default()
+    };
+    f.started = true;
+    let opening = f.centers[5];
+    let mut calls = 0;
+    for _ in 0..440 {
+        f.cues.clear();
+        f.tick(&map, &mut p, c);
+        calls += usize::from(f.cues.contains(&Cue::Tell(5)));
+        assert_eq!(f.centers[5].xy(), opening.xy());
+        assert!(f.centers[5].z > 8.);
+    }
+    assert!(calls > 0);
+    // With the player still in view, abandon the perch after the opening exchange.
+    for _ in 0..640 {
+        f.hull = 100;
+        f.tick(&map, &mut p, c);
+    }
+    assert!(
+        f.centers[5].z < 5. && f.centers[5].xy().distance(opening.xy()) > 7.,
+        "{} after starting at {opening}",
+        f.centers[5]
+    );
+}
+
+#[test]
+fn overlapping_shots_resolve_one_contact_and_the_next_tell_can_still_hurt() {
+    let (map, mut f) = episode::level("nf_freight", 0.).unwrap();
+    assert!(f.board_line(&map, None));
+    let mut p = f.route.sheet.spawn;
+    let c = Control {
+        front: Vec2::X,
+        eye: crate::EYE_OFFSET,
+        ..default()
+    };
+    let eye = f.player_eye(&map, p, c.eye);
+    f.started = true;
+    let bolt = |toward: Vec3| Bolt {
+        start: eye + toward * 2.,
+        pos: eye + toward * 1.25,
+        dir: -toward,
+        passed: false,
+    };
+    f.shots.extend([bolt(Vec3::X), bolt(-Vec3::X)]);
+    f.tick(&map, &mut p, c);
+    assert_eq!((f.hull, f.taken, f.shots.len()), (80, 1, 0));
+    let direction = f.hit_dir;
+    f.shots.push(bolt(Vec3::Y));
+    f.tick(&map, &mut p, c);
+    assert_eq!((f.hull, f.taken, f.hit_dir), (80, 1, direction));
+    for _ in 0..20 {
+        f.tick(&map, &mut p, c);
+    }
+    f.shots.push(bolt(Vec3::Y));
+    f.tick(&map, &mut p, c);
+    assert_eq!((f.hull, f.taken, f.hit_dir), (60, 2, Vec2::Y));
 }

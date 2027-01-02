@@ -593,6 +593,9 @@ impl Fight {
             };
             let flies = matches!(id, 5..=8 | 14);
             let high = a.elevation.raised();
+            if high && a.elevation.guard(visible, range, reach(id, a.rounds)) {
+                desired = home;
+            }
             let ground = !on_lane && !flies && !high;
             if ground && a.traffic.changed(self, i, target, lost || a.next == 0) {
                 a.next = 0;
@@ -703,18 +706,11 @@ impl Fight {
             if delta.length_squared() > 1e-9 {
                 let allowed = |at: Vec2| {
                     paths.clear(p, at)
-                        && (!(high || flies) || self.clears_span(i, at))
+                        && self.lane_open(i, q, a.base, at, high || flies)
                         && (attack
                             || !self.meets_player(i, q, eye)
                             || at.distance_squared(eye.xy())
                                 >= p.distance_squared(eye.xy()).min(3.2 * 3.2))
-                        && (0..MAX_FOES).all(|j| {
-                            i == j || self.hp[j] == 0 || !self.same_level(i, j) || {
-                                let other = self.centers[j].xy();
-                                at.distance_squared(other)
-                                    >= p.distance_squared(other).min(3.2 * 3.2)
-                            }
-                        })
                 };
                 for step in [delta, delta.perp() * side, -delta.perp() * side] {
                     let step = self.actor_step(i, q, eye, step);
@@ -866,7 +862,16 @@ impl Fight {
             }
             let free = id != 0 || self.hurt[i] + f32::from(tick) * DT >= 0.11;
             if free && age >= STEP_IN && drive(id, age) {
-                at += self.actor_step(i, center, eye, dir * speed * DT);
+                let next = at + self.actor_step(i, center, eye, dir * speed * DT);
+                if self.lane_open(i, center, base, next, id == 6 || elevation.raised())
+                    && self
+                        .hunt
+                        .paths
+                        .as_ref()
+                        .is_none_or(|paths| paths.clear(at, next))
+                {
+                    at = next;
+                }
             }
             let floor = elevation.descend(map, at, id == 6);
             if id == 6 && free {
@@ -2147,4 +2152,24 @@ mod tests {
             assert_eq!(*first.get_or_insert(state), state);
         }
     }
+}
+
+#[test]
+fn a_rush_blocked_by_a_stationary_mount_cannot_light_a_counter() {
+    let (map, mut f) = episode::level("nf_spillway", 0.).unwrap();
+    assert!(f.board_line(&map, None));
+    assert_eq!((f.hunt.id[0], f.hunt.id[3]), (9, 2));
+    let eye = Vec3::new(161., 97., 5.6);
+    f.centers[3] = Vec3::new(154.6, 97., 5.22);
+    f.hunt.actors[3].aim = Vec3::X;
+    f.hunt.actors[3].rounds = 1;
+    f.sent[3] = 0.06;
+    let start = f.centers[3];
+    assert!(f.contact_in(&map, eye, 3, 36).is_none());
+    f.started = true;
+    f.hunt_move(&map, eye, -Vec2::X);
+    assert!(f.centers[3].distance(start) < 0.0001);
+    // One lane above the charge, the same chassis leaves a clear opening.
+    f.centers[0].z += 7.;
+    assert!(f.contact_in(&map, eye, 3, 36).is_some());
 }

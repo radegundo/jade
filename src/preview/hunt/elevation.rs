@@ -7,16 +7,34 @@ use super::*;
 pub(super) struct Elevation {
     top: Option<f32>,
     down: f32,
+    watch: f32,
+    lost: f32,
 }
 impl Elevation {
     pub(super) fn on_deck(top: f32) -> Self {
         Self {
             top: Some(top),
-            down: 0.,
+            watch: 5.6,
+            ..default()
         }
     }
     pub(super) fn raised(self) -> bool {
         self.top.is_some()
+    }
+
+    // A firing post is worth holding while it commands the lane. If the
+    // target gets behind cover, let this machine leave to investigate the
+    // last fix. Incidental recoil and pursuits never create another watch.
+    pub(super) fn guard(&mut self, seen: bool, range: f32, reach: f32) -> bool {
+        if self.watch <= 0. {
+            return false;
+        }
+        self.watch -= DT;
+        self.lost = if seen { 0. } else { self.lost + DT };
+        if self.lost > 1.15 || (range > reach && self.watch < 3.35) || self.down > 0. {
+            self.watch = 0.;
+        }
+        self.watch > 0.
     }
 
     pub(super) fn descend(&mut self, map: &Map, p: Vec2, flies: bool) -> f32 {
@@ -95,9 +113,23 @@ impl Fight {
             .fold(ceiling, |h, s| h.min(s.bottom))
     }
 
-    pub(super) fn clears_span(&self, i: usize, at: Vec2) -> bool {
-        let q = self.centers[i];
-        let feet = q.z - self.hunt.actors[i].base;
+    // An ally blocking the real rush must block its projected counter
+    // window too. Compare the support planes at this step, including when
+    // the same XY lane carries one runner above another.
+    pub(super) fn lane_open(&self, i: usize, q: Vec3, base: f32, at: Vec2, spans: bool) -> bool {
+        let feet = q.z - base;
+        (!spans || self.clears_span(i, q, feet, at))
+            && (0..MAX_FOES).all(|j| {
+                let other = self.centers[j];
+                i == j
+                    || self.hp[j] == 0
+                    || (feet - (other.z - self.hunt.actors[j].base)).abs() >= 3.45
+                    || at.distance_squared(other.xy())
+                        >= q.xy().distance_squared(other.xy()).min(3.2 * 3.2)
+            })
+    }
+
+    fn clears_span(&self, i: usize, q: Vec3, feet: f32, at: Vec2) -> bool {
         let head = q.z
             + match self.hunt.id[i] {
                 5 => 1.,
@@ -121,5 +153,14 @@ impl Fight {
 /// A mortar or a row of cinders lands on the surface beneath its marked
 /// point. Taking cover below the mark does not move it through the floor.
 pub(super) fn strike_plane(map: &Map, p: Vec2, eye_z: f32) -> f32 {
-    flight::Flight::support(map, p, eye_z - 0.18)
+    // A painted dot has no foot radius. A near miss against a lip falls
+    // to the next surface instead of hanging over empty air.
+    let Some(k) = crate::map::find_player_sector(p, map) else {
+        return 0.;
+    };
+    let room = &map.sectors[k];
+    room.obstacles
+        .iter()
+        .filter(|o| o.top <= eye_z - 0.18 && crate::map::inside_loop(p, &o.edges, &map.vertices))
+        .fold(room.floor_height, |h, o| h.max(o.top))
 }

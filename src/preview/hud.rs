@@ -462,6 +462,26 @@ impl Draw<'_> {
             BONE,
         );
     }
+    // Keep the entire receipt over the dash feathers, outside the
+    // scope and the ejection path. A crate can pay out mid-reload.
+    fn supply_ticket(&mut self, flash: supply::Flash, gain: u8) {
+        use supply::Flash;
+        let (title, line) = match flash {
+            Flash::Dodge if gain == 0 => ("PERFECT DODGE", "AMMO FULL".to_owned()),
+            Flash::Dodge => ("PERFECT DODGE", format!("+{gain} AMMO")),
+            Flash::Pickup => ("SUPPLY", format!("+{gain} AMMO")),
+            Flash::Empty => ("EMPTY", "DODGE OR CRATE".to_owned()),
+            Flash::Latch => ("HOOKED", String::new()),
+            Flash::Parry => return,
+        };
+        let w = 22 + 8 * title.len().max(line.len()) as i32;
+        let y = if line.is_empty() { 268 } else { 253 };
+        self.cut(&[(7, y), (w + 7, y), (w, 286), (7, 286)], BLACK);
+        self.rect(7, y, 2, 286 - y, press::HONEY);
+        self.print(14, y + 5, title, 1, MOON);
+        self.print(14, 273, &line, 1, press::HONEY);
+    }
+
     fn ammunition(&mut self, f: &Fight, opt: &Options) {
         use supply::Flash;
         let s = &f.supply;
@@ -562,15 +582,7 @@ impl Draw<'_> {
             },
         );
         if s.age < 0.7 && s.flash != Flash::Parry {
-            let text = match s.flash {
-                Flash::Dodge if s.gain > 0 => format!("PERFECT DODGE   +{} AMMO", s.gain),
-                Flash::Dodge => "PERFECT DODGE   /   FULL".into(),
-                Flash::Latch => "HOOKED".into(),
-                Flash::Pickup => format!("SUPPLY   +{} AMMO", s.gain),
-                Flash::Empty => "EMPTY   /   DODGE OR FIND A CRATE".into(),
-                Flash::Parry => return,
-            };
-            self.label(243, &text, press::HONEY);
+            self.supply_ticket(s.flash, s.gain);
             if !opt.calm
                 && opt.prefs.streaks
                 && s.age < 0.24
@@ -2132,6 +2144,37 @@ mod tests {
                     pixels[span.clone()] == reference[span]
                 });
                 assert_eq!(matches, grate.proximity(pos) > 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn supply_notices_leave_the_scope_and_flying_cases_clear() {
+        use supply::Flash::*;
+        for large in [false, true] {
+            for (event, gain) in [
+                (Dodge, 0),
+                (Dodge, 2),
+                (Pickup, u8::MAX),
+                (Latch, 0),
+                (Empty, 0),
+            ] {
+                let mut pixels = vec![0; (W * H * 4) as usize];
+                let ink = EDITIONS[0];
+                Draw(&mut pixels, ink, large).supply_ticket(event, gain);
+                let mut title = 0;
+                let mut amount = 0;
+                for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+                    if pixel[3] == 0 {
+                        continue;
+                    }
+                    let (x, y) = (i as i32 % W, i as i32 / W);
+                    assert!((7..150).contains(&x) && (253..=286).contains(&y));
+                    title += usize::from(*pixel == ink.rgba(MOON));
+                    amount += usize::from(x >= 14 && *pixel == ink.rgba(press::HONEY));
+                }
+                assert!(title > 10);
+                assert_eq!(amount > 10, event != Latch);
             }
         }
     }

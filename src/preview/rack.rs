@@ -490,7 +490,15 @@ impl Fight {
                         let hp = self.hp[i];
                         if !self.counter_hit(i, eye, at, breach::Impact::Shot, 3, eye.distance(at))
                         {
-                            self.hit_machine(i, at, eye, 3);
+                            // Penetrating a closed chassis takes an extra
+                            // cartridge. A real head or open part still
+                            // gets the rifle's full weight at any range.
+                            let power = if self.plated(i) && head.is_none() {
+                                2
+                            } else {
+                                3
+                            };
+                            self.hit_machine(i, at, eye, power);
                         }
                         if head.is_some() && self.hp[i] < hp {
                             self.cues.push(Cue::Headshot);

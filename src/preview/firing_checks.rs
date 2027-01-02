@@ -1249,3 +1249,30 @@ fn a_closed_plate_counts_barrels_before_the_first_pellet_bites() {
         assert_eq!(f.hull, 40);
     }
 }
+
+#[test]
+fn a_rifle_round_can_pierce_two_hulls_but_armor_costs_an_extra_cartridge() {
+    let map = boiler();
+    let mut f = armed(TRESTLE);
+    f.set_hunt(&map, 2);
+    f.hp = [6, 6, 0];
+    f.centers = [eye(56., 50.), eye(63., 50.), eye(67., 50.)];
+    f.facing = [std::f32::consts::PI; 3];
+    let aim = Vec3::X;
+    f.supply.pin[1] = 0.5;
+    // The bill on the second machine crosses the torso of the first.
+    // Pick a ray that really passes through both bodies below the skulls.
+    let from = (0..=18)
+        .map(|n| eye(50., 50.) - Vec3::Z * (n as f32 * 0.05))
+        .find(|&p| {
+            (0..2).all(|i| f.sight(i, p, aim).is_some() && f.head_contact(i, p, aim).is_none())
+        })
+        .expect("overlap of the two lower bodies");
+    assert!(!f.joint_open(0) && !f.joint_open(1));
+    for hp in [[4, 3, 0], [2, 0, 0], [0, 0, 0]] {
+        f.shoot(&map, from, aim);
+        assert_eq!(f.hp, hp);
+        assert!(!f.cues.contains(&Cue::Headshot));
+        assert_eq!(f.last_breach, None);
+    }
+}

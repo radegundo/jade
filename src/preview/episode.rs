@@ -437,12 +437,7 @@ impl Fight {
         }
         if self.ready_to_leave() {
             self.route.exit_age += DT;
-            if self
-                .route
-                .sheet
-                .exit
-                .is_some_and(|q| q.distance(p) < BOARD_RADIUS)
-            {
+            if self.at_pad(p) {
                 self.route.extracted = true;
                 self.clear_projectiles();
                 self.cues.push(Cue::Clear);
@@ -661,7 +656,8 @@ mod tests {
                         f.hp.fill(0);
                         f.trip_relay(&map, f.route.sheet.exit.unwrap());
                         assert_eq!((f.weapon_slot(), f.supply.mag[slot]), (slot, rounds));
-                        assert_eq!(f.left(), 3);
+                        assert_eq!(f.left(), f.crew_size());
+                        assert!((7..=9).contains(&f.left()));
                     }
                 }
                 f.trigger = true;

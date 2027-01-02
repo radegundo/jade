@@ -4,6 +4,7 @@ use super::*;
 #[cfg(test)]
 mod anchors;
 mod cadence;
+mod elevation;
 mod gait;
 #[cfg(test)]
 mod hazards;
@@ -45,6 +46,7 @@ pub(super) fn label(mode: u8) -> String {
 pub(super) struct Hunt {
     pub mode: u8,
     paths: Option<paths::Paths>,
+    spans: Vec<elevation::Span>,
     pub id: [u8; MAX_FOES],
     pub actors: [Agent; MAX_FOES],
     noise: u32,
@@ -94,6 +96,7 @@ pub(super) struct Agent {
     pub aim: Vec3,
     pub base: f32,
     roost: Vec2,
+    elevation: elevation::Elevation,
     pub goal: Vec2,
     pub seen: bool,
     last: Vec3,
@@ -206,7 +209,8 @@ fn flight_base(id: u8, base: f32, room: f32, clock: f32, age: f32) -> f32 {
         _ => 2.6,
     };
     let min = if id == 7 { 2.55 } else { 1.55 };
-    let h = height.clamp(min, (room - 1.42).max(min));
+    let above = if id == 14 { 1.70 } else { 1.42 };
+    let h = height.clamp(min, (room - above).max(min));
     base + (h - base).clamp(-0.15, 0.076)
 }
 fn charge(id: u8, round: u16) -> (f32, f32) {
@@ -274,10 +278,45 @@ impl Fight {
         self.hunt = Hunt {
             mode,
             paths: paths.or_else(|| Some(paths::Paths::new(map))),
+            spans: if self.route.platform.is_some() {
+                elevation::Span::plan(map)
+            } else {
+                Vec::new()
+            },
             ..default()
         };
-        for i in 0..3 {
-            let id = if let Some(ids) = crew.or(self.route.sheet.lineup) {
+        let posts = if crew.is_some() {
+            self.reinforcements()
+        } else {
+            &[]
+        };
+        for i in 0..LEADS + posts.len() {
+            let mut rise = 0.;
+            let id = if i >= LEADS {
+                let slot = i - LEADS;
+                let post = posts[slot];
+                let p = Vec2::new(post.at[0].into(), post.at[1].into());
+                let floor = trace::ground(map, p);
+                if post.high {
+                    let top = flight::Flight::support(map, p, f32::INFINITY);
+                    debug_assert!(top > floor);
+                    rise = top - floor;
+                    self.hunt.actors[i].elevation = elevation::Elevation::on_deck(top);
+                }
+                self.centers[i] = p.extend(floor + rise);
+                let from = self
+                    .route
+                    .run
+                    .as_ref()
+                    .map_or(self.route.sheet.spawn, |run| run.approach());
+                self.facing[i] = (from - p).to_angle();
+                // Give a readable entry beat. The first pairs close before
+                // the back rank is ready to attack, even on a running start.
+                self.timers[i] = [1.64, 2.38, 1.98, 2.90, 2.62, 3.35][slot];
+                self.busted[i] = 0.;
+                self.lane_start[i] = p.y;
+                post.id
+            } else if let Some(ids) = crew.or(self.route.sheet.lineup) {
                 ids[i]
             } else if mode <= 1 {
                 0
@@ -286,11 +325,13 @@ impl Fight {
             };
             self.hunt.id[i] = id;
             let at = self.centers[i].xy();
-            let ground = trace::ground(map, at);
+            let ground = trace::ground(map, at) + rise;
             if id > 0 {
                 self.centers[i].z = ground + specimens::height(id);
                 self.hp[i] = match id {
-                    _ if self.route.sheet.lineup.is_some() => self.route.sheet.actors[i].health,
+                    _ if i < LEADS && self.route.sheet.lineup.is_some() => {
+                        self.route.sheet.actors[i].health
+                    }
                     1 => 6,
                     2 => 7,
                     3 => 9,
@@ -550,11 +591,13 @@ impl Fight {
                 _ if flanker => 13.8,
                 _ => [10.6, 12.2, 11.3][i % LEADS],
             };
-            let ground = !on_lane && !matches!(id, 5..=8 | 14);
+            let flies = matches!(id, 5..=8 | 14);
+            let high = a.elevation.raised();
+            let ground = !on_lane && !flies && !high;
             if ground && a.traffic.changed(self, i, target, lost || a.next == 0) {
                 a.next = 0;
             }
-            if on_lane {
+            if on_lane || high {
                 a.step = desired;
                 a.goal = desired;
             } else if !a.traffic.escaping()
@@ -605,7 +648,7 @@ impl Fight {
                 v = (at - p).clamp_length_max(1.) * speed;
             } else if !attack && !braced && !on_lane {
                 for j in 0..MAX_FOES {
-                    if j == i || !self.active(j) {
+                    if j == i || !self.active(j) || !self.same_level(i, j) {
                         continue;
                     }
                     let away = p - self.centers[j].xy();
@@ -660,12 +703,13 @@ impl Fight {
             if delta.length_squared() > 1e-9 {
                 let allowed = |at: Vec2| {
                     paths.clear(p, at)
+                        && (!(high || flies) || self.clears_span(i, at))
                         && (attack
                             || !self.meets_player(i, q, eye)
                             || at.distance_squared(eye.xy())
                                 >= p.distance_squared(eye.xy()).min(3.2 * 3.2))
                         && (0..MAX_FOES).all(|j| {
-                            i == j || self.hp[j] == 0 || {
+                            i == j || self.hp[j] == 0 || !self.same_level(i, j) || {
                                 let other = self.centers[j].xy();
                                 at.distance_squared(other)
                                     >= p.distance_squared(other).min(3.2 * 3.2)
@@ -732,11 +776,12 @@ impl Fight {
                 },
                 gait.yaw,
             );
-            let floor = trace::ground(map, pos);
+            let floor = a.elevation.descend(map, pos, flies);
             // No vertical drift while lining up a shot.
-            if matches!(id, 5..=8 | 14) && self.timers[i] > 0.60 && !frozen {
+            if flies && self.timers[i] > 0.60 && !frozen {
                 let ceiling = crate::map::find_player_sector(pos, map)
                     .map_or(floor + 5., |k| map.sectors[k].ceiling_height);
+                let ceiling = self.underpass(i, pos, floor, ceiling);
                 let next = flight_base(id, a.base, ceiling - floor, self.age, self.sent[i]);
                 if self.air_clear(i, pos.extend(floor + next), eye) {
                     a.base = next;
@@ -803,6 +848,7 @@ impl Fight {
         let mut at = q.xy();
         let mut base = a.base;
         let mut center = q;
+        let mut elevation = a.elevation;
         for tick in launch + 1..=ticks {
             age += DT;
             if id == 11 {
@@ -822,10 +868,11 @@ impl Fight {
             if free && age >= STEP_IN && drive(id, age) {
                 at += self.actor_step(i, center, eye, dir * speed * DT);
             }
-            let floor = trace::ground(map, at);
+            let floor = elevation.descend(map, at, id == 6);
             if id == 6 && free {
                 let ceiling = crate::map::find_player_sector(at, map)
                     .map_or(floor + 5., |k| map.sectors[k].ceiling_height);
+                let ceiling = self.underpass(i, at, floor, ceiling);
                 let next = flight_base(
                     id,
                     base,
@@ -1137,7 +1184,7 @@ impl Fight {
                         let across = a.aim.xy().normalize_or_zero().perp() * wing(i, a.rounds);
                         a.ash = std::array::from_fn(|j| {
                             let p = a.marked.xy() + across * ((j as f32 - 2.) * 3.1);
-                            let at = p.extend(trace::ground(map, p) + 0.085);
+                            let at = p.extend(elevation::strike_plane(map, p, a.marked.z) + 0.085);
                             (crate::map::find_player_sector(p, map).is_some()
                                 && trace::surface(map, q, at).is_none())
                             .then_some(at)

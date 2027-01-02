@@ -5,7 +5,7 @@ use crate::nightfall::press::{LIVERY, MIST, SUN};
 // The upper departure ticket and the existing High Line row share one
 // destination. Keep the order, key handling and restore dialog in play().
 const FEATURE: &str = "HIGH LINE / LATEST CAMPAIGN";
-const DISTANCE: &str = "3 STATIONS / 72 MACHINES";
+const DISTANCE: &str = "3 STATIONS / 192 MACHINES";
 const NAV: &str = "ARROWS MOVE / ENTER OR CLICK";
 pub(in crate::nightfall) fn title_pick(p: Vec2, resumable: bool) -> Option<usize> {
     if !(28.0..289.0).contains(&p.x) {

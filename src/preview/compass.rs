@@ -120,7 +120,7 @@ impl Draw<'_> {
         }
     }
 
-    pub(super) fn compass(&mut self, f: &Fight, player: &Transform, vfov: f32) {
+    pub(super) fn compass(&mut self, f: &Fight, player: &Transform, eye_z: f32, vfov: f32) {
         let front = (player.rotation * Vec3::X).xy();
         let limit = ((vfov * 0.5).tan() * W as f32 / H as f32).atan();
         // A narrow heading strip during combat leaves rows 14–29 to the
@@ -158,9 +158,23 @@ impl Draw<'_> {
                 }
                 let angle = front.angle_to(f.centers[i].xy() - player.translation.xy());
                 let (x, _) = project(angle, limit, false);
-                self.rect(x - 2, 10, 5, 3, press::LIVERY);
-                if angle.abs() > limit {
-                    self.rect(x - 1, 12, 3, 2, press::HONEY);
+                let height = f.centers[i].z - eye_z;
+                let tip = if angle.abs() > limit {
+                    press::HONEY
+                } else {
+                    SIGNAL
+                };
+                // Stacked bearings still show whether danger is above or below.
+                if height > 3. {
+                    for row in 0..3 {
+                        self.rect(x - row, 6 + row, 1 + 2 * row, 1, tip);
+                    }
+                } else if height < -3. {
+                    for row in 0..3 {
+                        self.rect(x - row, 13 - row, 1 + 2 * row, 1, tip);
+                    }
+                } else {
+                    self.rect(x - 2, 9, 5, 2, tip);
                 }
             }
         }
@@ -220,12 +234,37 @@ mod tests {
         let pixels = |yaw| {
             let mut image = vec![0; (W * H * 4) as usize];
             let camera = Transform::from_rotation(Quat::from_rotation_z(yaw));
-            Draw(&mut image, EDITIONS[0], false).compass(&f, &camera, 0.78);
+            Draw(&mut image, EDITIONS[0], false).compass(&f, &camera, crate::EYE_OFFSET, 0.78);
             image
         };
         let face = pixels(0.);
         assert_ne!(face, pixels(0.06));
         assert!(face[(14 * W * 4) as usize..].iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn one_bearing_tracks_the_actual_eye_above_and_below_the_steel() {
+        let (map, mut f) = episode::level("nf_spillway", 0.).unwrap();
+        assert!(f.board_line(&map, None));
+        f.hp[1..].fill(0);
+        let here = f.route.sheet.spawn;
+        let camera = Transform::from_translation(here.extend(0.));
+        let ground = trace::ground(&map, here);
+        let mut sample = |rise: f32| {
+            f.flight.deck = rise;
+            let eye = f.player_eye(&map, here, crate::EYE_OFFSET);
+            let mut image = vec![0; (W * H * 4) as usize];
+            Draw(&mut image, EDITIONS[0], false).compass(&f, &camera, eye.z, 0.78);
+            image
+        };
+        assert!(ground > 0.);
+        let level = sample(0.);
+        let below = sample(7.);
+        assert_ne!(level, below);
+        f.centers[0].z += 7.;
+        let mut image = vec![0; (W * H * 4) as usize];
+        Draw(&mut image, EDITIONS[0], false).compass(&f, &camera, ground + crate::EYE_OFFSET, 0.78);
+        assert!(level != image && below != image);
     }
 
     #[test]

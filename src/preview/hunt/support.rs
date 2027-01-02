@@ -177,7 +177,8 @@ mod tests {
         f.hp.fill(0);
         f.trip_relay(&map, relay);
         assert!(f.started);
-        assert_eq!(f.hunt.id, trio([14, 2, 13]));
+        assert_eq!(f.hunt.id[..LEADS], [14, 2, 13]);
+        assert_eq!(f.left(), 8);
         (map, f, relay.extend(5.6))
     }
 
@@ -230,7 +231,9 @@ mod tests {
                 f.hunt_attack(2, &m, eye, Vec2::X);
             }
             assert!(f.just_repaired(2) && !f.joint_open(2));
-            assert_eq!(f.hp, trio([before[0], before[1] + 1, before[2]]));
+            let mut after = before;
+            after[1] += 1;
+            assert_eq!(f.hp, after);
             assert_eq!(f.hunt.actors[2].repairs, 1);
         }
     }

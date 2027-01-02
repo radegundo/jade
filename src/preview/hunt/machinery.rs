@@ -34,7 +34,9 @@ fn covers(p: Vec3, q: Vec3, eye: Vec3, r: f32) -> bool {
     t > 0. && p.lerp(q, sat(t)).distance(eye) < r
 }
 pub(super) fn lob(map: &Map, start: Vec3, target: Vec3) -> Option<[Vec3; 3]> {
-    let ground = target.xy().extend(trace::ground(map, target.xy()) + 0.12);
+    let ground = target
+        .xy()
+        .extend(elevation::strike_plane(map, target.xy(), target.z) + 0.12);
     crate::map::find_player_sector(target.xy(), map)?;
     // A shell may cross the top of a low parapet. Both legs must clear
     // walls and the overhead beams. Try the high arc first.

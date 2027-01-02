@@ -1132,8 +1132,8 @@ pub(super) fn animate(
     let scoped = f.scoped();
     let eye = player.translation.xy().extend(view.eye_height);
     let near = |i: usize| eye.distance_squared(f.centers[i]) < 2.6 * 2.6;
-    let torches =
-        std::array::from_fn::<_, 3, _>(|i| torch::sample(&f, i, map.as_deref(), eye, calm));
+    let torches: [_; MAX_FOES] =
+        std::array::from_fn(|i| torch::sample(&f, i, map.as_deref(), eye, calm));
     for (&part, mut v, mut t, mesh) in &mut pieces {
         let mut visible = match part {
             Part::Rail(_) | Part::Dial | Part::Breech | Part::Housing => f.weapon_slot() == 0,

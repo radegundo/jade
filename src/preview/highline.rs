@@ -1,6 +1,7 @@
-//! Eight consecutive three-machine crews per enlarged station. The player can enter either crossing.
+//! Eight crews per station. The player can enter either crossing.
 //! Each lit relay advances along the station; laser Surveyors keep anchored firing positions.
 use super::*;
+mod formations;
 pub(super) const NAMES: [&str; 3] = ["nf_freight", "nf_spillway", "nf_viaduct"];
 const SHEETS: [&str; 3] = [
     include_str!("../../assets/encounters/nf_freight.json"),
@@ -122,6 +123,11 @@ pub(super) struct Run {
     pub original: Box<episode::Sheet>,
 }
 impl Run {
+    pub(super) fn approach(&self) -> Vec2 {
+        self.crew
+            .checked_sub(1)
+            .map_or(self.original.spawn, |n| at(LINE[self.station].switches[n]))
+    }
     fn destination(&self) -> Vec2 {
         LINE[self.station]
             .switches
@@ -191,6 +197,9 @@ impl Fight {
             self.supply.retire_crew();
             self.wreck = default();
             self.encore = default();
+            self.hp.fill(0);
+            self.centers.fill(Vec3::ZERO);
+            self.timers.fill(0.);
             self.busted.fill(10.);
             self.busted[..LEADS].fill(0.);
             self.debris_gap = [0.; MAX_FOES];
@@ -210,6 +219,16 @@ impl Fight {
         }
         self.crew_hunt(map, practice, ids);
     }
+    pub(super) fn at_pad(&self, p: Vec2) -> bool {
+        // The pad lives in the lower lane. A running jump over its paint
+        // still works, a landing on the roof above it does not.
+        (self.route.platform.is_none() || self.flight.deck < 0.01)
+            && self
+                .route
+                .sheet
+                .exit
+                .is_some_and(|q| q.distance(p) < episode::BOARD_RADIUS)
+    }
     pub(super) fn trip_relay(&mut self, map: &Map, p: Vec2) {
         // Leave the first few strides free to look around. In a linked
         // run, crossing the apron wakes the crew even on a silent approach.
@@ -219,14 +238,7 @@ impl Fight {
         {
             self.started = true;
         }
-        if self.relay()
-            && self.ready_to_leave()
-            && self
-                .route
-                .sheet
-                .exit
-                .is_some_and(|q| q.distance(p) < episode::BOARD_RADIUS)
-        {
+        if self.relay() && self.ready_to_leave() && self.at_pad(p) {
             self.route.run.as_mut().unwrap().crew += 1;
             self.dispatch_crew(map, p);
         }
@@ -298,7 +310,7 @@ mod tests {
                 assert!(graph.boarding_turn(&map, origin, at).is_some());
                 // Early arrival cannot skip a fight.
                 f.trip_relay(&map, at);
-                assert_eq!(f.left(), 3);
+                assert_eq!(f.left(), LEADS + f.reinforcements().len());
                 assert_eq!(f.route.run.as_ref().unwrap().crew, k);
                 f.hp.fill(0);
                 f.trip_relay(&map, at + Vec2::Y * 4.);
@@ -347,6 +359,8 @@ mod tests {
                 f.hp.fill(0);
                 f.trip_relay(&m, f.route.sheet.exit.unwrap());
                 assert_eq!(f.hunt.id[0], mode.saturating_sub(1));
+                assert_eq!(f.crew_size(), LEADS);
+                assert!(f.hp[LEADS..].iter().all(|&h| h == 0));
                 assert_eq!(f.hunt.mode, mode);
                 assert_eq!(f.express(), None);
             }
@@ -496,4 +510,87 @@ fn the_apron_gives_space_to_look_but_running_past_the_first_crew_wakes_them() {
     assert!(f.board_line(&m, Some(0)));
     f.trip_relay(&m, p);
     assert!(!f.started);
+}
+
+#[test]
+fn the_line_has_192_distinct_posts_with_clear_counterplay_on_both_levels() {
+    for name in NAMES {
+        let (map, mut f) = episode::level(name, 0.).unwrap();
+        assert!(f.board_line(&map, None));
+        let mut total = 0;
+        for crew in 0..CREWS_PER_STATION {
+            let size = f.crew_size();
+            assert!((7..=9).contains(&size));
+            assert_eq!(f.left(), size);
+            let mut raised = 0;
+            let source = f.route.run.as_ref().unwrap().approach();
+            let eye = source.extend(trace::ground(&map, source) + crate::EYE_OFFSET);
+            for i in 0..size {
+                let id = f.hunt.id[i];
+                let p = f.centers[i];
+                let foot = p.z - specimens::height(id);
+                assert!((1..=hunt::COUNT).contains(&id));
+                assert!(!f.hunt.id[..i].contains(&id));
+                assert!(f.active(i) && f.hp[i] >= 5 && f.timers[i] > 0.60);
+                assert!(f.centers[..i].iter().all(|q| q.distance(p) > 3.2));
+                assert!((flight::Flight::support(&map, p.xy(), foot) - foot).abs() < 0.001);
+                if foot > trace::ground(&map, p.xy()) + 0.1 {
+                    raised += 1;
+                    assert!(
+                        trace::surface(&map, eye, p).is_none(),
+                        "{name} crew {crew} upper {i}"
+                    );
+                }
+            }
+            assert!((2..=3).contains(&raised));
+            assert!(f.hp[size..].iter().all(|&h| h == 0));
+            assert!(f.hunt.id[size..].iter().all(|&id| id == 0));
+            // A surviving rear guard holds the relay even after the lead trio breaks.
+            let last = size - 1;
+            f.hp[..last].fill(0);
+            let exit = f.route.sheet.exit.unwrap();
+            f.trip_relay(&map, exit);
+            assert_eq!(f.route.run.as_ref().unwrap().crew, crew);
+            assert_eq!(f.left(), 1);
+            assert!(!f.ready_to_leave());
+            let point = f.centers[last];
+            f.hit_machine(last, point, eye, 40);
+            assert!(f.ready_to_leave());
+            f.trip_relay(&map, exit);
+            total += size;
+        }
+        assert_eq!(total, 64);
+    }
+}
+
+#[test]
+fn the_relay_below_a_bridge_cannot_be_triggered_from_its_roof() {
+    let mut roofs = 0;
+    for name in NAMES {
+        let (map, mut f) = episode::level(name, 0.).unwrap();
+        assert!(f.board_line(&map, None));
+        for n in 0..CREWS_PER_STATION {
+            f.hp.fill(0);
+            let p = f.route.sheet.exit.unwrap();
+            let rise = flight::Flight::support(&map, p, 100.) - trace::ground(&map, p);
+            if rise > 0. {
+                roofs += 1;
+                f.flight.deck = rise;
+                f.trip_relay(&map, p);
+                f.update_route(p);
+                assert_eq!(f.route.run.as_ref().unwrap().crew, n);
+                assert!(!f.route.extracted);
+            }
+            f.flight.deck = 0.;
+            f.flight.height = 1.5;
+            f.trip_relay(&map, p);
+            f.update_route(p);
+            if n + 1 < CREWS_PER_STATION {
+                assert_eq!(f.route.run.as_ref().unwrap().crew, n + 1);
+            } else {
+                assert!(f.route.extracted);
+            }
+        }
+    }
+    assert!(roofs >= 3);
 }

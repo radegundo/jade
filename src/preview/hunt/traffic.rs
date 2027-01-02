@@ -34,6 +34,7 @@ pub(super) fn reserve(f: &Fight, paths: &paths::Paths) -> [Option<Pass>; 2] {
             let d = (a.goal.x - c.x).signum();
             let distance = (c.x - p.x) * d;
             if !f.active(i)
+                || a.elevation.raised()
                 || matches!(f.hunt.id[i], 5..=8 | 14)
                 || f.supply.pin[i] > 0.
                 || f.hurt[i] < 0.11
@@ -118,7 +119,7 @@ fn clear_of_crew(f: &Fight, i: usize, at: Vec2) -> bool {
     let p = f.centers[i].xy();
     let leg = at - p;
     (0..MAX_FOES).all(|j| {
-        if j == i || f.hp[j] == 0 {
+        if j == i || f.hp[j] == 0 || !f.same_level(i, j) {
             return true;
         }
         let q = f.centers[j].xy();
@@ -159,7 +160,10 @@ impl Track {
             .filter(|_| f.steam.armed)
             .map(|v| v.phase(f.steam.clock));
         let allies = std::array::from_fn(|j| {
-            (i != j && f.active(j) && p.distance_squared(f.centers[j].xy()) < 81.)
+            (i != j
+                && f.active(j)
+                && f.same_level(i, j)
+                && p.distance_squared(f.centers[j].xy()) < 81.)
                 .then(|| f.centers[j].xy())
         });
         // Compare with the last search, not with a one-tick displacement.

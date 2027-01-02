@@ -1157,7 +1157,16 @@ impl Draw<'_> {
             return;
         }
         if let Some(run) = &f.route.run {
-            let at = format!("{}   CREW {}/8", s.title, run.crew + 1);
+            let at = if f.express().is_some() {
+                let count = if f.ready_to_leave() {
+                    "CLEAR".to_owned()
+                } else {
+                    format!("{} LEFT", f.left())
+                };
+                format!("{}  {}/8  {count}", s.title, run.crew + 1)
+            } else {
+                format!("{}   CREW {}/8", s.title, run.crew + 1)
+            };
             let wide = 8 * at.len() as i32 + 17;
             self.rect(12, 9, wide, 19, BLACK);
             self.print(19, 15, &at, 1, BONE);
@@ -1833,7 +1842,8 @@ pub(super) fn paint(
         }
         d.guard_sight(&f, &opt);
         if !f.drill {
-            d.compass(&f, &player, vfx::camera_fov(&f, &opt));
+            let eye = f.player_eye(&map, player.translation.xy(), view.eye_height);
+            d.compass(&f, &player, eye.z, vfx::camera_fov(&f, &opt));
         }
         let words = keys.pressed(KeyCode::F1);
         d.route(&f, &player, &opt.prefs, words);
@@ -1950,7 +1960,7 @@ mod tests {
     fn high_line_captions_use_the_machine_and_the_current_lock() {
         let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
         assert!(f.board_line(&m, None));
-        f.timers = trio([0.1, 2., 3.]);
+        f.timers[..LEADS].copy_from_slice(&[0.1, 2., 3.]);
         f.hunt.id[0] = 9;
         assert_eq!(hunt_notice(&f), Some((0, "TRACKING")));
         f.hunt.actors[0].locked = true;

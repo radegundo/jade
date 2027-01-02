@@ -681,7 +681,7 @@ fn envelope(g: &mut Geo, map: &Map, room: Option<usize>) {
             if let Some(i @ 4..=6) = room
                 && o.top - o.bottom == 0.75
             {
-                yards::gallery(g, &contour, o.bottom, o.top, s.ceiling_height, i);
+                yards::gallery(g, &contour, o.bottom, o.top, s, i);
                 continue;
             }
             let soffit = if room == Some(0) && o.top == 12. && contour.iter().all(|v| v.y < 50.) {

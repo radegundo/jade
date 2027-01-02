@@ -154,7 +154,14 @@ fn stairs(g: &mut Geo, map: &Map, s: &crate::map::Sector, e: &LineDef) {
 // Suspended loading decks hang from the same overhead lines as the grapnel.
 // Only thread-thin stays cross open space. Everything heavy stays inside the
 // collision slab. Two cuts of brass mark a lip from above and from below.
-pub(super) fn gallery(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, roof: f32, style: usize) {
+pub(super) fn gallery(
+    g: &mut Geo,
+    v: &[Vec2],
+    bottom: f32,
+    top: f32,
+    room: &crate::map::Sector,
+    style: usize,
+) {
     let (lo, hi) = v
         .iter()
         .fold((Vec2::MAX, Vec2::MIN), |(a, b), &p| (a.min(p), b.max(p)));
@@ -165,15 +172,28 @@ pub(super) fn gallery(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, roof: f32,
         5 => (MIST, SHADE, LIGHT, 2.4),
         _ => (SHADE, DECK, HONEY, 4.8),
     };
+    // The footprint stays on the owning floor. Keep the grooves, rails and
+    // sleepers over the shadow so the track can still be followed at speed.
+    let floor = room.floor_height;
+    cap(g, v, floor + 0.003, SHADE);
     cap(g, v, bottom, BLACK);
     cap(g, v, top, steel);
+    // Split the walking surface into a ribbed centre and two steel flanges.
+    let middle = (lo + hi) * 0.5;
+    let half = (size.dot(axis.perp()).abs() * 0.5 - 0.72).max(0.);
+    for side in [-1., 1.] {
+        let across = middle.dot(axis.perp()) + side * half;
+        if let Some((a, b)) = cuts(v, axis, across) {
+            paint(g, a, b, 0.22, top + 0.020, BLACK);
+        }
+    }
     lining(g, v, axis.perp(), top + 0.016, pitch);
     // Shadowed battens keep the long underside readable while running through.
     let low = lo.dot(axis);
     let mut at = low + pitch;
     while at < hi.dot(axis) - 0.6 {
         if let Some((a, b)) = cuts(v, -axis.perp(), at) {
-            paint(g, a, b, 0.22, bottom - 0.018, DUSK);
+            paint(g, a, b, 0.31, bottom - 0.018, SHADE);
         }
         at += pitch * 2.;
     }
@@ -196,6 +216,24 @@ pub(super) fn gallery(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, roof: f32,
             top - 0.05,
             if n.x < -0.5 || n.y > 0.5 { MIST } else { EDGE },
         );
+        // A deep diagonal web is still legible from a floor below. Keep the
+        // signal stripe distinct from rail joints on the top surface.
+        let braces = if w >= 6. { 2 } else { 0 };
+        for i in 0..braces {
+            let at = a.lerp(b, (i as f32 + 0.5) / braces as f32) + d * 1.52;
+            let run = u * 0.36 * if i % 2 == 0 { 1. } else { -1. };
+            let foot = at - run;
+            let head = at + run;
+            g.face(
+                &[
+                    (foot - u * 0.16).extend(bottom + 0.06),
+                    (foot + u * 0.16).extend(bottom + 0.06),
+                    (head + u * 0.16).extend(top - 0.17),
+                    (head - u * 0.16).extend(top - 0.17),
+                ],
+                BLACK,
+            );
+        }
         let bays = (w / 12.).ceil().max(1.) as usize;
         for i in 0..bays {
             let p = a.lerp(b, (i as f32 + 0.5) / bays as f32);
@@ -203,7 +241,7 @@ pub(super) fn gallery(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, roof: f32,
             for s in [-1., 1.] {
                 let x = p + u * s * 0.14;
                 let y = p + u * s * len;
-                wall(g, x + d * 2., y + d * 2., top - 0.31, top - 0.035, signal);
+                wall(g, x + d * 2., y + d * 2., top - 0.38, top - 0.035, signal);
                 paint(g, x - n * 0.25, y - n * 0.25, 0.24, top + 0.034, signal);
             }
         }
@@ -212,18 +250,23 @@ pub(super) fn gallery(g: &mut Geo, v: &[Vec2], bottom: f32, top: f32, roof: f32,
         }
         for s in [-1., 1.] {
             let eye = mid + u * s * (w * 0.5 - 0.40);
-            let end = contact_wire::suspension(eye);
-            cord(
-                g,
-                eye.extend(top).to_array(),
-                end.extend(roof + 0.2).to_array(),
-                0.053,
-                BLACK,
+            let end = contact_wire::suspension(eye).extend(room.ceiling_height + 0.2);
+            let start = eye.extend(top);
+            let along = (end - start).normalize();
+            cord(g, start.to_array(), end.to_array(), 0.085, BLACK);
+            // The brass ferrule is part of the cable, not a second rail
+            // above the playable deck. The landing stays unobstructed.
+            let collar = along.cross(u.extend(0.)).cross(along).normalize() * 0.165;
+            let base = start + along * 0.16;
+            let tip = start + along * 0.85;
+            g.face(
+                &[base - collar, base + collar, tip + collar, tip - collar],
+                signal,
             );
             wall(
                 g,
-                eye - u * 0.30 + d * 2.,
-                eye + u * 0.30 + d * 2.,
+                eye - u * 0.30 + d * 2.5,
+                eye + u * 0.30 + d * 2.5,
                 bottom + 0.05,
                 top,
                 DUSK,

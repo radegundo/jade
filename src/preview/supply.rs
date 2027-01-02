@@ -21,6 +21,9 @@ pub(super) struct Supply {
     pub reserve: [u8; 8],
     pub limited: bool,
     pub loading: u16,
+    // Trestle is the only one-round action. Keep its exact stop while another
+    // gun uses loading. On return the index also identifies discharged effects.
+    pub(super) rifle_index: u16,
     pub seated: f32,
     // Quick loads can cover a spent Grapnel case before R. Keep at most
     // one per barrel. Only Choir consumes cases when the fork opens.
@@ -117,6 +120,7 @@ impl Default for Supply {
             reserve: CLIP,
             limited: false,
             loading: 0,
+            rifle_index: 0,
             seated: 0.,
             kept_cases: 0,
             feeding: 0,
@@ -189,10 +193,11 @@ impl Supply {
         }
     }
     pub(super) fn phase(&self, slot: usize) -> f32 {
-        if self.loading == 0 {
+        let left = self.held_loading(slot);
+        if left == 0 {
             0.
         } else {
-            1. - self.loading as f32 / LOAD[slot] as f32
+            1. - left as f32 / LOAD[slot] as f32
         }
     }
     fn live_barrels(&self) -> u8 {
@@ -201,6 +206,21 @@ impl Supply {
     pub(super) fn open_fork(&mut self, spent: &mut u8) {
         *spent |= std::mem::take(&mut self.kept_cases);
         self.feeding = (!self.live_barrels() | *spent) & 0b11;
+    }
+    // A rapid second selection can reverse a swap before the mounted slot
+    // changes. Never overwrite an earlier stop with an empty active clock.
+    pub(super) fn stow(&mut self, slot: usize) {
+        if slot == 6 && self.loading != 0 {
+            self.rifle_index = self.loading;
+        }
+        self.cancel();
+    }
+    pub(super) fn held_loading(&self, slot: usize) -> u16 {
+        if slot == 6 && self.loading == 0 {
+            self.rifle_index
+        } else {
+            self.loading
+        }
     }
     pub(super) fn cancel(&mut self) {
         self.loading = 0;
@@ -436,6 +456,11 @@ impl Fight {
             s.cancel();
             return;
         }
+        // The draw cannot work the bolt. Resume only once the rifle is up.
+        // Consume a tick exactly as if the player had never left this stroke.
+        if i == 6 && self.swap_age >= tool::LOCK && s.loading == 0 {
+            s.loading = s.rifle_index;
+        }
         if s.loading > 0 {
             s.loading -= 1;
             if i == 0 && s.loading == LOAD[0] - reload::KESTREL_TURN {
@@ -453,6 +478,9 @@ impl Fight {
                 self.cues.push(Cue::Seat);
             }
             if s.loading == 0 {
+                if i == 6 {
+                    s.rifle_index = 0;
+                }
                 s.feeding = 0;
                 let n = s.refill(i);
                 s.mag[i] += n;
@@ -1031,5 +1059,91 @@ mod tests {
         f.trigger = true;
         f.supplies(&map, eye);
         assert_eq!((f.supply.mag[6], f.supply.loading), (0, 0));
+    }
+
+    #[test]
+    fn stowed_trestle_owes_only_its_remaining_ticks_and_never_works_the_bolt_twice() {
+        let (m, _, _) = run();
+        for elapsed in [1, 21, 28, 33, 68, 110, 117, 125] {
+            for away in [8, 193] {
+                let mut f = Fight::default();
+                f.rack.mounted = 6;
+                f.rack.draw = 6;
+                f.supply.limited = true;
+                f.supply.reserve[6] = 2;
+                f.trigger = true;
+                f.triggers(&m, EYE, player());
+                f.trigger = false;
+                f.supplies(&m, EYE);
+                for _ in 0..elapsed {
+                    f.supplies(&m, EYE);
+                }
+                let left = LOAD[6] - elapsed;
+                assert_eq!(f.supply.loading, left);
+                f.choose_slot(SHRIKE);
+                for _ in 0..away {
+                    f.chamber();
+                    f.supplies(&m, EYE);
+                    assert_eq!((f.supply.loading, f.supply.rifle_index), (0, left));
+                }
+                // Also reverse a draw while Trestle is still in hand.
+                f.choose_slot(6);
+                while f.swap_age + DT < tool::LOCK {
+                    f.chamber();
+                    f.supplies(&m, EYE);
+                    assert_eq!((f.supply.loading, f.supply.mag[6]), (0, 0));
+                }
+                f.supply.reload = true;
+                for remaining in (1..=left).rev() {
+                    f.chamber();
+                    assert_eq!(f.supply.mag[6], 0);
+                    f.supplies(&m, EYE);
+                    assert_eq!(f.supply.loading, remaining - 1);
+                }
+                for cue in [
+                    Cue::Eject,
+                    Cue::BoltOpen,
+                    Cue::Seat,
+                    Cue::BoltLock,
+                    Cue::Loaded,
+                ] {
+                    assert_eq!(f.cues.iter().filter(|&&c| c == cue).count(), 1);
+                }
+                assert_eq!(
+                    (f.supply.mag[6], f.supply.reserve[6], f.supply.rifle_index),
+                    (1, 1, 0)
+                );
+                f.supplies(&m, EYE);
+                assert_eq!(f.supply.loading, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn reloading_a_second_weapon_cannot_spend_or_replace_the_rifle_index() {
+        let (map, mut f, _) = run();
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        f.supply.mag[6] = 0;
+        f.supply.loading = 52;
+        f.choose_slot(3);
+        for _ in 0..40 {
+            f.chamber();
+        }
+        f.supply.mag[3] = 1;
+        f.supply.reload = true;
+        for _ in 0..=LOAD[3] {
+            f.supplies(&map, EYE);
+        }
+        assert_eq!(
+            (f.supply.mag[3], f.supply.mag[6], f.supply.rifle_index),
+            (4, 0, 52)
+        );
+        f.choose_slot(6);
+        for _ in 0..40 {
+            f.chamber();
+        }
+        f.supplies(&map, EYE);
+        assert_eq!(f.supply.loading, 51);
     }
 }

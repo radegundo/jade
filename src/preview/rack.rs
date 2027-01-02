@@ -216,7 +216,7 @@ impl Fight {
         // Cancel the strike, but let the wrists follow through as we stow.
         self.sword.stop_cut();
         self.guard.stow();
-        self.supply.cancel();
+        self.supply.stow(self.weapon_slot());
         self.aimed_trigger = None;
         self.rack.obstructed = false;
         self.release_scope();

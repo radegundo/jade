@@ -482,7 +482,7 @@ impl Equipped {
         Self {
             slot,
             rounds: f.supply.mag[slot],
-            loading: f.supply.loading,
+            loading: f.supply.held_loading(slot),
             feeding: (slot == 1 && f.supply.loading > 0).then_some(f.supply.feeding),
             spent: if slot == 1 {
                 f.choir.spent | f.supply.kept_cases
@@ -530,6 +530,10 @@ impl Equipped {
         fresh.want = fresh.burst;
         fresh.supply.mag[self.slot] = self.rounds;
         fresh.supply.loading = self.loading;
+        // The next room inherits the mechanism, never airborne brass or smoke.
+        if self.slot == 6 {
+            fresh.supply.rifle_index = self.loading;
+        }
         // Older overfilled shotguns could save a non-existent third lane.
         fresh.choir.spent = if self.spent & 4 == 0 {
             self.spent
@@ -928,5 +932,46 @@ mod tests {
         let mut q = p;
         f.tick(&m, &mut q, Control::default());
         assert_eq!(f.cues.iter().filter(|x| **x == Cue::Loss).count(), 1);
+    }
+
+    #[test]
+    fn a_rifle_mid_stow_keeps_its_stop_in_travel_and_the_optional_checkpoint() {
+        for high in [false, true] {
+            let (mut map, mut f) = if high {
+                express_level(0, 0.)
+            } else {
+                level(CHAPTERS[0], 0.)
+            }
+            .unwrap();
+            f.choose_slot(6);
+            for _ in 0..40 {
+                f.chamber();
+            }
+            f.supply.mag[6] = 0;
+            f.supply.loading = 44;
+            f.choose_slot(0);
+            for _ in 0..12 {
+                f.chamber();
+            }
+            assert_eq!(f.weapon_slot(), 6);
+            assert_eq!(f.supply.loading, 0);
+            let saved = serde_json::to_vec(&Equipped::capture(&f)).unwrap();
+            let state: Equipped = serde_json::from_slice(&saved).unwrap();
+            assert!(state.valid());
+            let mut restored = Fight::default();
+            state.equip(&mut restored);
+            transfer(&mut map, &mut f, 1);
+            for arrived in [&mut restored, &mut f] {
+                assert_eq!((arrived.weapon_slot(), arrived.supply.loading), (6, 44));
+                arrived.cues.clear();
+                let eye = arrived.route.sheet.spawn.extend(crate::EYE_OFFSET);
+                for _ in 0..44 {
+                    assert_eq!(arrived.supply.mag[6], 0);
+                    arrived.supplies(&map, eye);
+                }
+                assert_eq!((arrived.supply.mag[6], arrived.supply.rifle_index), (1, 0));
+                assert_eq!(arrived.cues, vec![Cue::Seat, Cue::BoltLock, Cue::Loaded]);
+            }
+        }
     }
 }

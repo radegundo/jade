@@ -470,7 +470,7 @@ impl Draw<'_> {
         let action = settings::SLOTS[sword::slot(i)];
         let clip = if i == SHRIKE {
             format!("{} CUT", k(Fire))
-        } else if s.loading > 0 {
+        } else if s.held_loading(i) > 0 {
             format!("LOAD {:02}", (s.phase(i) * 100.) as u8)
         } else if s.seated > 0. {
             format!("READY  {}", s.ammo(i))
@@ -494,7 +494,7 @@ impl Draw<'_> {
             1,
             if s.mag[i] == 0 { SIGNAL } else { press::HONEY },
         );
-        if s.loading > 0 {
+        if s.held_loading(i) > 0 {
             self.rect(
                 left - 5,
                 348,

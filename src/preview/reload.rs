@@ -12,6 +12,8 @@ const RELEASE: f32 = 0.20;
 // and the whole latch, loader withdrawal and recovery on the original clock.
 pub(super) const KESTREL_TURN: u16 = 24;
 const SEATED: f32 = 0.78;
+const VENT: f32 = 0.135;
+const EXTRACTION: f32 = 0.175;
 
 /// Map the fixed simulation clock to a common mechanical lock point. The
 /// last 16 ticks are always the seat sound, the follow-through and recovery.
@@ -21,15 +23,21 @@ pub(super) struct Stroke {
     u: f32,
     open: f32,
     catch: f32,
+    resumed_at: f32,
 }
 
 impl Stroke {
     pub fn current(f: &Fight, opt: &Options) -> Option<Self> {
-        if f.supply.loading == 0 || opt.calm || f.ended() {
+        let slot = f.weapon_slot();
+        let left = f.supply.held_loading(slot);
+        if left == 0 || opt.calm || f.ended() {
             return None;
         }
-        let slot = f.weapon_slot();
-        Some(Self::at(slot, f.supply.loading))
+        let mut stroke = Self::at(slot, left);
+        if slot == 6 && f.supply.rifle_index != 0 {
+            stroke.resumed_at = Self::at(slot, f.supply.rifle_index).u;
+        }
+        Some(stroke)
     }
 
     pub(super) fn at(slot: usize, left: u16) -> Self {
@@ -51,6 +59,7 @@ impl Stroke {
             u,
             open: ease(u / 0.28) * tail(u - 0.72, 0.24),
             catch: ease((u - 0.65) / 0.07) * tail(u - 0.72, 0.12),
+            resumed_at: 0.,
         }
     }
 
@@ -62,6 +71,7 @@ impl Stroke {
             slot,
             open: o,
             catch: k,
+            ..
         } = self;
         let flick = ease(u / 0.16) * tail(u - 0.16, 0.16);
         let lock = ease((u - 0.72) / 0.11) * tail(u - 0.83, 0.17);
@@ -173,6 +183,7 @@ impl Stroke {
             u,
             open: o,
             catch: k,
+            ..
         } = self;
         if slot == 1 {
             return g.sample(self.fork());
@@ -236,7 +247,7 @@ impl Stroke {
                     "smokeB" => 1.,
                     _ => 2.,
                 };
-                let age = ((u - 0.135 - n * 0.066) / 0.49).clamp(0., 1.);
+                let age = ((u - VENT - n * 0.066) / 0.49).clamp(0., 1.);
                 let curl = (age * 5.2 + n * 2.1).sin();
                 let fade = ease(age / 0.148) * tail(age - 0.56, 0.44);
                 t.translation = Vec3::new(
@@ -253,7 +264,7 @@ impl Stroke {
                 t.scale = Vec3::new(1.2, 0.93, 1.58) * ((0.8 + 3.2 * age) * fade);
             }
             (6, "spentCase") => {
-                let age = ((u - 0.175) / 0.39).clamp(0., 1.);
+                let age = ((u - EXTRACTION) / 0.39).clamp(0., 1.);
                 t.translation = Vec3::new(
                     -21. - 226. * age,
                     6. + 166. * age - 375. * age * age,
@@ -309,7 +320,14 @@ impl Stroke {
     }
 
     pub fn detached(self, group: &works::Group) -> bool {
-        self.slot == 5 && group.name == "wheel" && (RELEASE..SEATED).contains(&self.u)
+        match (self.slot, group.name) {
+            (5, "wheel") => (RELEASE..SEATED).contains(&self.u),
+            // Smoke and brass that left the port stay behind when stowed.
+            // A swap before the port opens still owes the whole extraction.
+            (6, "spentCase") => self.resumed_at > EXTRACTION,
+            (6, "smokeA" | "smokeB" | "smokeC") => self.resumed_at > VENT,
+            _ => false,
+        }
     }
     fn socket(self) -> (Vec3, Vec3) {
         match self.slot {
@@ -349,6 +367,12 @@ impl Stroke {
         )
     }
 
+    // During a heavy hand load the cable runs from the loading wrist. The
+    // other tools still yield the hand to the separate winch as before.
+    pub fn loading_hand(self, free: bool, gun: Transform) -> Option<Transform> {
+        (self.slot != 1 && (free || matches!(self.slot, 3 | 6)) && self.holding())
+            .then(|| self.grip(gun))
+    }
     pub fn grip(self, gun: Transform) -> Transform {
         // Seat the thumb under the near rim. The charge can turn inside
         // the gripper without sending the elbow over the sight.
@@ -698,6 +722,58 @@ mod trestle_authored_cases {
                     .iter()
                     .all(|p| p.translation.is_finite() && p.scale.is_finite())
             );
+        }
+    }
+
+    #[test]
+    fn stowing_leaves_only_already_emitted_brass_and_smoke_behind() {
+        for (elapsed, smoke, spent) in [(12, false, false), (24, true, false), (34, true, true)] {
+            let mut f = Fight::default();
+            f.rack.mounted = 6;
+            f.rack.draw = 6;
+            f.supply.mag[6] = 0;
+            f.supply.loading = supply::LOAD[6] - elapsed;
+            f.choose_slot(0);
+            f.choose_slot(6);
+            let s = Stroke::current(&f, &Options::default()).unwrap();
+            for group in works::GROUPS.iter().filter(|g| g.slot == 6) {
+                let skip = match group.name {
+                    "spentCase" => spent,
+                    "smokeA" | "smokeB" | "smokeC" => smoke,
+                    _ => false,
+                };
+                assert_eq!(s.detached(group), skip, "{}", group.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_winch_shares_the_loading_wrist_only_on_the_two_heavy_actions() {
+        for slot in [0, 1, 3, 6] {
+            let mut f = Fight {
+                age: 2.,
+                ..default()
+            };
+            f.rack.mounted = slot;
+            f.rack.draw = slot;
+            let opt = Options::default();
+            let mut shared = 0;
+            for left in 1..=supply::LOAD[slot] {
+                f.supply.loading = left;
+                let stroke = Stroke::current(&f, &opt).unwrap();
+                let gun = rig::display_pose(&f, &opt, Vec2::X).transform;
+                let hand = stroke.loading_hand(false, gun);
+                assert_eq!(hand.is_some(), matches!(slot, 3 | 6) && stroke.holding());
+                if let Some(hand) = hand {
+                    shared += 1;
+                    assert_eq!(Some(hand), stroke.loading_hand(true, gun));
+                    let port = works::wrist_pin(hand, gun);
+                    assert!(port.is_finite() && port.z < 0.);
+                    let sleeve = works::arm_at(hand, gun)[0];
+                    assert!(sleeve.translation.distance(port * 0.18) < 1e-6);
+                }
+            }
+            assert_eq!(shared != 0, matches!(slot, 3 | 6));
         }
     }
 }

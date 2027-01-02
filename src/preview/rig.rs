@@ -1114,9 +1114,10 @@ pub(super) fn animate(
         Transform::IDENTITY
     };
     let loading = free && slot == 1 && (0.201..0.473).contains(&fork);
-    let grip = stroke
-        .filter(|s| slot != 1 && free && s.holding())
-        .map(|s| s.grip(wp.transform));
+    let grip = stroke.and_then(|s| s.loading_hand(free, wp.transform));
+    // Keep the cable on the same brass bearing that drives the visible
+    // sleeve. This is a display attachment only, never a new collision ray.
+    let wrist_port = grip.map(|hand| works::wrist_pin(hand, wp.transform));
     let arm = if loading {
         Some(works::arm(fork, wp.transform))
     } else {
@@ -1532,7 +1533,7 @@ pub(super) fn animate(
                 )
             }
             Part::Winch(j) => {
-                if let Some(line) = f.rack.line {
+                if let Some(line) = f.rack.line.filter(|_| wrist_port.is_none()) {
                     let mut w = wrist::pose(j, line.age, calm);
                     w.translation *= 0.18;
                     w.scale *= 0.18;
@@ -1547,7 +1548,8 @@ pub(super) fn animate(
                     let face = front.extend(view.pitch).normalize_or_zero();
                     let eye = player.translation.xy().extend(view.eye_height);
                     let camera = Transform::from_translation(eye).looking_to(face, Vec3::Z);
-                    let a = camera.transform_point(wrist::port(line.age));
+                    let port = wrist_port.unwrap_or_else(|| wrist::port(line.age));
+                    let a = camera.transform_point(port);
                     let delta = line.at - a;
                     let sample = |j| {
                         let v = j as f32 / 6.;
@@ -1556,7 +1558,14 @@ pub(super) fn animate(
                     if i == 6 {
                         pose(line.at, z_along(delta), delta.length().clamp(0.11, 1.))
                     } else {
-                        emit_segment(sample(i), sample(i + 1), 0.022 + 0.002 * i as f32)
+                        // The loading hand can pass much closer to the lens
+                        // than the outstretched winch. Match its angular gauge.
+                        let width = if i == 0 && wrist_port.is_some() {
+                            (-port.z * 0.032).clamp(0.005, 0.022)
+                        } else {
+                            0.022 + 0.002 * i as f32
+                        };
+                        emit_segment(sample(i), sample(i + 1), width)
                     }
                 } else {
                     visible = false;

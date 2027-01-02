@@ -421,8 +421,11 @@ pub(super) fn arm_mesh(upper: bool) -> Geo {
 pub(super) fn arm(t: f32, gun: Transform) -> [Transform; 2] {
     arm_at(loader(t, gun), gun)
 }
+pub(super) fn wrist_pin(hand: Transform, gun: Transform) -> Vec3 {
+    gun.transform_point(hand.transform_point(PIN))
+}
 pub(super) fn arm_at(hand: Transform, gun: Transform) -> [Transform; 2] {
-    let a = gun.transform_point(hand.transform_point(PIN));
+    let a = wrist_pin(hand, gun);
     let b = Vec3::new(-0.165, -0.241, -0.128);
     let d = b - a;
     let axis = d.normalize_or(Vec3::NEG_Y);

@@ -5,7 +5,10 @@ use super::*;
 mod anchors;
 mod cadence;
 mod gait;
+#[cfg(test)]
+mod hazards;
 mod machinery;
+mod ports;
 mod sense;
 mod skirmish;
 mod support;
@@ -236,8 +239,8 @@ impl Agent {
     }
 }
 impl Fight {
-    // The thin airframes have less exposed iron than the boiler bodies.
-    // Use this for all direct fire, including the Trestle's through-shot.
+    // The hook and moving ordnance need a body, not a workshop cable.
+    // Only the weapon ray can promote a valid part to first contact.
     pub(super) fn sight(&self, i: usize, p: Vec3, dir: Vec3) -> Option<f32> {
         let r = match self.hunt.id[i] {
             2 => 1.35,
@@ -285,22 +288,22 @@ impl Fight {
                 self.centers[i].z = ground + specimens::height(id);
                 self.hp[i] = match id {
                     _ if self.route.sheet.lineup.is_some() => self.route.sheet.actors[i].health,
-                    1 => 4,
-                    2 => 3,
-                    3 => 6,
-                    4 => 4,
-                    5 => 2,
-                    6 => 3,
-                    7 => 4,
-                    8 => 5,
-                    9 => 4,
-                    10 => 6,
-                    11 => 5,
-                    12 => 7,
-                    13 => 4,
-                    14 => 5,
-                    15 => 3,
-                    16 => 10,
+                    1 => 6,
+                    2 => 7,
+                    3 => 9,
+                    4 => 7,
+                    5 => 5,
+                    6 => 6,
+                    7 => 7,
+                    8 => 8,
+                    9 => 9,
+                    10 => 8,
+                    11 => 8,
+                    12 => 10,
+                    13 => 7,
+                    14 => 9,
+                    15 => 6,
+                    16 => 12,
                     _ => 3,
                 };
             }
@@ -444,7 +447,10 @@ impl Fight {
             }
             a.order = (a.order - DT).max(0.);
             a.rest = (a.rest - DT).max(0.);
-            if id != 9 || self.sent[i] >= BEAM_TRAIL {
+            // The next trigger reads the line shown on the previous frame.
+            // Retire that line only after the player has had a chance to
+            // shoot the cable, pawl or lens. Pinned slots skip hunt_attack.
+            if self.supply.pin[i] > 0. {
                 a.ray = None;
             }
             if id == 9 {
@@ -915,6 +921,9 @@ impl Fight {
         let q = self.centers[i];
         let distance = eye.xy().distance(q.xy());
         let mut a = self.hunt.actors[i];
+        if id != 9 || self.sent[i] >= BEAM_TRAIL {
+            a.ray = None;
+        }
         let mut hit = 0;
         let exposed = trace::surface(map, q, eye).is_none();
         let age = self.sent[i];
@@ -929,6 +938,9 @@ impl Fight {
         let shots = self.shots.len();
         if matches!(id, 9..=12) {
             hit += self.machines(i, map, eye, front, &mut a);
+            if !self.active(i) {
+                return 0;
+            }
         }
         let spacing = if id == 16 { 0.25 } else { 0.32 };
         if matches!(id, 8 | 16) && a.salvo > 0 && age >= spacing * f32::from(3 - a.salvo) {
@@ -967,7 +979,14 @@ impl Fight {
         if !a.hit && exposed && self.supply.pin[i] <= 0. {
             let contact = if id == 3 {
                 let wave = (age - 0.072) * 24.;
-                age > 0.072 && wave < 19. && (distance - wave).abs() < 0.68
+                // Match the low expanding ring in the rig. The collision
+                // belongs to the feet, independent of slide or view bob.
+                let feet = crate::map::combat_eye(eye.xy(), map).unwrap_or(eye.z)
+                    - crate::EYE_OFFSET
+                    + self.flight.deck
+                    + self.flight.height;
+                let top = q.z - a.base + 0.52;
+                age > 0.072 && wave < 19. && (distance - wave).abs() < 0.68 && feet < top
             } else {
                 rush > 0.
                     && age >= STEP_IN
@@ -991,6 +1010,9 @@ impl Fight {
                 }
                 if parry {
                     self.repel(i, eye);
+                    if !self.active(i) {
+                        return 0;
+                    }
                 } else if self.dash_age <= 0.20 && (id != 3 || self.dash_age < BURST) {
                     self.pay_dodge(q);
                 } else {
@@ -1482,7 +1504,7 @@ mod tests {
         f.hunt.actors[0].memory = 2.2;
         (m, f, eye)
     }
-    fn iron(id: u8) -> (Map, Fight, Vec3) {
+    pub(super) fn iron(id: u8) -> (Map, Fight, Vec3) {
         let (m, mut f, eye) = poised(id);
         for _ in 0..34 {
             f.hunt_attack(0, &m, eye, Vec2::X);
@@ -1835,7 +1857,7 @@ mod tests {
         assert_eq!(a.rounds, 1);
     }
 
-    fn crew(id: u8) -> (Map, Fight, Vec3) {
+    pub(super) fn crew(id: u8) -> (Map, Fight, Vec3) {
         let (m, mut f) = episode::level("nightfall", 0.).unwrap();
         f.set_hunt(&m, id + 1);
         f.started = true;
@@ -1874,6 +1896,12 @@ mod tests {
                 assert_eq!(f.hull, if mode == 1 { 83 } else { 63 });
                 assert_eq!(f.supply.dodges, u32::from(mode == 2));
                 assert!(f.hunt.actors[0].hit);
+                if id == 4 && mode == 1 {
+                    assert_eq!(f.hp[0], 0);
+                    assert_eq!(f.recent_breach().unwrap().0, "BLADES PARTED");
+                    continue;
+                }
+                assert!(f.active(0));
                 let mut last = f.centers[0].x;
                 for _ in 0..24 {
                     f.hunt_move(&m, eye, Vec2::X);
@@ -1951,16 +1979,17 @@ mod tests {
         let (_m, mut f, _) = crew(14);
         f.timers[0] = 0.5;
         let q = f.centers[0];
+        let full = f.hp[0];
         f.contact[0] = q - Vec3::X;
         f.strike(0, 5.);
-        assert_eq!(f.hp[0], 5);
+        assert_eq!(f.hp[0], full);
         f.contact[0] = q + Vec3::Y;
         f.strike(0, 5.);
-        assert_eq!(f.hp[0], 4);
+        assert_eq!(f.hp[0], full - 1);
         f.sent[0] = 0.21;
         f.contact[0] = q - Vec3::X;
         f.strike(0, 5.);
-        assert_eq!(f.hp[0], 3);
+        assert_eq!(f.hp[0], full - 2);
     }
     #[test]
     fn magpie_can_take_one_payload_but_the_next_hit_drops_the_catch() {
@@ -1978,12 +2007,12 @@ mod tests {
             f.ordnance(&m, eye);
             assert!(f.rack.projectiles.is_empty());
             assert!(f.hunt.actors[0].stolen);
-            assert_eq!(f.hp[0], 3);
+            assert_eq!(f.hp[0], 6);
             f.rack.projectiles.push(ord);
             for _ in 0..5 {
                 f.ordnance(&m, eye);
             }
-            assert!(f.hp[0] < 3);
+            assert_eq!(f.hp[0], if kind == 3 { 3 } else { 4 });
             assert!(!f.hunt.actors[0].stolen);
             assert!(f.hunt.actors[0].spent);
         }
@@ -2019,7 +2048,7 @@ mod tests {
         f.sent[0] = 0.66;
         f.contact[0] = f.centers[0] - Vec2::from_angle(f.facing[0]).extend(0.);
         f.strike(0, 22.);
-        assert_eq!(f.hp[0], 8);
+        assert_eq!(f.hp[0], 12 - 2);
     }
     #[test]
     fn original_hunt_is_independent_of_monitor_rate() {

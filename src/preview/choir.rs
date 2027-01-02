@@ -435,7 +435,7 @@ impl Fight {
                     self.marks.impact(map, h.pos, point, seed);
                 }
             }
-            landed |= self.pellet_hits(hits);
+            landed |= self.impacts_from(hits, h.pos, breach::Impact::Choir);
         }
         self.landed = self.landed.saturating_add(u32::from(landed));
         self.cues.push(Cue::Choir(pair));

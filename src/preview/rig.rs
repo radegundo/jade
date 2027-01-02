@@ -5,6 +5,7 @@ use bevy::math::Mat3;
 use std::f32::consts::PI;
 
 mod spin;
+pub(super) mod weak_parts;
 
 #[derive(Component, Clone, Copy)]
 pub(super) enum Part {
@@ -307,7 +308,8 @@ pub(super) fn setup(
     });
     let mut cast = vec![Vec::new(); hunt::COUNT as usize + 1];
     for (index, group) in specimens::GROUPS.iter().enumerate() {
-        cast[group.id as usize].push((index, meshes.add(silhouette::etched(group.shape()))));
+        let row = &mut cast[group.id as usize];
+        row.push(weak_parts::Casting::bake(index, row.len(), &mut meshes));
     }
     let pressure = meshes.add(band(HONEY).mesh());
     let ember_tip = meshes.add(cinder().mesh());
@@ -432,7 +434,7 @@ pub(super) fn setup(
 }
 #[derive(Resource)]
 pub(super) struct Fragments {
-    cast: Vec<Vec<(usize, Handle<Mesh>)>>,
+    cast: Vec<Vec<weak_parts::Casting>>,
     orange: Handle<Mesh>,
     mint: Handle<Mesh>,
 }
@@ -1565,14 +1567,15 @@ pub(super) fn animate(
                 let id = f.hunt.id[i] as usize;
                 if id > 0
                     && (f.hp[i] > 0 || f.busted[i] < 0.91)
-                    && let Some((index, handle)) = colors.cast[id].get(j)
+                    && let Some(casting) = colors.cast[id].get(j)
                 {
+                    let handle = casting.handle(&f, i);
                     if let Some(mut slot) = mesh
                         && slot.0 != *handle
                     {
                         slot.0 = handle.clone();
                     }
-                    quarry_pose(&f, i, j, &specimens::GROUPS[*index], calm)
+                    quarry_pose(&f, i, j, &specimens::GROUPS[casting.index], calm)
                 } else {
                     visible = false;
                     Transform::IDENTITY

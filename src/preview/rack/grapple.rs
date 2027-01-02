@@ -32,7 +32,7 @@ impl Fight {
         aim: Vec3,
         muzzle: Vec3,
     ) -> (Vec3, Option<usize>, bool) {
-        let (mut end, hit, wall) = self.trace_round(map, eye, aim, REACH);
+        let (mut end, hit, wall) = self.trace_hull(map, eye, aim, REACH);
         let mut catch = hit.map(|(i, _)| i);
         let mut solid = catch.is_some() || wall && marks::solid_face(map, end, aim);
         if wall

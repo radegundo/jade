@@ -9,6 +9,7 @@ use bevy::{
 
 mod blade;
 mod body_contact;
+mod breach;
 mod choir;
 mod clapper;
 mod counter;
@@ -230,6 +231,7 @@ pub(super) struct Fight {
     cue_tick: [u8; 32],
     emitter: [u8; 32],
     serial: u32,
+    last_breach: Option<(u8, f32)>,
     shell_ticks: [u8; 3],
     shell_origin: [Vec3; 3],
     locked: bool,
@@ -308,6 +310,7 @@ impl Default for Fight {
             cue_tick: [0; 32],
             emitter: [0; 32],
             serial: 0,
+            last_breach: None,
             shell_ticks: [u8::MAX; 3],
             shell_origin: [Vec3::ZERO; 3],
             locked: false,
@@ -380,6 +383,9 @@ impl Fight {
         if amount == 0 {
             return;
         }
+        self.apply_wound(i, excess, amount, d < 15.);
+    }
+    fn apply_wound(&mut self, i: usize, excess: &[Vec3], amount: u8, close_kill: bool) {
         self.hp[i] = self.hp[i].saturating_sub(amount);
         self.hit = 0.13;
         self.hurt[i] = 0.;
@@ -392,7 +398,7 @@ impl Fight {
             } else {
                 self.wreck.expose(i, excess);
             }
-            if d < 15. && !self.supply.limited {
+            if close_kill && !self.supply.limited {
                 self.repair(20, self.centers[i]);
             }
         }

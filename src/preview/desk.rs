@@ -15,6 +15,15 @@ fn practice_record(t: Option<f32>) -> String {
     }
 }
 
+// Practice stores CLASSIC and HUNT / ORIGINAL before the sixteen machines.
+// Use the same one-based id as slot zero in Fight::deploy.
+fn practice_tip(quarry: u8) -> &'static str {
+    match quarry.checked_sub(1) {
+        Some(id @ 1..=hunt::COUNT) => breach::hint(id),
+        _ => "PICK ONE OF 16 MACHINES FOR A COUNTER TIP",
+    }
+}
+
 impl Draw<'_> {
     pub(super) fn desk(&mut self, book: &profile::Book, opt: &Options, silent: bool) {
         let s = &book.desk;
@@ -72,9 +81,23 @@ impl Draw<'_> {
                 self.rect(119, 77, 402, 1, EDGE);
             }
         } else {
-            self.feather(129, 48, 1.);
-            self.feather(490, 48, 1.);
-            self.centered(49, page.name(), 2, BONE);
+            let practice = page == Page::Practice;
+            let y = if practice { 36 } else { 49 };
+            self.feather(129, y - 1, 1.);
+            self.feather(490, y - 1, 1.);
+            self.centered(y, page.name(), 2, BONE);
+            if practice {
+                self.centered(
+                    62,
+                    if row == drill::ROW {
+                        "ENTER START   /   SAFE PARRY PRACTICE"
+                    } else {
+                        "1-4 GROUP   < > CREW   TAB AMMO   ENTER START"
+                    },
+                    1,
+                    MOON,
+                );
+            }
             self.rect(119, 76, 402, 1, EDGE);
         }
         if page == Page::Credits {
@@ -237,7 +260,7 @@ impl Draw<'_> {
             Some(if row == drill::ROW {
                 "RETURN THREE BOLTS   /   NO HULL DAMAGE"
             } else {
-                "1-4 GROUP   < > CREW   TAB AMMO   ENTER START"
+                practice_tip(s.quarry)
             })
         } else if page.motion_locked(row, opt.calm) {
             Some("TURN LOW MOTION OFF TO EDIT EFFECTS")
@@ -263,7 +286,10 @@ impl Draw<'_> {
                 if wide { 277 } else { 273 },
                 t,
                 1,
-                if silent && page == Page::Audio || book.prefs_error {
+                if silent && page == Page::Audio
+                    || book.prefs_error
+                    || page == Page::Practice && row != drill::ROW && s.quarry > 1
+                {
                     press::HONEY
                 } else {
                     MOON
@@ -447,6 +473,34 @@ mod tests {
                         &expected[i..i + 410 * 4],
                         "row {y}, large type {bigger}, low motion {calm}"
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn practice_shows_the_selected_machine_tip_below_all_eight_stations() {
+        assert_eq!(practice_tip(0), practice_tip(1));
+        let mut book = profile::Book::open(false);
+        book.desk.show(Page::Practice, None);
+        book.desk.row = drill::HIGH + highline::NAMES.len() - 1;
+        let mut pixels = vec![0; (W * H * 4) as usize];
+        let mut expected = pixels.clone();
+        for id in 1..=hunt::COUNT {
+            book.desk.quarry = id + 1;
+            let tip = breach::hint(id);
+            assert_eq!(practice_tip(id + 1), tip);
+            assert!(!tip.is_empty() && tip.is_ascii() && tip.len() * 8 <= 400);
+            for large in [false, true] {
+                let mut opt = Options::default();
+                opt.prefs.bigger = large;
+                Draw(&mut pixels, EDITIONS[0], large).desk(&book, &opt, false);
+                let mut sample = Draw(&mut expected, EDITIONS[0], large);
+                sample.rect(115, 265, 410, 24, BLACK);
+                sample.centered(273, tip, 1, press::HONEY);
+                for y in 265..289 {
+                    let i = ((y * W + 115) * 4) as usize;
+                    assert_eq!(&pixels[i..i + 1640], &expected[i..i + 1640], "{id} at {y}");
                 }
             }
         }

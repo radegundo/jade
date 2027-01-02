@@ -65,6 +65,28 @@ impl Fight {
         dir: Vec3,
         range: f32,
     ) -> (Vec3, Option<(usize, f32)>, bool) {
+        self.trace_machine(map, p, dir, range, true, None)
+    }
+
+    pub(super) fn trace_hull(
+        &self,
+        map: &Map,
+        p: Vec3,
+        dir: Vec3,
+        range: f32,
+    ) -> (Vec3, Option<(usize, f32)>, bool) {
+        self.trace_machine(map, p, dir, range, false, None)
+    }
+
+    fn trace_machine(
+        &self,
+        map: &Map,
+        p: Vec3,
+        dir: Vec3,
+        range: f32,
+        parts: bool,
+        muzzle: Option<Vec3>,
+    ) -> (Vec3, Option<(usize, f32)>, bool) {
         let surface = trace::surface(map, p, p + dir * range);
         let max = surface.unwrap_or(1.) * range;
         let hit = self
@@ -72,8 +94,21 @@ impl Fight {
             .iter()
             .enumerate()
             .filter(|(i, _)| self.active(*i))
-            .filter_map(|(i, _)| self.sight(i, p, dir).map(|d| (i, d)))
-            .filter(|(i, d)| *d < max && trace::body_exposed(map, p + dir * *d, self.centers[*i]))
+            .filter_map(|(i, _)| {
+                // An inset part behind a wall, a barrel obstruction or the
+                // end of the shot cannot screen a legal hit on the hull.
+                let valid =
+                    |&d: &f32| d < max && trace::body_exposed(map, p + dir * d, self.centers[i]);
+                let open = if parts {
+                    self.joint_contact(i, p, dir).filter(valid).filter(|&d| {
+                        muzzle.is_none_or(|m| trace::surface(map, m, p + dir * d).is_none())
+                    })
+                } else {
+                    None
+                };
+                open.or_else(|| self.sight(i, p, dir).filter(valid))
+                    .map(|d| (i, d))
+            })
             .min_by(|a, b| a.1.total_cmp(&b.1));
         (
             p + dir * hit.map_or(max, |(_, d)| d),
@@ -131,7 +166,7 @@ impl Fight {
             let (point, victim, wall) = if let Some(point) = barrel_block {
                 (point, None, true)
             } else {
-                let reticle = self.trace_round(map, p, ray, range);
+                let reticle = self.trace_machine(map, p, ray, range, true, Some(self.muzzle));
                 // After the barrel has cleared the lip, the actual rail can
                 // still encounter cover on its way to the reticle contact.
                 match trace::surface(map, self.muzzle, reticle.0) {
@@ -170,13 +205,23 @@ impl Fight {
                 }
             }
         }
-        if self.pellet_hits(hits) {
+        if self.impacts_from(hits, p, breach::Impact::Shot) {
             self.rack.obstructed = false;
             self.landed = self.landed.saturating_add(1);
         }
     }
 
+    #[cfg(test)]
     pub(super) fn pellet_hits(&mut self, hits: [Option<(usize, f32, Vec3, u32)>; PELLETS]) -> bool {
+        self.impacts_from(hits, Vec3::ZERO, breach::Impact::Shot)
+    }
+
+    pub(super) fn impacts_from(
+        &mut self,
+        hits: [Option<(usize, f32, Vec3, u32)>; PELLETS],
+        from: Vec3,
+        kind: breach::Impact,
+    ) -> bool {
         let landed = hits.iter().any(Option::is_some);
         // One strike per started group of three on the same machine.
         // Armour and repair range use that pellet's own contact and distance.
@@ -186,8 +231,29 @@ impl Fight {
             sites[*i][total[*i]] = *point;
             total[*i] += 1;
         }
+        // The working face may be under any one of the nine pellets.
+        // Settle one hit per target before consuming the usual groups.
+        let mut opened = [false; 3];
+        for &(i, d, point, _) in hits.iter().flatten() {
+            if !opened[i] {
+                opened[i] = self.counter_group(
+                    i,
+                    from,
+                    point,
+                    kind,
+                    d,
+                    breach::Volley {
+                        groups: total[i].div_ceil(3),
+                        sites: &sites[i][..total[i]],
+                    },
+                );
+            }
+        }
         let mut contacts = [0; 3];
         for (i, d, point, seed) in hits.into_iter().flatten() {
+            if opened[i] {
+                continue;
+            }
             contacts[i] += 1;
             if matches!(contacts[i], 1 | 4 | 7) {
                 self.contact[i] = point;

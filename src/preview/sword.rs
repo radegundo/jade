@@ -176,7 +176,17 @@ impl Fight {
             let point = at - to.normalize_or_zero() * to.length().min(0.82);
             let tangent = (side + up * if rising { 0.72 } else { -0.72 }).normalize_or_zero();
             let hp = self.hp[i];
-            self.hit_machine(i, point, eye, if to.length() < 4.9 { 4 } else { 3 });
+            let count = if to.length() < 4.9 { 4 } else { 3 };
+            if !self.counter_hit(
+                i,
+                eye,
+                point,
+                breach::Impact::Blade,
+                count,
+                eye.distance(point),
+            ) {
+                self.hit_machine(i, point, eye, count);
+            }
             if self.hp[i] < hp {
                 if let Some(hold) = &mut self.wreck.stills[i] {
                     hold.cut = if rising { 1. } else { -1. };

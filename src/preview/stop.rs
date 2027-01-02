@@ -39,7 +39,10 @@ impl Fight {
             if !self.active(i) {
                 continue;
             }
-            if let Some(d) = self.sight(i, b.pos, b.dir)
+            let open = self.joint_contact(i, b.pos, b.dir).filter(|&d| {
+                d < limit && trace::body_exposed(map, b.pos + b.dir * d, self.centers[i])
+            });
+            if let Some(d) = open.or_else(|| self.sight(i, b.pos, b.dir))
                 && d < limit
                 && trace::body_exposed(map, b.pos + b.dir * d, self.centers[i])
             {
@@ -66,7 +69,14 @@ impl Fight {
             }
             let at = b.pos + b.dir * d;
             self.rack.ring(at, b.dir, if rank == 0 { 1.6 } else { 2.3 });
-            self.hit_machine(target, at, eye, 3);
+            let kind = if b.beam {
+                breach::Impact::Beam
+            } else {
+                breach::Impact::LastStop
+            };
+            if !self.counter_hit(target, b.pos, at, kind, 3, eye.distance(at)) {
+                self.hit_machine(target, at, eye, 3);
+            }
         }
         if wall.is_some() && !contacts[1].0.is_finite() {
             self.fx

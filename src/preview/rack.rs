@@ -276,7 +276,17 @@ impl Fight {
             } else {
                 1
             };
-            self.hit_machine(i, if direct == Some(i) { at } else { to }, eye, damage);
+            let contact = if direct == Some(i) { at } else { to };
+            if !self.counter_hit(
+                i,
+                center,
+                contact,
+                breach::Impact::Rocket,
+                damage,
+                eye.distance(contact),
+            ) {
+                self.hit_machine(i, contact, eye, damage);
+            }
             landed = true;
         }
         self.landed = self.landed.saturating_add(u32::from(landed));
@@ -287,7 +297,7 @@ impl Fight {
             let mut a = self.rack.projectiles[i];
             let rocket = a.kind == 3;
             let step = a.remaining.min(if rocket { 98. * DT } else { 152. * DT });
-            let (point, victim, wall) = self.trace_round(map, a.pos, a.dir, step);
+            let (point, victim, wall) = self.trace_hull(map, a.pos, a.dir, step);
             let prev = a.pos;
             a.pos = point;
             a.age += DT;
@@ -452,7 +462,14 @@ impl Fight {
                     // A tall sentry's pupil can sit outside its forgiving body
                     // sphere. Test the live model once on an actual rifle shot.
                     let head = self.head_contact(i, eye, aim);
-                    let Some(t) = head.or_else(|| self.sight(i, eye, aim)) else {
+                    let open = self.joint_contact(i, eye, aim).filter(|&d| {
+                        let at = eye + aim * d;
+                        d < max
+                            && d <= (rail - eye).dot(aim)
+                            && trace::body_exposed(map, at, self.centers[i])
+                            && trace::surface(map, source, at).is_none()
+                    });
+                    let Some(t) = open.or(head).or_else(|| self.sight(i, eye, aim)) else {
                         continue;
                     };
                     let at = eye + t * aim;
@@ -463,7 +480,10 @@ impl Fight {
                         self.rack.obstructed = true;
                     } else {
                         let hp = self.hp[i];
-                        self.hit_machine(i, at, eye, 3);
+                        if !self.counter_hit(i, eye, at, breach::Impact::Shot, 3, eye.distance(at))
+                        {
+                            self.hit_machine(i, at, eye, 3);
+                        }
                         if head.is_some() && self.hp[i] < hp {
                             self.cues.push(Cue::Headshot);
                         }

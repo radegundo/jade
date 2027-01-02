@@ -239,7 +239,7 @@ impl Fight {
             } else {
                 RETURN_STEP
             };
-            let (at, victim, wall) = self.trace_round(map, b.pos, b.dir, step.min(left));
+            let (at, victim, wall) = self.trace_hull(map, b.pos, b.dir, step.min(left));
             if let Some((target, _)) = victim {
                 self.guard.hits = self.guard.hits.saturating_add(1);
                 if let Some(slot) = self.emitter.get_mut(self.cues.len()) {
@@ -248,7 +248,14 @@ impl Fight {
                 self.cues.push(Cue::ReturnHit);
                 self.contact[target] = at;
                 self.fx.burst(at, self.guard.caught, fx::Kind::Hit);
-                self.blows(target, eye.distance(at), 3);
+                let kind = if b.beam {
+                    breach::Impact::Beam
+                } else {
+                    breach::Impact::Note
+                };
+                if !self.counter_hit(target, b.start, at, kind, 3, eye.distance(at)) {
+                    self.blows(target, eye.distance(at), 3);
+                }
             } else if wall {
                 self.fx
                     .burst(at - b.dir * 0.05, self.guard.caught, fx::Kind::Miss);
@@ -283,10 +290,13 @@ impl Fight {
         self.dash = 0.;
         self.repair(20, contact);
         self.supply.flash(supply::Flash::Parry, 0);
-        self.supply.pin[i] = 0.58;
+        let broke = self.counter_hit(i, eye, contact, breach::Impact::Parry, 2, q.distance(eye));
+        self.supply.pin[i] = self.supply.pin[i].max(0.58);
         self.contact[i] = contact;
         self.fx.burst(contact, self.serial, fx::Kind::Hit);
-        self.blows(i, q.distance(eye), 2);
+        if !broke {
+            self.blows(i, q.distance(eye), 2);
+        }
     }
     pub(super) fn sight_signal(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
         self.guard.signal = if self.guard.cooldown <= 1 {

@@ -7,6 +7,8 @@ mod compass;
 mod desk;
 #[path = "dial.rs"]
 mod dial;
+#[path = "guide.rs"]
+mod guide;
 #[path = "optic.rs"]
 mod optic;
 #[path = "reward.rs"]
@@ -1721,8 +1723,8 @@ impl Draw<'_> {
     }
 }
 pub(super) fn paint(
-    (p, mut images): (Res<Panel>, ResMut<Assets<Image>>),
-    keys: Res<ButtonInput<KeyCode>>,
+    (p, mut images, mut focus): (Res<Panel>, ResMut<Assets<Image>>, Local<guide::Focus>),
+    (keys, map, view): (Res<ButtonInput<KeyCode>>, Res<Map>, Res<ViewInfo>),
     f: Res<Fight>,
     opt: Res<Options>,
     book: Res<profile::Book>,
@@ -1818,7 +1820,11 @@ pub(super) fn paint(
         if !f.drill {
             d.compass(&f, &player, vfx::camera_fov(&f, &opt));
         }
-        d.route(&f, &player, &opt.prefs, keys.pressed(KeyCode::F1));
+        let words = keys.pressed(KeyCode::F1);
+        d.route(&f, &player, &opt.prefs, words);
+        if !f.drill && (opt.prefs.tutorial || words) && f.hunt.id != [0; 3] {
+            focus.draw(&mut d, &f, &map, &player, &view, words);
+        }
         if !f.drill {
             let slot = sword::slot(f.weapon_slot());
             d.equipped(slot, &opt.prefs);

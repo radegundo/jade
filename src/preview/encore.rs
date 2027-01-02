@@ -155,7 +155,10 @@ impl Fight {
                 if *scored || !self.active(j) {
                     continue;
                 }
-                let Some(t) = self.sight(j, from, ray) else {
+                let open = self.joint_contact(j, from, ray).filter(|&d| {
+                    d < stop && trace::body_exposed(map, from + d * ray, self.centers[j])
+                });
+                let Some(t) = open.or_else(|| self.sight(j, from, ray)) else {
                     continue;
                 };
                 let point = from + ray * t;
@@ -163,7 +166,17 @@ impl Fight {
                     continue;
                 }
                 *scored = true;
-                self.hit_machine(j, point, eye, if lane == 0 { 4 } else { 2 });
+                let damage = if lane == 0 { 4 } else { 2 };
+                if !self.counter_hit(
+                    j,
+                    from,
+                    point,
+                    breach::Impact::Shot,
+                    damage,
+                    eye.distance(point),
+                ) {
+                    self.hit_machine(j, point, eye, damage);
+                }
                 if let Some(hold) = &mut self.wreck.stills[j] {
                     hold.core = Some(from);
                 }

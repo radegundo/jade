@@ -34,6 +34,44 @@ impl Draw<'_> {
             }
         }
     }
+
+    fn chamber(&mut self, loaded: bool) {
+        // Rim, extractor groove, case, shoulder, neck and tapered bullet.
+        // Each step is one pixel high, so the same profile traces the empty socket.
+        let x = X + 160;
+        for (u, w, half, face) in [
+            (0, 2, 5, press::HONEY),
+            (2, 1, 4, press::PATINA),
+            (3, 12, 5, press::HONEY),
+            (15, 1, 4, press::HONEY),
+            (16, 3, 3, press::HONEY),
+            (19, 1, 3, press::PATINA),
+            (20, 3, 3, MOON),
+            (23, 2, 2, MOON),
+            (25, 2, 1, MOON),
+        ] {
+            if loaded {
+                self.rect(x + u, Y - half, w, 2 * half, face);
+            } else {
+                self.rect(x + u, Y - half, w, 1, EDGE);
+                self.rect(x + u, Y + half - 1, w, 1, EDGE);
+            }
+        }
+        if loaded {
+            self.rect(x, Y - 4, 2, 1, BONE);
+            self.rect(x + 3, Y - 4, 11, 1, BONE);
+            self.rect(x + 16, Y - 2, 3, 1, BONE);
+            self.rect(x, Y + 3, 2, 2, press::BRONZE);
+            self.rect(x + 3, Y + 3, 12, 2, press::BRONZE);
+            self.rect(x + 15, Y + 3, 1, 1, press::BRONZE);
+            self.rect(x + 15, Y + 2, 4, 1, press::BRONZE);
+            self.rect(x + 20, Y + 1, 3, 2, EDGE);
+            self.rect(x + 23, Y + 1, 2, 1, EDGE);
+        } else {
+            self.rect(x, Y - 5, 1, 10, EDGE);
+        }
+    }
+
     pub(super) fn optic(&mut self, f: &Fight, opt: &Options) {
         // Sample pixel centres on both sides of the optical axis. Draw only
         // the exposed spans of each ring, leaving the glass transparent.
@@ -99,16 +137,7 @@ impl Draw<'_> {
             }
         }
         self.print(X - 181, Y - 4, "3X", 1, MOON);
-        // One brass witness per round in the three-shot magazine.
-        for k in 0..3 {
-            let x = X + 163 + k * 8;
-            self.rect(x, Y - 5, 5, 11, SHADE);
-            if k < i32::from(f.supply.mag[6]) {
-                self.rect(x + 1, Y - 6, 3, 2, BONE);
-                self.rect(x, Y - 4, 5, 8, press::SUN);
-                self.rect(x, Y + 5, 5, 1, MOON);
-            }
-        }
+        self.chamber(f.supply.mag[6] != 0);
 
         // Fine black wires above bone edges stay visible over soot and lamps.
         // Leave the centre open for hit ticks and the parry signal.
@@ -186,6 +215,58 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn trestle_shows_one_seated_round_or_its_hollow_outline_in_every_palette() {
+        let mut f = Fight::default();
+        f.rack.mounted = 6;
+        f.rack.draw = 6;
+        f.supply.braced = supply::SETTLE;
+        f.supply.limited = true;
+        f.supply.reserve[6] = 0;
+        assert!(f.scoped());
+        for palette in EDITIONS {
+            let [full, dry] = [supply::CLIP[6], 0].map(|rounds| {
+                f.supply.mag[6] = rounds;
+                let mut pixels = vec![0; (W * H * 4) as usize];
+                Draw(&mut pixels, palette, false).optic(&f, &Options::default());
+                pixels
+            });
+            // Check the rim, groove, glint, case, shoulder and point in both states.
+            for (x, y, live, empty) in [
+                (160, 0, press::HONEY, EDGE),
+                (162, 0, press::PATINA, BLACK),
+                (166, -4, BONE, BLACK),
+                (170, -5, press::HONEY, EDGE),
+                (170, 0, press::HONEY, BLACK),
+                (170, 4, press::BRONZE, EDGE),
+                (175, -4, press::HONEY, EDGE),
+                (177, -3, press::HONEY, EDGE),
+                (181, 0, MOON, BLACK),
+                (186, 0, MOON, EDGE),
+                (186, -2, BLACK, BLACK),
+            ] {
+                let i = (((Y + y) * W + X + x) * 4) as usize;
+                assert_eq!(&full[i..i + 4], palette.rgba(live), "loaded at {x},{y}");
+                assert_eq!(&dry[i..i + 4], palette.rgba(empty), "empty at {x},{y}");
+            }
+            // Changing the ammo must never change the glass or the 3X scale.
+            for (i, (a, b)) in full
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(dry.as_chunks::<4>().0)
+                .enumerate()
+            {
+                let x = i as i32 % W - X;
+                let y = i as i32 / W - Y;
+                if !(157..190).contains(&x) || !(-9..9).contains(&y) {
+                    assert_eq!(a, b);
+                }
+            }
+        }
+    }
+
     #[test]
     fn optic_leaves_live_glass_and_one_center_mark_in_every_palette() {
         let f = Fight::default();

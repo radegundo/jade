@@ -687,11 +687,8 @@ impl Fight {
         // An airborne Trestle shot is deliberately loose. Commit to the
         // centre ray when it actually passes through a lit case. Re-test
         // on this simulation tick, before debiting the only cartridge.
-        if i == 6 && self.choir.flying.iter().any(Option::is_some) {
-            self.sight_brass(map, eye, aim);
-            if self.choir.aligned != 0 {
-                self.aimed_trigger = Some(aim);
-            }
+        if i == 6 && self.brass_marks(map, eye, aim, true)[0].is_some() {
+            self.aimed_trigger = Some(aim);
         }
         self.supply.mag[i] -= cost;
         if i == 1 {

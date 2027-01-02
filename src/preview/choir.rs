@@ -124,6 +124,8 @@ pub(super) struct Hull {
     arc: f32,
     focus: Vec3,
     age: f32,
+    // Last time this particular case earned a gold tab, in combat seconds.
+    glint: Option<(f32, Vec3)>,
 }
 
 impl Hull {
@@ -134,6 +136,11 @@ impl Hull {
     fn place(&mut self, map: &Map, eye: Vec3, aim: Vec3, index: usize, scoped: bool) -> bool {
         let side = if index == 0 { 1. } else { -1. };
         let t = self.age;
+        if let Some((when, ray)) = self.glint
+            && (t - when > 6. * DT + 1e-5 || ray.dot(aim) < 0.9999)
+        {
+            self.glint = None;
+        }
         // Rebuild the arc from the *resolved* eye each tick. This includes
         // dash, haul, steps, crouch and both vertical and horizontal recoil.
         // Leave a gap between the rims even when both pass the sight.
@@ -309,6 +316,7 @@ impl Fight {
                 arc: 1.,
                 age: 0.,
                 focus,
+                glint: None,
             };
             *slot = h.place(map, eye, aim, i, false).then_some(h);
         }
@@ -321,11 +329,28 @@ impl Fight {
         aim: Vec3,
         muzzle: Vec3,
         limit: f32,
+        firing: bool,
     ) -> [(f32, usize); 2] {
         let mut order = [(f32::INFINITY, 0); 2];
         for (i, entry) in self.choir.flying.iter().enumerate() {
             let Some(h) = entry else { continue };
-            let Some(d) = catch_depth(eye, aim, h.pos, h.scale, h.arc) else {
+            // Input is sampled on the next tick. A lit rim can drop just
+            // outside the cone between seeing a tab and clicking on it.
+            // Only a shot can use this short handoff. The sight can never
+            // extend its own grace and the current depth still has to win.
+            let recent = || {
+                let (_, ray) = h.glint?;
+                let v = h.pos - eye;
+                let d = v.dot(aim);
+                let reach = (RADIUS * h.scale + d * 0.056 * h.arc).min(0.68 * h.scale);
+                let extra = (d * 0.026 * h.arc).min(0.25 * h.scale);
+                (firing
+                    && ray.dot(aim) >= 0.9999
+                    && d >= MIN_RANGE
+                    && (v - d * aim).length_squared() <= (reach + extra).powi(2))
+                .then_some(d)
+            };
+            let Some(d) = catch_depth(eye, aim, h.pos, h.scale, h.arc).or_else(recent) else {
                 continue;
             };
             if d > 0.
@@ -348,7 +373,23 @@ impl Fight {
         order
     }
     pub(super) fn sight_brass(&mut self, map: &Map, eye: Vec3, aim: Vec3) {
+        let cases = self.brass_marks(map, eye, aim, false);
         self.choir.aligned = 0;
+        for i in cases.into_iter().flatten() {
+            if let Some(h) = &mut self.choir.flying[i] {
+                h.glint = Some((h.age, aim));
+                self.choir.aligned += 1;
+            }
+        }
+    }
+
+    pub(super) fn brass_marks(
+        &self,
+        map: &Map,
+        eye: Vec3,
+        aim: Vec3,
+        firing: bool,
+    ) -> [Option<usize>; 2] {
         if !matches!(self.weapon_slot(), 0 | 6)
             || self.choir.flying.iter().all(Option::is_none)
             || self.swap_age < tool::LOCK
@@ -356,21 +397,26 @@ impl Fight {
             || self.fire > 0.
             || self.supply.mag[self.weapon_slot()] == 0
         {
-            return;
+            return [None; 2];
         }
         // The sight can clear a post while the off-centre barrel still
         // points into it. Only light up brass reachable from both places.
         let muzzle = self.origin(eye, aim, self.tip());
         if trace::surface(map, eye, muzzle).is_some() {
-            return;
+            return [None; 2];
         }
         let limit = self.trace_round(map, eye, aim, 220.).0.distance(eye);
-        let [(first, _), (second, _)] = self.hulls_in_line(map, eye, aim, muzzle, limit);
+        let [(first, a), (second, b)] = self.hulls_in_line(map, eye, aim, muzzle, limit, firing);
         if first.is_finite()
             && self.core_target(map, eye, aim, first).is_none()
             && self.return_target(map, eye, aim, first).is_none()
         {
-            self.choir.aligned = 1 + u8::from(self.weapon_slot() == 6 && second.is_finite());
+            [
+                Some(a),
+                (self.weapon_slot() == 6 && second.is_finite()).then_some(b),
+            ]
+        } else {
+            [None; 2]
         }
     }
 
@@ -383,7 +429,7 @@ impl Fight {
         }
         let pierce = self.weapon_slot() == 6;
         let limit = self.trace_round(map, eye, aim, 220.).0.distance(eye);
-        let order = self.hulls_in_line(map, eye, aim, self.muzzle, limit);
+        let order = self.hulls_in_line(map, eye, aim, self.muzzle, limit, true);
         // The near face wins across cases, returns, hot cores and cover.
         let nearest = limit.min(order[0].0);
         let core = self.core_target(map, eye, aim, nearest);
@@ -638,6 +684,66 @@ mod tests {
     }
 
     #[test]
+    fn falling_past_a_lit_pair_honours_the_click_but_never_renews_a_miss() {
+        for slot in [0, 6] {
+            for delay in [0, 2, 7] {
+                let (map, mut f) = fire(true);
+                open(&map, &mut f);
+                f.supply.cancel();
+                rack(slot, &mut f);
+                f.fire = 0.;
+                f.flight.height = 1.5;
+                let count = if slot == 6 { 2 } else { 1 };
+                // Start late, once a real weapon change could have completed.
+                for _ in 0..90 {
+                    f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+                }
+                let mut reached = false;
+                for _ in 0..80 {
+                    f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+                    f.sight_brass(&map, EYE, Vec3::X);
+                    if reached && f.choir.aligned < count {
+                        break;
+                    }
+                    reached |= f.choir.aligned == count;
+                }
+                assert!(reached && f.choir.aligned < count);
+                for _ in 0..delay {
+                    f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+                    f.sight_brass(&map, EYE, Vec3::X);
+                }
+                assert_eq!(
+                    f.brass_marks(&map, EYE, Vec3::X, true)
+                        .iter()
+                        .flatten()
+                        .count()
+                        == count as usize,
+                    delay < 7
+                );
+                if delay < 7 {
+                    let side = Vec2::from_angle(0.15).extend(0.);
+                    assert_eq!(
+                        f.brass_marks(&map, EYE, side, true),
+                        f.brass_marks(&map, EYE, side, false)
+                    );
+                    let dir = Vec2::from_angle(0.26).extend(0.);
+                    assert_eq!(f.brass_marks(&map, EYE, dir, true), [None; 2]);
+                    f.press_fire(Vec3::X);
+                    f.triggers(
+                        &map,
+                        EYE,
+                        Control {
+                            front: Vec2::X,
+                            ..default()
+                        },
+                    );
+                    assert!(f.cues.contains(&Cue::Choir(slot == 6)));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn brass_respects_a_miss_a_nearer_guard_and_the_press() {
         let (map, mut f) = fire(true);
         crossing(&map, &mut f);
@@ -693,6 +799,7 @@ mod tests {
             scale: 1.,
             arc: 1.,
             focus: brass,
+            glint: None,
             age: 0.6,
         });
         let mut blocked = 0;
@@ -742,11 +849,11 @@ mod tests {
             None
         );
         assert!(
-            f.hulls_in_line(&map, EYE, Vec3::X, EYE, 5.95)[0]
+            f.hulls_in_line(&map, EYE, Vec3::X, EYE, 5.95, true)[0]
                 .0
                 .is_infinite()
         );
-        assert_eq!(f.hulls_in_line(&map, EYE, Vec3::X, EYE, 6.1)[0].0, 6.);
+        assert_eq!(f.hulls_in_line(&map, EYE, Vec3::X, EYE, 6.1, true)[0].0, 6.);
         f.shoot(&map, EYE, Vec3::X);
         assert_eq!(f.cues.last(), Some(&Cue::Choir(false)));
     }

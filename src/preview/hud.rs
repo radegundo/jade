@@ -1163,7 +1163,7 @@ impl Draw<'_> {
                 } else {
                     format!("{} LEFT", f.left())
                 };
-                format!("{}  {}/8  {count}", s.title, run.crew + 1)
+                format!("{} {}/8 {count}", s.title, run.crew + 1)
             } else {
                 format!("{}   CREW {}/8", s.title, run.crew + 1)
             };
@@ -1202,7 +1202,11 @@ impl Draw<'_> {
             self.print(570, 14, &clock, 1, if time < 7.0 { SIGNAL } else { BONE });
         }
         let approach = gate_hint(f, player);
-        let y = if f.ready_to_leave() { 28 } else { 18 };
+        let y = if f.ready_to_leave() {
+            if f.route.run.is_some() { 36 } else { 28 }
+        } else {
+            18
+        };
         if let Some(v) = s.vent
             && v.proximity(player.translation.xy()) > 0.
         {
@@ -1282,11 +1286,11 @@ impl Draw<'_> {
         } else if !f.started && pref.tutorial && f.age > 0.38 {
             match s.ordinal() {
                 _ if f.route.run.is_some() => {
-                    self.label(18, "GOLD EDGES  /  JUMP ONTO THE ROOFS", BONE);
+                    self.label(18, "JUMP TO THE LIT EDGE", BONE);
                     self.label(
-                        35,
+                        38,
                         &format!(
-                            "{} TWICE FOR AIR STEP    {} HOOK    {} DASH",
+                            "{} TWICE TO CLIMB    {} HOOK    {} DASH",
                             pref.label(Jump),
                             pref.label(Hook),
                             pref.label(Dash)
@@ -1956,6 +1960,35 @@ mod tests {
             "TO TRAIN  /  AHEAD  /  6 M TO BEND"
         );
     }
+    #[test]
+    fn movement_hints_never_paint_over_the_station_counter() {
+        for name in highline::NAMES {
+            let (map, mut f) = episode::level(name, 0.).unwrap();
+            assert!(f.board_line(&map, None));
+            let player = Transform::from_translation(f.route.sheet.spawn.extend(0.));
+            f.age = 1.;
+            f.swap_age = 2.;
+            for big in [false, true] {
+                let draw = |tutorial| {
+                    let mut image = vec![0; (W * H * 4) as usize];
+                    let mut controls = Options::default();
+                    controls.prefs.tutorial = tutorial;
+                    let prefs = controls.prefs;
+                    Draw(&mut image, EDITIONS[0], big).route(&f, &player, &prefs, false);
+                    image
+                };
+                let base = draw(false);
+                let intro = draw(true);
+                assert!(base != intro);
+                for y in 9..31 {
+                    let start = (y * W * 4) as usize;
+                    let end = start + 198 * 4;
+                    assert!(intro[start..end] == base[start..end], "{name} row {y}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn high_line_captions_use_the_machine_and_the_current_lock() {
         let (m, mut f) = episode::level("nf_freight", 0.).unwrap();

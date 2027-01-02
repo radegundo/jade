@@ -21,6 +21,7 @@ pub(super) enum Part {
     Magazine,
     ReloadPalm,
     Charge(usize, bool),
+    FurnacePod(u8),
     ReloadLink(usize),
     #[cfg(test)]
     Jacket(f32),
@@ -136,7 +137,15 @@ pub(super) fn setup(
         Visibility::Hidden,
         gear.tool(works::palm(), &mut meshes),
     ));
-    for slot in (0..SHRIKE).filter(|&i| !matches!(i, 1 | 6)) {
+    for rounds in 0..=supply::CLIP[3] {
+        cmds.spawn((
+            ChildOf(weapon),
+            Part::FurnacePod(rounds),
+            Visibility::Hidden,
+            gear.tool(reload::furnace::cassette(rounds), &mut meshes),
+        ));
+    }
+    for slot in (0..SHRIKE).filter(|&i| !matches!(i, 1 | 3 | 6)) {
         for spent in [false, true] {
             cmds.spawn((
                 ChildOf(weapon),
@@ -564,7 +573,11 @@ pub(super) fn display_pose(f: &Fight, opt: &Options, front: Vec2) -> WeaponPose 
     }
     // Turn the grip out about the muzzle. This gives the barrel a longer
     // side plane at low resolution, but the flash stays over the live ray.
-    present_bore(&mut p.transform);
+    if f.weapon_slot() == 3 {
+        reload::furnace::frame(&mut p.transform);
+    } else {
+        present_bore(&mut p.transform);
+    }
     works::present(f, opt, &mut p);
     if let Some(stroke) = reload::Stroke::current(f, opt) {
         stroke.wrist(&mut p.transform);
@@ -1214,6 +1227,15 @@ pub(super) fn animate(
                 visible = grip.is_some();
                 grip.unwrap_or_default()
             }
+            Part::FurnacePod(rounds) => {
+                let pose = if slot == 3 {
+                    reload::furnace::cassette_pose(&f.supply, stroke, wp.transform, rounds)
+                } else {
+                    None
+                };
+                visible = pose.is_some();
+                pose.unwrap_or_default()
+            }
             Part::Charge(index, spent) => {
                 let charge = if index != slot {
                     None
@@ -1390,6 +1412,11 @@ pub(super) fn animate(
                 Quat::IDENTITY,
                 1.,
             ),
+            Part::Hand if slot == 3 => {
+                let mut held = glove;
+                held.translation += Vec3::new(0., -52., -80.);
+                held
+            }
             Part::Hand => glove,
             Part::Index(base) => {
                 visible = slot == 0;

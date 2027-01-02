@@ -33,7 +33,7 @@ pub(super) const TIPS: [Vec3; SLOTS] = [
     Vec3::new(0., 0., -241.),
     Vec3::new(0., 3., -260.),
     Vec3::new(0., 1., -313.),
-    Vec3::new(0., 4., -295.),
+    Vec3::new(0., 4., -518.),
     Vec3::new(0., 1., -280.),
     Vec3::new(0., 3., -286.),
     Vec3::new(0., 2., -678.),

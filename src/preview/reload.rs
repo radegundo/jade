@@ -3,6 +3,8 @@
 use super::{geo::*, *};
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+pub(super) mod furnace;
+
 const CHAMBER: Vec3 = Vec3::new(-17., 2., -168.);
 const AXLE: Vec3 = Vec3::new(0., 3., -188.);
 const RELEASE: f32 = 0.20;
@@ -96,19 +98,7 @@ impl Stroke {
                 [-20. * o, 23. * o - 8. * k, 26. * o - 13. * lock],
                 [0.06 * o, 0.42 * o - 0.14 * k, -1.03 * o + 0.12 * lock],
             ),
-            // Furnace. Shoulder the tube, driving the rocket into the rear cap.
-            3 => (
-                [
-                    -65. * o,
-                    28. * o - 18. * flick,
-                    -31. * o - 29. * k + 12. * lock,
-                ],
-                [
-                    -0.08 * o + 0.12 * lock,
-                    -0.53 * o + 0.17 * k,
-                    0.24 * o - 0.12 * flick,
-                ],
-            ),
+            3 => return furnace::wrist(t, u),
             // Dynamo. Pivot the forks up to catch a quarter-turn contact.
             4 => (
                 [-39. * o + 12. * k, 29. * o + 11. * draw, 41. * draw],
@@ -199,14 +189,7 @@ impl Stroke {
         match (slot, g.name) {
             (2, "feeder") => t.translation.x -= 19. * o,
             (2, "hammer" | "ratchet" | "buffer") => t.translation.z += 32. * pull - 5. * k,
-            (3, "seal") => t = pivot(Vec3::new(22., 6., 78.), Quat::from_rotation_y(1.95 * o)),
-            (3, "collar") => {
-                t = pivot(
-                    Vec3::new(0., 11., 0.),
-                    Quat::from_rotation_z(-FRAC_PI_2 * pull),
-                )
-            }
-            (3, "port" | "starboard") => t.translation.x += side * 18. * o,
+            (3, name) => return furnace::part(name, u),
             (4, "left" | "leftTip" | "right" | "rightTip") => {
                 t = pivot(
                     Vec3::new(side * 24., 0., -141.),
@@ -316,6 +299,9 @@ impl Stroke {
     /// The last few centimetres are straight along the feed axis. A spent
     /// packet peels away earlier, under gravity, with its own rotation.
     pub fn holding(self) -> bool {
+        if self.slot == 3 {
+            return (furnace::LIFT..0.93).contains(&self.u);
+        }
         (0.26..0.94).contains(&self.u)
     }
     pub fn inserting(self) -> bool {
@@ -329,7 +315,7 @@ impl Stroke {
         match self.slot {
             0 => (Vec3::new(-76., -24., 45.), Vec3::Z),
             2 => (Vec3::new(-53., -33., -123.), Vec3::NEG_X),
-            3 => (Vec3::new(0., 6., 79.), Vec3::Z),
+            3 => (furnace::SEAT, Vec3::Z),
             4 => (Vec3::new(-45., 20., -100.), Vec3::NEG_X),
             5 => (AXLE, Vec3::NEG_X),
             6 => (CHAMBER, Vec3::NEG_X),
@@ -366,13 +352,15 @@ impl Stroke {
     pub fn grip(self, gun: Transform) -> Transform {
         // Seat the thumb under the near rim. The charge can turn inside
         // the gripper without sending the elbow over the sight.
+        if self.slot == 3 {
+            return furnace::grip(self.u, gun);
+        }
         let feed = self.feed(gun);
         let back = gun.rotation.inverse();
         let palm = back * Quat::from_euler(EulerRot::XYZ, -0.15, 0.12, 0.43 + 0.16 * self.catch);
         let edge = match self.slot {
             0 => Vec3::new(-15., -14., 6.),
             2 => Vec3::new(-18., -1., 18.),
-            3 => Vec3::new(-13., -11., 5.),
             4 => Vec3::new(-17., -3., 8.),
             // Push against the near hub, clear of the tooth ring.
             5 => Vec3::new(-33., -6., 1.),
@@ -385,6 +373,9 @@ impl Stroke {
     }
 
     pub fn feed(self, gun: Transform) -> Transform {
+        if self.slot == 3 {
+            return furnace::feed(self.u, gun);
+        }
         let (seat, out) = self.socket();
         let u = self.u;
         let retreat = ease((u - 0.74) / 0.20);
@@ -448,12 +439,7 @@ pub(super) fn charge(slot: usize, spent: bool) -> Geo {
             }
             m.slab([-13., -18., 0.], [8., 11., 91.], 2., SHADE);
         }
-        3 => {
-            m.wheel([0., 0., -33.], 18., 0., 78., 8, WINE);
-            m.wheel([0., 0., -66.], 19., 0., 11., 8, band);
-            m.wheel([0., 0., 2.], 20., 0., 14., 8, BRONZE);
-            m.wheel([0., 0., 10.], 15., 6., 4., 8, bright);
-        }
+        3 => return furnace::cassette(if spent { 0 } else { supply::CLIP[3] }),
         4 => {
             m.slab([0., 0., 0.], [33., 44., 72.], 6., BLACK);
             for z in [-22., -7., 8., 23.] {

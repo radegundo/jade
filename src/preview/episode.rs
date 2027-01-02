@@ -479,7 +479,11 @@ impl Equipped {
             slot,
             rounds: f.supply.mag[slot],
             loading: f.supply.loading,
-            spent: if slot == 1 { f.choir.spent } else { 0 },
+            spent: if slot == 1 {
+                f.choir.spent | f.supply.kept_cases
+            } else {
+                0
+            },
         }
     }
 
@@ -516,6 +520,9 @@ impl Equipped {
         fresh.supply.mag[self.slot] = self.rounds;
         fresh.supply.loading = self.loading;
         fresh.choir.spent = self.spent;
+        if self.slot == 1 && self.loading > 0 {
+            fresh.supply.open_fork(&mut fresh.choir.spent);
+        }
     }
 }
 

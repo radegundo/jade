@@ -22,6 +22,11 @@ pub(super) struct Supply {
     pub limited: bool,
     pub loading: u16,
     pub seated: f32,
+    // Quick loads can cover a spent Grapnel case before R. Keep at most
+    // one per barrel. Only Choir consumes cases when the fork opens.
+    pub kept_cases: u8,
+    // Visual only. Remember which cups move even after the cases leave.
+    pub feeding: u8,
     pub reload: bool,
     pub alt: bool,
     pub alt_cool: [f32; 8],
@@ -113,6 +118,8 @@ impl Default for Supply {
             limited: false,
             loading: 0,
             seated: 0.,
+            kept_cases: 0,
+            feeding: 0,
             reload: false,
             alt: false,
             alt_cool: [0.; 8],
@@ -188,8 +195,16 @@ impl Supply {
             1. - self.loading as f32 / LOAD[slot] as f32
         }
     }
+    fn live_barrels(&self) -> u8 {
+        (1 << self.mag[1].min(CLIP[1])) - 1
+    }
+    pub(super) fn open_fork(&mut self, spent: &mut u8) {
+        *spent |= std::mem::take(&mut self.kept_cases);
+        self.feeding = (!self.live_barrels() | *spent) & 0b11;
+    }
     pub(super) fn cancel(&mut self) {
         self.loading = 0;
+        self.feeding = 0;
         self.seated = 0.;
         self.reload = false;
         self.alt = false;
@@ -411,6 +426,12 @@ impl Fight {
                 self.fx.return_energy(pos + Vec3::Z * 0.75);
             }
         }
+        // eject() clears any cases covered by an instant top-up outside
+        // the stroke. Save them first, including on a holstered gun or a
+        // cancelled stroke. The live rounds remain immediately usable.
+        if i != 1 || s.loading == 0 {
+            s.kept_cases |= self.choir.spent & s.live_barrels();
+        }
         if i == SHRIKE {
             s.cancel();
             return;
@@ -432,6 +453,7 @@ impl Fight {
                 self.cues.push(Cue::Seat);
             }
             if s.loading == 0 {
+                s.feeding = 0;
                 let n = s.refill(i);
                 s.mag[i] += n;
                 if s.limited {
@@ -442,17 +464,21 @@ impl Fight {
             }
         }
         let manual = std::mem::take(&mut s.reload);
+        let extract = i == 1 && s.kept_cases != 0;
         if (manual || s.mag[i] == 0 && (self.trigger || i == 6 && (!s.limited || s.reserve[i] > 0)))
-            && s.mag[i] < CLIP[i]
+            && (s.mag[i] < CLIP[i] || extract)
             && self.swap_age >= tool::LOCK
             && s.loading == 0
         {
-            if s.limited && s.reserve[i] == 0 {
+            if s.limited && s.reserve[i] == 0 && !extract {
                 if s.flash != Flash::Empty || s.age >= 0.34 {
                     self.cues.push(Cue::Dry);
                     s.flash(Flash::Empty, 0);
                 }
             } else {
+                if i == 1 {
+                    s.open_fork(&mut self.choir.spent);
+                }
                 s.loading = LOAD[i];
                 s.seated = 0.;
                 s.fan = &[];
@@ -509,6 +535,114 @@ mod tests {
         f.started = true;
         f.timers = [100.; 3];
         (m, f, SPAWN)
+    }
+    const EYE: Vec3 = Vec3::new(50., 50., 1.6);
+    fn fired_grapnel(both: bool) -> (Map, Fight) {
+        let (map, mut f, _) = run();
+        f.rack.mounted = 1;
+        f.rack.draw = 1;
+        f.burst = true;
+        f.want = true;
+        f.swap_age = 1.;
+        f.supply.limited = true;
+        f.supply.reserve[1] = 0;
+        f.supply.crates.fill(None);
+        f.trigger = true;
+        f.supply.alt = both;
+        f.triggers(&map, EYE, player());
+        f.trigger = false;
+        assert_eq!(f.choir.spent, if both { 3 } else { 2 });
+        (map, f)
+    }
+    fn fork_steps(map: &Map, f: &mut Fight, ticks: u16) {
+        for _ in 0..ticks {
+            f.supplies(map, EYE);
+            f.eject(map, EYE, Vec3::X, Vec2::ZERO);
+        }
+    }
+    #[test]
+    fn a_checkpoint_keeps_the_paid_pair_only_until_release() {
+        for elapsed in [0, 20, 50] {
+            let (map, mut f) = fired_grapnel(true);
+            f.supply.crates[0] = Some(EYE.with_z(0.));
+            fork_steps(&map, &mut f, 2);
+            if elapsed > 0 {
+                f.supply.reload = true;
+                fork_steps(&map, &mut f, elapsed);
+            }
+            let bytes = serde_json::to_vec(&episode::Equipped::capture(&f)).unwrap();
+            let state: episode::Equipped = serde_json::from_slice(&bytes).unwrap();
+            assert!(state.valid());
+            let mut next = Fight::default();
+            state.equip(&mut next);
+            assert_eq!(next.supply.loading, f.supply.loading);
+            next.supply.reload = elapsed == 0;
+            fork_steps(&map, &mut next, LOAD[1] + 1);
+            assert_eq!(
+                next.choir.flying.each_ref().map(Option::is_some),
+                [elapsed < 50; 2]
+            );
+            assert_eq!((next.supply.loading, next.supply.mag[1]), (0, 2));
+        }
+    }
+    #[test]
+    fn quick_loads_keep_only_the_fired_barrels_for_one_extraction() {
+        for (both, dodge, delay) in [
+            (true, false, 0),
+            (true, false, 2),
+            (false, false, 2),
+            (false, true, 2),
+            (true, true, 2),
+        ] {
+            let (map, mut f) = fired_grapnel(both);
+            if dodge {
+                f.pay_dodge(EYE);
+            } else {
+                f.supply.crates[0] = Some(EYE.with_z(0.));
+            }
+            fork_steps(&map, &mut f, delay);
+            f.supply.reload = true;
+            fork_steps(&map, &mut f, 1);
+            let ammo = (if dodge && both { 1 } else { 2 }, if dodge { 0 } else { 2 });
+            assert_eq!(f.supply.loading, LOAD[1]);
+            assert_eq!((f.supply.mag[1], f.supply.reserve[1]), ammo);
+            fork_steps(&map, &mut f, LOAD[1]);
+            assert_eq!(f.choir.flying.each_ref().map(Option::is_some), [both, true]);
+            assert_eq!((f.supply.mag[1], f.supply.reserve[1]), ammo);
+            fork_steps(&map, &mut f, 210);
+            f.supply.reload = true;
+            fork_steps(&map, &mut f, 50);
+            assert_eq!(f.supply.loading, 0);
+            assert!(f.choir.flying.iter().all(Option::is_none));
+        }
+    }
+    #[test]
+    fn a_crate_still_allows_immediate_fire_and_cancel_does_not_duplicate_cases() {
+        let (map, mut f) = fired_grapnel(false);
+        f.supply.crates[0] = Some(EYE.with_z(0.));
+        fork_steps(&map, &mut f, 1);
+        f.fire = 0.;
+        f.trigger = true;
+        f.triggers(&map, EYE, player());
+        f.trigger = false;
+        assert_eq!((f.serial, f.supply.mag[1]), (2, 1));
+        f.supply.reload = true;
+        fork_steps(&map, &mut f, 20);
+        f.supply.cancel();
+        fork_steps(&map, &mut f, 1);
+        assert!(f.choir.flying.iter().all(Option::is_none));
+        f.supply.reload = true;
+        fork_steps(&map, &mut f, 50);
+        assert_eq!(
+            f.choir.flying.each_ref().map(Option::is_some),
+            [false, true]
+        );
+        f.supply.cancel();
+        fork_steps(&map, &mut f, 210);
+        f.supply.reload = true;
+        fork_steps(&map, &mut f, LOAD[1] + 1);
+        assert!(f.choir.flying.iter().all(Option::is_none));
+        assert_eq!((f.supply.mag[1], f.supply.reserve[1]), (2, 1));
     }
     #[test]
     fn kestrel_only_sounds_a_catch_and_opening_if_the_turn_reaches_them() {

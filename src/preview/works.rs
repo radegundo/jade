@@ -280,7 +280,10 @@ pub(super) fn chamber(
     gun: Transform,
 ) -> Option<Transform> {
     let index = u8::from(side < 0.);
-    if index < s.mag[1] {
+    // A pickup changes the usable ammo immediately. During a moving
+    // stroke only the untouched barrel keeps its live round on the fork.
+    let feeding = t > 0. && s.feeding & (1 << index) != 0;
+    if index < s.mag[1] && !feeding {
         return (!spent).then(|| seat(side, t));
     }
     if t < 0.225 {
@@ -442,6 +445,48 @@ pub(super) fn arm_at(hand: Transform, gun: Transform) -> [Transform; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_mid_stroke_top_up_keeps_each_spent_case_then_feeds_its_replacement() {
+        for both in [false, true] {
+            let (map, mut f) = episode::level("nightfall", 0.).unwrap();
+            let eye = Vec3::new(50., 50., 1.6);
+            f.burst = true;
+            f.rack.mounted = 1;
+            f.supply.mag[1] = u8::from(!both);
+            f.choir.spent = if both { 3 } else { 2 };
+            f.supply.reload = true;
+            f.supplies(&map, eye);
+            f.supply.crates[0] = Some(eye.with_z(0.));
+            for _ in 0..supply::LOAD[1] {
+                f.supplies(&map, eye);
+                f.eject(&map, eye, Vec3::X, Vec2::ZERO);
+                assert_eq!(f.supply.mag[1], 2);
+                let t = reload::Stroke::current(&f, &Options::default()).map_or(0., |s| s.fork());
+                for side in [1., -1.] {
+                    let gun = Transform::IDENTITY;
+                    let moves = both || side < 0.;
+                    let spent = moves && t > 0. && t < 0.225;
+                    assert_eq!(f.choir.seated(side), spent);
+                    if spent {
+                        assert_eq!(chamber(&f.supply, side, true, t, gun), Some(seat(side, t)));
+                    }
+                    let live = if spent {
+                        None
+                    } else if moves {
+                        shell(side, false, t, gun)
+                    } else {
+                        Some(seat(side, t))
+                    };
+                    assert_eq!(chamber(&f.supply, side, false, t, gun), live);
+                    // Idle and Calm never draw the open action.
+                    assert_eq!(
+                        chamber(&f.supply, side, false, 0., gun),
+                        Some(seat(side, 0.))
+                    );
+                }
+            }
+        }
+    }
     #[test]
     fn grapnel_keeps_live_shells_and_only_feeds_the_ones_we_have() {
         let gun = Transform::IDENTITY;

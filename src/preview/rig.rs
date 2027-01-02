@@ -5,6 +5,7 @@ use bevy::math::Mat3;
 use std::f32::consts::PI;
 
 mod spin;
+mod torch;
 pub(super) mod weak_parts;
 
 #[derive(Component, Clone, Copy)]
@@ -67,6 +68,7 @@ pub(super) enum Part {
     Stanchion(usize),
     Brace(usize),
     Lance(usize, usize),
+    Torch(usize, usize),
     Reticle(usize),
     Mortar(usize),
     Cinder(usize, usize),
@@ -316,6 +318,7 @@ pub(super) fn setup(
     let mut hot = Geo::default();
     hot.slab([0., 0., 0.], [1., 1., 1.], 0., SIGNAL);
     let stripe = meshes.add(hot.mesh());
+    let torch = torch::shapes().map(|g| meshes.add(g.mesh()));
     let aperture = meshes.add(aperture().mesh());
     for (i, coat) in coats.0.iter().enumerate() {
         let enamel = |id| (Mesh3d(id), MeshMaterial3d(coat.clone()));
@@ -347,6 +350,9 @@ pub(super) fn setup(
             opaque(ember_tip.clone()),
             Visibility::Hidden,
         ));
+        for (j, shape) in torch.iter().enumerate() {
+            cmds.spawn((Part::Torch(i, j), opaque(shape.clone()), Visibility::Hidden));
+        }
         for j in 0..8 {
             cmds.spawn((
                 Part::Lance(i, j),
@@ -1088,7 +1094,7 @@ pub(super) fn animate(
     f: Res<Fight>,
     opt: Res<Options>,
     colors: Res<Fragments>,
-    view: Res<ViewInfo>,
+    (view, map): (Res<ViewInfo>, Option<Res<Map>>),
     player: Single<&Transform, With<Player>>,
     mut pieces: Query<
         (&Part, &mut Visibility, &mut Transform, Option<&mut Mesh3d>),
@@ -1126,6 +1132,8 @@ pub(super) fn animate(
     let scoped = f.scoped();
     let eye = player.translation.xy().extend(view.eye_height);
     let near = |i: usize| eye.distance_squared(f.centers[i]) < 2.6 * 2.6;
+    let torches =
+        std::array::from_fn::<_, 3, _>(|i| torch::sample(&f, i, map.as_deref(), eye, calm));
     for (&part, mut v, mut t, mesh) in &mut pieces {
         let mut visible = match part {
             Part::Rail(_) | Part::Dial | Part::Breech | Part::Housing => f.weapon_slot() == 0,
@@ -1634,10 +1642,13 @@ pub(super) fn animate(
                     radius.max(0.01),
                 )
             }
+            Part::Torch(i, j) => {
+                visible = torches[i][j].is_some();
+                torches[i][j].unwrap_or(Transform::IDENTITY)
+            }
             Part::Sight(i) | Part::Lance(i, _) => {
                 let a = f.hunt.actors[i];
                 let id = f.hunt.id[i];
-                let jet = id == 10 && f.sent[i] < 0.63;
                 let beam = id == 9 && f.attack_age(i).is_some();
                 let heat = 1. - sat(f.sent[i] / hunt::BEAM_TRAIL);
                 let [q, mut end] = a.ray.unwrap_or([Vec3::ZERO, Vec3::X]);
@@ -1651,26 +1662,18 @@ pub(super) fn animate(
                 {
                     end = q + axis * (near - 1.42).max(0.);
                 }
-                visible = id != 13
+                visible = !matches!(id, 10 | 13)
                     && f.active(i)
                     && !f.ended()
                     && a.ray.is_some()
                     && end.distance(q) > 0.26;
                 if let Part::Lance(_, j) = part {
-                    visible &= jet || beam && !calm;
-                    let shift = if calm { 0.4 } else { (f.sent[i] * 6.).fract() };
+                    visible &= beam && !calm;
+                    let shift = (f.sent[i] * 6.).fract();
                     let t = (j as f32 + shift) / 8.;
-                    let blade = if j % 2 == 0 { 1. } else { -1. };
-                    let spread = axis.xy().perp().extend(blade * 0.68);
-                    // A straight line of embers cuts across the painted
-                    // lane on release. The Welder plume keeps its wider fan.
-                    let (p, scale) = if beam {
-                        (q.lerp(end, t), 0.32 + heat * 0.75)
-                    } else {
-                        (q.lerp(end, t) + spread * blade * t * 0.48, 0.38 + 0.89 * t)
-                    };
+                    let p = q.lerp(end, t);
                     visible &= p.distance_squared(eye) > 1.;
-                    pose(p, z_along(axis), scale)
+                    pose(p, z_along(axis), 0.32 + heat * 0.75)
                 } else {
                     let width = if beam {
                         if calm {
@@ -1680,8 +1683,6 @@ pub(super) fn animate(
                         }
                     } else if id == 9 && a.locked {
                         0.075
-                    } else if jet {
-                        0.21
                     } else if id == 11 && f.sent[i] < 0.33 {
                         0.095
                     } else if a.locked {

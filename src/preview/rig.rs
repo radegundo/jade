@@ -1853,6 +1853,21 @@ pub(super) fn animate(
                 1.,
             ),
         };
+        // An impact print uses the visible facets of the defeated machine.
+        // Leave the walls and other actors in the depth buffer. The print
+        // draws each player tracer itself, in contact order. A foreground
+        // muzzle flash would punch a second hole in that silhouette.
+        if !calm
+            && opt.prefs.flashes
+            && f.wreck.lead.is_some_and(|i| f.wreck.held(i))
+            && (matches!(
+                part,
+                Part::Flash | Part::BurstRay(_) | Part::Beam | Part::Trail(_)
+            ) || matches!(part, Part::Ring(i) if f.wreck.held(i))
+                || matches!(part, Part::Shard(i) if f.fx.row[i].kind == fx::Kind::Hit))
+        {
+            visible = false;
+        }
         // Hide camera-mounted roots only. World tracers and threats stay live.
         if scoped
             && matches!(

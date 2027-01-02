@@ -7,7 +7,7 @@ struct Plate {
     night: array<vec4<f32>,24>,
     border: vec4<f32>,
 #ifdef JADE_CONTOUR
-    wreck: array<vec4<f32>,10>,
+    wreck: array<vec4<f32>,11>,
 #endif
 }
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -278,99 +278,169 @@ fn margin(c:vec3<f32>,cell:vec2<u32>,extent:vec2<u32>)->vec3<f32>{
 
 
 #ifdef JADE_CONTOUR
-// A hot plate and its holes. The mesh ID comes from the depth-tested scene.
-// Project the actual contacts once and register each strike on its own beat.
-fn overprint(frame:vec4<f32>, p:vec2<i32>, step:i32, size:vec2<i32>, cell:vec2<u32>) -> vec3<f32> {
-    let v=plate.wreck[0];
-    let film=(vec2<f32>(p)-vec2<f32>(size)*0.5)*vec2<f32>(1.0,-1.0)/f32(size.y);
-    let centre=plate.wreck[1].xy;
-    let r=rank(cell);
-    let dist=length((film-centre)*vec2<f32>(0.84,1.14));
-    let tone=u32(clamp(20.3-3.1*dist+0.67*(r-0.5),16.0,20.0));
+// A red sun punched into a scarlet field. Long, uneven teeth converge on the
+// casting as it takes the hits. All variation is pinned to angular sectors,
+// never re-seeded. A single tightening motion, with no second exposure.
+fn sunburst(q:vec2<f32>, age:f32, r:f32)->vec3<f32> {
+    let d=length(q);
+    let load=smoothstep(0.0,0.93,age);
+    let radius=43.0-10.0*load;
+    if d<radius {return plate.night[21u].rgb;}
+    let lane=atan2(q.y,q.x)*8.91268;
+    let seed=tooth(floor(lane)+17.5);
+    let chip=tooth(floor(lane)+62.8);
+    let line=fract(lane)-0.25-0.46*seed;
+    let point=radius+5.0+seed*48.0-14.0*load;
+    let bevel=0.19*(d-point)/max(d,1.0);
+    let tone=u32(clamp(20.9-d*0.017+0.65*(r-0.5),18.0,20.0));
     var ink=plate.night[tone].rgb;
-    if abs(frame.a-v.x)<1.25 {
-        let off=vec2<i32>(step,0);
-        let edge=array<vec2<i32>,4>(off,-off,off.yx,-off.yx);
-        var rim=false;
-        for(var i=0u;i<4u;i++) {
-            let neighbor=textureLoad(source,clamp(p+edge[i],vec2<i32>(0),size-1),0);
-            rim=rim || abs(neighbor.a-v.x)>1.5;
-        }
-        let hot=max(frame.r,frame.g);
-        // Keep facets of the machine in near-black with a bone outline.
-        ink=plate.night[select(0u,16u,hot>0.22+0.22*r)].rgb;
-        if hot>1.3 {ink=plate.night[13u].rgb;}
-        if rim {ink=plate.night[15u].rgb;}
+    if abs(line)<bevel*(0.62+chip) {
+        ink=plate.night[select(17u,16u,chip>0.63)].rgb;
     }
+    if d>point+16.0 && abs(line+bevel+0.09)<0.035 {
+        ink=plate.night[select(21u,14u,chip>0.85)].rgb;
+    }
+    if d<radius+2.0 {ink=plate.night[18u].rgb;}
+    if abs(d-radius-4.5)<0.72 && chip>0.46 {ink=plate.night[22u].rgb;}
+    return ink;
+}
+
+// One registered, nearest-neighbour enlargement of the actual HDR mask.
+// A slash opens the two severed halves along its normal as the tip exits.
+// Sample just the surviving, depth-tested metal. The paper never stretches.
+fn casting(film:vec2<f32>, cut:vec2<f32>, pixel_step:i32, size:vec2<i32>, r:f32)->vec3<f32> {
+    let v=plate.wreck[0];
+    let crop=plate.wreck[10];
+    let q=film-crop.xy*crop.w;
+    let field=sunburst(q*180.0,v.y,r);
+    let at=(q-cut)/crop.z+crop.xy;
+    let sample_pos=vec2<f32>(size)*0.5+at*vec2<f32>(1.0,-1.0)*f32(size.y);
+    if any(sample_pos<vec2<f32>(0.0)) || any(sample_pos>=vec2<f32>(size)) {return field;}
+    let p=vec2<i32>(sample_pos);
+    let frame=textureLoad(source,p,0);
+    if abs(frame.a-v.x)>1.25 {return field;}
+    let off=vec2<i32>(max(1,i32(round(f32(pixel_step)/crop.z))),0);
+    let edge=array<vec2<i32>,4>(off,-off,off.yx,-off.yx);
+    for(var i=0u;i<4u;i++) {
+        let neighbor=textureLoad(source,clamp(p+edge[i],vec2<i32>(0),size-1),0);
+        if abs(neighbor.a-v.x)>1.5 {return plate.night[23u].rgb;}
+    }
+    let hot=max(frame.r,frame.g);
+    if hot>1.3 {return plate.night[22u].rgb;}
+    return plate.night[select(0u,16u,hot>0.22+0.22*r)].rgb;
+}
+
+fn enlarged(site:vec2<f32>)->vec2<f32> {
+    let crop=plate.wreck[10];
+    return crop.xy*crop.w+(site-crop.xy)*crop.z;
+}
+
+fn overprint(film:vec2<f32>, pixel_step:i32, size:vec2<i32>, cell:vec2<u32>)->vec3<f32> {
+    let v=plate.wreck[0];
+    let centre=enlarged(plate.wreck[1].xy);
+    let r=rank(cell);
     let cut=plate.wreck[1].z;
     if cut!=0.0 {
-        // Carry the cut through the frozen outline in its actual direction.
         let axis=normalize(vec2<f32>(1.0,0.72))*cut;
-        let delta=(film-centre)*180.0;
-        let along=dot(delta,axis);
-        let across=dot(delta,vec2<f32>(-axis.y,axis.x));
-        let reach=125.0*smoothstep(0.0,0.65,v.y)-22.0;
-        let width=(1.0-smoothstep(35.0,110.0,abs(along)))*(2.2-1.6*v.y);
-        if along<reach && abs(across)<width {
-            ink=plate.night[select(0u,23u,along>reach-34.0 || v.y<0.44)].rgb;
-        } else if along<reach && abs(across+2.7)<width*0.39 {
+        let normal=vec2<f32>(-axis.y,axis.x);
+        let edge=align((film-centre)*180.0,axis);
+        let reach=176.0*smoothstep(0.0,0.68,v.y)-56.0;
+        let gap=smoothstep(0.47,1.0,v.y)*5.5;
+        let offset=normal*sign(edge.y)*gap/180.0;
+        var ink=casting(film,offset,pixel_step,size,r);
+        let width=(1.0-smoothstep(43.0,123.0,abs(edge.x)))*(3.1-1.6*v.y);
+        if abs(edge.y)<gap {ink=plate.night[21u].rgb;}
+        if edge.x<reach && abs(edge.y)<width {
+            ink=plate.night[select(0u,23u,edge.x>reach-48.0 || v.y<0.47)].rgb;
+        } else if edge.x<reach && abs(abs(edge.y)-gap-2.7)<width*0.48 {
             ink=plate.night[22u].rgb;
-        } else if abs(along-reach)<0.72 && abs(across)<7.0*width {
+        } else if abs(edge.x-reach)<1.45 && abs(edge.y)<7.0*width {
             ink=plate.night[15u].rgb;
         }
         return ink;
     }
+
+    var ink=casting(film,vec2<f32>(0.0),pixel_step,size,r);
     let from_core=plate.wreck[1].w>0.0;
+    let origin=select(vec2<f32>(0.40,-0.57),enlarged(plate.wreck[2].xy),from_core);
     if from_core {
-        let origin=plate.wreck[2].xy;
         let here=(film-origin)*180.0;
-        let age=v.y;
         for(var lane=0u;lane<12u;lane++) {
             let pair=plate.wreck[3u+lane/2u];
-            let end=select(pair.xy,pair.zw,(lane&1u)!=0u)*180.0;
+            let end=select(pair.xy,pair.zw,(lane&1u)!=0u)*(plate.wreck[10].z*180.0);
             let run=length(end);
             let dir=end/max(run,0.001);
-            let along=dot(here,dir);
-            let crosshair=abs(dot(here,vec2<f32>(dir.y,-dir.x)));
-            let head=min(run,age*260.0);
+            let line=align(here,dir);
+            let head=min(run,v.y*max(260.0,3.4*length(centre-origin)*180.0));
             let width=select(0.65,1.34,lane==0u);
-            if along>=0.0 && along<head && crosshair<width*(1.0-along/(run+12.0)) {
-                ink=plate.night[select(17u,14u,along>head-27.0 && age<0.7)].rgb;
+            if line.x>=0.0 && line.x<head && abs(line.y)<width*(1.0-line.x/(run+12.0)) {
+                ink=plate.night[select(17u,14u,line.x>head-27.0 && v.y<0.7)].rgb;
             }
         }
         let radius=length(here);
-        if abs(radius-(3.0+age*18.0))<0.85 && age<0.75 {ink=plate.night[22u].rgb;}
-        if radius<4.0*(1.0-age) {ink=plate.night[23u].rgb;}
+        if abs(radius-(3.0+v.y*18.0))<0.85 && v.y<0.75 {ink=plate.night[22u].rgb;}
+        if radius<4.0*(1.0-v.y) {ink=plate.night[23u].rgb;}
     }
+
     let count=u32(v.z);
-    for(var j=0u; j<count; j++) {
+    for(var j=0u;j<count;j++) {
         // Nine pellets fit nine separate 60 Hz beats after the first frame.
-        let direct=select(0.055,0.29,from_core);
+        // Leave the cooled holes in the metal as each new point catches fire.
+        let direct=select(0.13,0.29,from_core);
         let start=select((1.0+f32(j))/(1.0+v.z),direct,count==1u);
         let t=v.y-start;
         if t<0.0 {break;}
-        let hit=plate.wreck[1u+j].xy;
+        let hit=enlarged(plate.wreck[1u+j].xy);
         let delta=(film-hit)*180.0;
-        // Narrow streak from the muzzle side, then a short split and rivet.
-        let origin=select(vec2<f32>(0.40,-0.57),plate.wreck[2].xy,from_core);
         let ray=(origin-hit)/max(length(origin-hit),0.001);
-        let along=dot(delta,ray);
-        let across=abs(dot(delta,vec2<f32>(-ray.y,ray.x)));
-        let heat=1.0-smoothstep(0.0,0.28,t);
-        let reach=select((23.0+94.0*heat)*(1.0+0.12*f32(j%3u)),max(1.0,length(origin-hit)*180.0),from_core);
-        if along > -5.0*heat && along<reach && across<(1.0-along/reach)*(0.47+0.86*heat) {
+        let line=align(delta,ray);
+        let heat=1.0-smoothstep(0.0,select(0.22,0.52,count==1u),t);
+        let reach=select((22.0+106.0*heat)*(1.0+0.12*f32(j%3u)),max(1.0,length(origin-hit)*180.0),from_core);
+        if line.x > -6.0*heat && line.x<reach && abs(line.y)<(1.0-line.x/reach)*(0.47+1.23*heat) {
             ink=plate.night[select(17u,14u,heat>0.42)].rgb;
         }
-        let size1=select(1.0,1.76,count==1u);
-        let q=delta/size1;
+        let q=delta/select(1.0,1.82,count==1u);
         let d=length(q);
         let arm=min(abs(q.x*0.66-q.y),abs(q.y*0.66+q.x));
-        if d<2.1+heat || (arm<0.57 && d<2.0+6.0*heat) {
-            ink=plate.night[select(0u,22u,heat>0.23)].rgb;
+        if d<3.0+1.6*heat {ink=plate.night[0u].rgb;}
+        if abs(d-2.0)<0.63 || (heat>0.0 && arm<0.95*heat && d<2.0+9.0*heat) {
+            ink=plate.night[22u].rgb;
         }
-        if d<1.26 || (heat>0.4 && arm<0.48 && d<3.6) {ink=plate.night[23u].rgb;}
+        if d<2.8*heat || (arm<0.56*heat && d<5.4) {ink=plate.night[23u].rgb;}
+        if count==1u && t<0.58 && abs(d-(4.0+27.0*t))<0.65 && r>t {ink=plate.night[14u].rgb;}
     }
     return ink;
+}
+
+// On the actual break tick the camera is live again. Tear out a broken rim,
+// tapering slivers and dark brass chips. Leave the hot core and sight clear.
+fn scatter(shot:vec3<f32>,film:vec2<f32>)->vec3<f32> {
+    let crop=plate.wreck[10];
+    let q=(film-crop.xy)*(180.0/crop.z);
+    let d=length(q);
+    if d<6.0 || d>80.0 {return shot;}
+    let age=plate.wreck[0].y;
+    let outflow=age*(2.0-age);
+    let lane=atan2(q.y,q.x)*5.09296;
+    let seed=tooth(floor(lane)+48.0);
+    let chip=tooth(floor(lane)+11.0);
+    let spur=fract(lane)-0.24-0.51*seed;
+    let front=7.0+outflow*(25.0+41.0*chip);
+    let behind=front-d;
+    let heat=1.0-age;
+    let wave=d-(8.0+outflow*34.0);
+    if abs(wave)<2.7*heat && seed>age*0.87 {
+        return plate.night[select(20u,15u,wave>0.0 && age<0.39)].rgb;
+    }
+    let span=heat*(13.0+seed*22.0);
+    if behind>0.0 && behind<span && abs(spur)<0.22*heat*(1.0-behind/span) {
+        return plate.night[select(21u,23u,behind<span*0.45 && age<0.55)].rgb;
+    }
+    let chip_edge=abs(behind+5.0+spur*6.0)+abs(spur)*12.0;
+    if chip_edge<5.0*heat {
+        return plate.night[select(0u,22u,chip_edge>3.5*heat)].rgb;
+    }
+    return shot;
 }
 
 // Read one logical pixel to either side. Trace inside the depth-tested mask,
@@ -409,8 +479,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let centre=min(cell*stride+stride/2u,size-1u);
     let frame=textureLoad(source,vec2<i32>(centre),0);
 #ifdef JADE_CONTOUR
+    let film=(vec2<f32>(centre)-vec2<f32>(size)*0.5)*vec2<f32>(1.0,-1.0)/f32(size.y);
     if plate.wreck[0].w>0.0 {
-        return vec4<f32>(overprint(frame,vec2<i32>(centre),i32(stride),vec2<i32>(size),cell), min(1.0,frame.a));
+        return vec4<f32>(overprint(film,i32(stride),vec2<i32>(size),cell),min(1.0,frame.a));
     }
 #endif
     var c=frame.rgb;
@@ -430,6 +501,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         c=strike(c,screen,cell<<vec2<u32>(u32(night)));
     }
 #ifdef JADE_CONTOUR
+    if plate.wreck[0].x>0.0 {c=scatter(c,film);}
     return vec4<f32>(c,min(1.0,frame.a));
 #else
     return vec4<f32>(c,frame.a);

@@ -102,7 +102,7 @@ pub(super) struct Plate {
     night: [Vec4; 24],
     border: Vec4,
     #[cfg(feature = "preview")]
-    wreck: [Vec4; 10],
+    wreck: [Vec4; 11],
 }
 
 pub(super) fn camera() -> impl Bundle {
@@ -114,7 +114,7 @@ pub(super) fn camera() -> impl Bundle {
             night: night_inks(),
             border: Vec4::ZERO,
             #[cfg(feature = "preview")]
-            wreck: [Vec4::ZERO; 10],
+            wreck: [Vec4::ZERO; 11],
         },
         Bloom {
             intensity: 0.,
@@ -190,7 +190,12 @@ pub(super) fn expose(
     #[cfg(feature = "preview")]
     {
         let lens = Vec2::new(scale, window.width() / window.height().max(1.));
-        let allow = active && !opt.calm && opt.prefs.flashes && state.kind() < 4.;
+        let allow = active
+            && !book.wheel.active()
+            && f.route.travel_to.is_none()
+            && !opt.calm
+            && opt.prefs.flashes
+            && state.kind() < 4.;
         plate.wreck = hold.frame(&f, allow, cam, lens);
         if plate.wreck[0].w > 0. {
             plate.contact.w = plate.wreck[0].w;

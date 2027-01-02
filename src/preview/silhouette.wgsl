@@ -87,14 +87,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let index = i32(in.uv.x * f32(textureDimensions(plate).x));
     let base = textureLoad(plate, vec2<i32>(index, 0), 0).rgb;
     let lip = chipped(in.world_position.xyz, in.position.xy);
+    // A held shell can be chipped by a point-blank pass before it bursts.
+    // Keep only its surviving, depth-tested fragments in the cut. Unowned
+    // scrap still resolves to 1 after the casting actually breaks.
+    let owner = max(mark.owner.x, 1.0);
     if mark.tear.w > 0.0 {
         // Expose worn iron and a sliver of paper along the surviving edge.
         let fibre = mix(pigment(5), pigment(11), 0.32);
-        return vec4<f32>(mix(base, fibre, 0.78 * lip), 1.0);
+        return vec4<f32>(mix(base, fibre, 0.78 * lip), owner);
     }
     // This opaque pass runs after depth testing. Scraps, sleeping actors,
     // scenery and discarded pixels never carry the live marker.
-    let owner = max(mark.owner.x, 1.0);
     if mark.edge.x <= 0.0 || in.uv_b.y <= 0.0 || index > 5 {
         return vec4<f32>(base, owner);
     }

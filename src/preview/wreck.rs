@@ -98,107 +98,179 @@ impl Fight {
     }
 }
 
-// Keep mark coordinates and the captured colour attachment on the same camera.
-// A hard turn, a dash, a new shot, danger or a settings change ends the hold.
+// A single registered crop of the depth-tested image. Never change the camera,
+// aim, view model or HUD. Coordinates are in screen heights, with positive Y up.
+const MAX_HOLD: f32 = 0.19;
+const AFTERGLOW: f32 = 0.145;
+const FRAME: usize = 10;
+type Print = [Vec4; FRAME + 1];
+
+fn project(at: Vec3, cam: &Transform, lens: Vec2) -> Option<Vec3> {
+    let p = cam.rotation.inverse() * (at - cam.translation);
+    (p.z < -0.02).then(|| (p.xy() * (lens.x / -p.z)).extend(-p.z))
+}
+
+// Pull a peripheral kill into the central field of the print. Preserve the
+// regular aim point for direct hits. The live world and camera never move.
+fn register(body: Vec3) -> f32 {
+    0.18 / body.xy().length().max(0.18)
+}
+
+// Target about a third of the picture for an ordinary distant casting.
+// A wide fan or off-centre shot can only reduce the enlargement. Preserve
+// the anchor, proportions and every visible hit, even on a narrow screen.
+fn magnification(body: Vec3, lens: Vec2, sites: &[Vec4]) -> f32 {
+    let mut zoom = (0.127 * body.z / lens.x).clamp(1., 12.);
+    let bounds = Vec2::new(lens.y, 1.) * 0.5;
+    for site in sites {
+        let delta = site.xy() - body.xy();
+        for axis in 0..2 {
+            if delta[axis].abs() > 0.0001 {
+                let room = bounds[axis] - delta[axis].signum() * body[axis] * register(body) - 0.04;
+                zoom = zoom.min(room / delta[axis].abs());
+            }
+        }
+    }
+    zoom.max(1.)
+}
+
 #[derive(Default)]
 pub(super) struct View {
     stamp: u16,
     lens: Vec2,
     pose: Transform,
     shot: u32,
-    image: [Vec4; 10],
+    image: Print,
 }
 impl View {
-    pub fn frame(&mut self, f: &Fight, allow: bool, cam: &Transform, lens: Vec2) -> [Vec4; 10] {
+    fn capture(&mut self, f: &Fight, i: usize, s: Exposure, body: Vec3) {
+        let lens = self.lens;
+        let cam = &self.pose;
+        let mut n = 0;
+        for &at in &s.sites[..s.count] {
+            let Some(site) = project(at, cam, lens) else {
+                continue;
+            };
+            let q = site.xy();
+            if q.x.abs() > lens.y * 0.5 || q.y.abs() > 0.5 {
+                continue;
+            }
+            n += 1;
+            self.image[n] = Vec4::new(q.x, q.y, s.cut, 0.);
+        }
+        if n == 1
+            && let Some(from) = s.core
+        {
+            // A core has one contact per victim. Reuse the spare
+            // pellet slots to hold six pairs of world-space rays.
+            let local = |p| cam.rotation.inverse() * (p - cam.translation);
+            let source: Vec3 = local(from);
+            if source.z < -0.02 {
+                let origin = source.xy() * (lens.x / -source.z);
+                self.image[1].w = 1.;
+                self.image[2] = origin.extend(0.).extend(0.);
+                for (j, tracer) in f
+                    .rack
+                    .trails
+                    .iter()
+                    .filter(|r| r.start == from)
+                    .take(12)
+                    .enumerate()
+                {
+                    let tip = local(tracer.end);
+                    let u = if tip.z >= -0.02 {
+                        source.lerp(tip, (-0.02 - source.z) / (tip.z - source.z))
+                    } else {
+                        tip
+                    };
+                    let offset = u.xy() * (lens.x / -u.z) - origin;
+                    let row = &mut self.image[3 + j / 2];
+                    let col = (j % 2) * 2;
+                    row[col] = offset.x;
+                    row[col + 1] = offset.y;
+                }
+            }
+        }
+        if n == 0 {
+            return;
+        }
+        let zoom = magnification(body, lens, &self.image[1..=n]);
+        // Rows 1..=9 are the real contacts (or a core and its twelve rays).
+        // Last row registers the centre and the crop against the same lens.
+        self.image[FRAME] = body.xy().extend(zoom).extend(register(body));
+        self.image[0] = Vec4::new(
+            4. * (i + 1) as f32,
+            0.,
+            n as f32,
+            65536. + f32::from(self.stamp),
+        );
+    }
+
+    pub fn frame(&mut self, f: &Fight, allow: bool, cam: &Transform, lens: Vec2) -> Print {
         let r = &f.wreck;
-        let photo = r.lead.and_then(|i| r.stills[i].map(|s| (i, s)));
-        let Some((i, s)) = photo else {
+        let Some(i) = r.lead else {
             *self = Self::default();
             return self.image;
         };
+        if self.stamp == r.serial && self.image[0].x == 0. {
+            return self.image;
+        }
+        let body = project(f.centers[i], cam, lens);
+        let still = r.stills[i];
         let hide = !allow
             || f.paused
             || f.hull == 0
             || f.damage > 0.27
-            || r.elapsed >= 0.19
-            || f.centers[i].distance(cam.translation) < 1.65;
+            || f.centers[i].distance(cam.translation) < 1.65
+            || r.elapsed >= MAX_HOLD + AFTERGLOW
+            || (still.is_some() && r.elapsed >= MAX_HOLD);
         if self.stamp != r.serial {
             self.stamp = r.serial;
             self.pose = *cam;
             self.lens = lens;
             self.shot = f.serial;
-            self.image = [Vec4::ZERO; 10];
-            if !hide {
-                let mut n = 0;
-                for &at in &s.sites[..s.count] {
-                    let p = cam.rotation.inverse() * (at - cam.translation);
-                    if p.z >= -0.02 {
-                        continue;
-                    }
-                    let q = p.xy() * (lens.x / -p.z);
-                    if q.x.abs() > lens.y * 0.5 || q.y.abs() > 0.5 {
-                        continue;
-                    }
-                    n += 1;
-                    self.image[n] = Vec4::new(q.x, q.y, s.cut, 0.);
-                }
-                if n == 1
-                    && let Some(from) = s.core
-                {
-                    // A core has one contact per victim. Reuse the spare
-                    // pellet slots to hold six pairs of world-space rays.
-                    let local = |p| cam.rotation.inverse() * (p - cam.translation);
-                    let source: Vec3 = local(from);
-                    if source.z < -0.02 {
-                        let origin = source.xy() * (lens.x / -source.z);
-                        self.image[1].w = 1.;
-                        self.image[2] = origin.extend(0.).extend(0.);
-                        for (j, tracer) in f
-                            .rack
-                            .trails
-                            .iter()
-                            .filter(|r| r.start == from)
-                            .take(12)
-                            .enumerate()
-                        {
-                            let tip = local(tracer.end);
-                            let u = if tip.z >= -0.02 {
-                                source.lerp(tip, (-0.02 - source.z) / (tip.z - source.z))
-                            } else {
-                                tip
-                            };
-                            let offset = u.xy() * (lens.x / -u.z) - origin;
-                            let row = &mut self.image[3 + j / 2];
-                            let col = (j % 2) * 2;
-                            row[col] = offset.x;
-                            row[col + 1] = offset.y;
-                        }
-                    }
-                }
-                if n != 0 {
-                    self.image[0] = Vec4::new(
-                        4. * (i + 1) as f32,
-                        0.,
-                        n as f32,
-                        65536. + f32::from(self.stamp),
-                    );
-                }
+            self.image = Print::default();
+            if !hide && let (Some(s), Some(center)) = (still, body) {
+                self.capture(f, i, s, center);
             }
         }
+
+        // At running speed the old fixed 1.8-unit limit missed most of the
+        // volley. Give a steady run its own budget. A dash, turn, approach
+        // under the machine or a substantial aim change releases immediately.
+        let stride = (RUN_SPEED * r.elapsed + 0.6).max(1.8);
         if hide
             || self.pose.rotation.dot(cam.rotation).abs() < 0.999
-            || self.pose.translation.distance_squared(cam.translation) > 3.24
-            // The shotgun pulses the lens on the frame after discharge.
-            // Retain the registered picture through recoil. Release it for
-            // an actual scope change or a new window aspect.
+            || self.pose.translation.distance_squared(cam.translation) > stride * stride
+            || body.is_none_or(|b| b.xy().distance(self.image[FRAME].xy()) > 0.21)
+            // Allow shotgun recoil but release for a scope or aspect change.
             || self.lens.y != lens.y
             || (self.lens.x - lens.x).abs() > 0.1 * self.lens.x
             || self.shot != f.serial
         {
-            self.image = [Vec4::ZERO; 10];
+            self.image = Print::default();
         }
-        if self.image[0].x > 0. {
-            self.image[0].y = (s.ticks as f32 / TICKS as f32).max(r.elapsed / 0.19);
+        if self.image[0].x == 0. {
+            return self.image;
+        }
+        if let Some(s) = still {
+            self.image[0].y = (s.ticks as f32 / TICKS as f32).max(r.elapsed / MAX_HOLD);
+        } else if let Some(center) = body
+            && f.busted[i] > 0.
+            && f.busted[i] < AFTERGLOW
+        {
+            // Cue::Break and the core have already fired. Drop the held HDR
+            // attachment now. Only a narrow burst follows the live camera.
+            let mut live = self.image;
+            live[0].w = 0.;
+            live[0].y = f.busted[i] / AFTERGLOW;
+            live[FRAME] = center
+                .xy()
+                .extend((8. * lens.x / center.z).clamp(0.7, 1.28))
+                .extend(0.);
+            return live;
+        } else {
+            self.image = Print::default();
         }
         self.image
     }
@@ -207,6 +279,147 @@ impl View {
 #[cfg(test)]
 mod print_tests {
     use super::*;
+    const LENS: Vec2 = Vec2::new(1., 16. / 9.);
+
+    fn distant_volley() -> Fight {
+        let center = Vec3::NEG_Z * 60.;
+        let mut f = Fight {
+            hp: [1, 3, 3],
+            centers: [center; 3],
+            ..default()
+        };
+        f.pellet_hits(std::array::from_fn(|j| {
+            let at = center + Vec3::X * (j as f32 - 4.) * 0.3;
+            Some((0, 60., at, j as u32))
+        }));
+        f
+    }
+
+    #[test]
+    fn run_keeps_all_nine_contacts_then_releases_to_a_live_burst_on_the_break_tick() {
+        let mut f = distant_volley();
+        let mut view = View::default();
+        for tick in 0..=40 {
+            let cam = Transform::from_xyz(tick as f32 * DT * RUN_SPEED, 0., 0.);
+            let pic = view.frame(&f, true, &cam, LENS);
+            assert!(pic.iter().all(|v| v.is_finite()));
+            if tick < 20 {
+                assert_eq!(pic[0].w, 65537.);
+                assert_eq!(pic[0].z, 9.);
+                assert_eq!(pic[0].y, tick as f32 / 20.);
+                assert!(pic[FRAME].z > 7.);
+                assert_eq!(pic[FRAME].xy(), Vec2::ZERO);
+                for (j, point) in pic[1..FRAME].iter().enumerate() {
+                    let mapped = point.x * pic[FRAME].z;
+                    assert!((mapped - (j as f32 - 4.) * 0.3 * 0.127).abs() < 0.00001);
+                }
+                assert_eq!(f.encore.pending, 0);
+                assert!(!f.cues.contains(&Cue::Break));
+            } else {
+                assert_eq!(pic[0].w, 0., "the HDR hold must be over");
+                assert_eq!(f.encore.pending, 1);
+                assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Break).count(), 1);
+                if f.busted[0] < AFTERGLOW {
+                    assert_eq!(pic[0].x, 4.);
+                    assert!((pic[FRAME].x + cam.translation.x / 60.).abs() < 0.00001);
+                } else {
+                    assert_eq!(pic, Print::default());
+                }
+            }
+            f.feedback(cam.translation);
+            f.wreck.advance(DT);
+        }
+    }
+
+    #[test]
+    fn crop_keeps_the_anchor_and_never_throws_a_contact_off_a_narrow_view() {
+        for aspect in [0.75, 4. / 3., 16. / 9., 21. / 9.] {
+            let lens = Vec2::new(1., aspect);
+            let edge = lens.y * 0.5;
+            for x in [-edge + 0.07, 0., edge - 0.07] {
+                for y in [-0.39, 0., 0.39] {
+                    let body = Vec3::new(x, y, 250.);
+                    let marks =
+                        [-1., 1.].map(|sign| Vec4::new(x + 0.022 * sign, y + 0.025 * sign, 0., 0.));
+                    let zoom = magnification(body, lens, &marks);
+                    assert!((1.0..=12.0).contains(&zoom));
+                    if x == 0. && y == 0. {
+                        assert_eq!(zoom, 12.);
+                    }
+                    for site in marks {
+                        let center = body.xy() * register(body);
+                        assert!(center.length() <= 0.181);
+                        let after = center + (site.xy() - body.xy()) * zoom;
+                        assert!(after.x.abs() < edge && after.y.abs() < 0.5);
+                    }
+                }
+            }
+            assert_eq!(magnification(Vec3::Z * 4., lens, &[Vec4::ZERO]), 1.);
+        }
+    }
+
+    #[test]
+    fn a_dash_new_shot_or_interruption_cannot_replay_either_phase() {
+        for after in [false, true] {
+            for reason in 0..7 {
+                let mut view = View::default();
+                let mut f = distant_volley();
+                let origin = Transform::IDENTITY;
+                assert_ne!(view.frame(&f, true, &origin, LENS)[0].w, 0.);
+                if after {
+                    for _ in 0..TICKS {
+                        f.feedback(Vec3::ZERO);
+                        f.wreck.advance(DT);
+                    }
+                    assert_ne!(view.frame(&f, true, &origin, LENS)[0].x, 0.);
+                }
+                let mut cam = origin;
+                let mut lens = LENS;
+                match reason {
+                    0 => cam.translation.x = 8.,
+                    1 => f.serial += 1,
+                    2 => f.paused = true,
+                    3 => f.damage = 0.38,
+                    4 => lens.y = 1.,
+                    5 => lens.x = 3.,
+                    _ => {}
+                }
+                assert_eq!(view.frame(&f, reason != 6, &cam, lens), Print::default());
+                f.paused = false;
+                f.damage = 0.;
+                f.serial = 0;
+                assert_eq!(view.frame(&f, true, &origin, LENS), Print::default());
+            }
+        }
+    }
+
+    #[test]
+    fn a_followup_during_cooldown_does_not_restart_the_full_screen_cut() {
+        let mut f = distant_volley();
+        let mut view = View::default();
+        let cam = Transform::IDENTITY;
+        assert_ne!(view.frame(&f, true, &cam, LENS)[0].w, 0.);
+        for _ in 0..TICKS {
+            f.feedback(Vec3::ZERO);
+            f.wreck.advance(DT);
+        }
+        f.contact[1] = f.centers[1];
+        f.blows(1, 60., 4);
+        assert!(f.wreck.held(1));
+        assert_eq!(f.wreck.serial, 1);
+        assert_eq!(view.frame(&f, true, &cam, LENS)[0].w, 0.);
+        for _ in 0..TICKS {
+            f.feedback(Vec3::ZERO);
+            f.wreck.advance(DT);
+            assert_eq!(view.frame(&f, true, &cam, LENS)[0].w, 0.);
+        }
+        assert_eq!(f.wreck.released, 2);
+        f.wreck.advance(0.15);
+        f.contact[2] = f.centers[2];
+        f.blows(2, 60., 4);
+        assert_eq!(view.frame(&f, true, &cam, LENS)[0].w, 65538.);
+    }
+
     #[test]
     fn print_keeps_real_visible_points_and_releases_on_camera_motion() {
         let mut f = Fight::default();

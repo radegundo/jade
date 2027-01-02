@@ -530,7 +530,14 @@ impl Equipped {
         fresh.want = fresh.burst;
         fresh.supply.mag[self.slot] = self.rounds;
         fresh.supply.loading = self.loading;
-        fresh.choir.spent = self.spent;
+        // Older overfilled shotguns could save a non-existent third lane.
+        fresh.choir.spent = if self.spent & 4 == 0 {
+            self.spent
+        } else if self.spent == 4 {
+            2
+        } else {
+            3
+        };
         if self.slot == 1 && self.loading > 0 {
             fresh.supply.open_fork(&mut fresh.choir.spent);
             if let Some(feeding) = self.feeding {

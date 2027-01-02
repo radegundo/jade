@@ -695,7 +695,10 @@ impl Fight {
         }
         self.supply.mag[i] -= cost;
         if i == 1 {
-            self.choir.spent |= ((1 << cost) - 1) << self.supply.mag[1];
+            // The bonus round from a perfect dodge is a top-up. A single
+            // still uses the first barrel and Choke still opens both.
+            let lane = self.supply.mag[1].min(supply::CLIP[1] - cost);
+            self.choir.spent |= ((1 << cost) - 1) << lane;
         }
         self.supply.seated = 0.;
         self.supply.tight = special && i == 1;

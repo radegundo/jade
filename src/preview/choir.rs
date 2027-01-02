@@ -488,6 +488,48 @@ mod tests {
     }
 
     #[test]
+    fn a_bonus_shell_still_uses_the_two_physical_barrels() {
+        for both in [false, true] {
+            for limited in [false, true] {
+                let (map, mut f) = episode::level("nightfall", 0.).unwrap();
+                rack(1, &mut f);
+                f.supply.limited = limited;
+                f.supply.crates.fill(None);
+                f.supply.reserve[1] = 0;
+                f.pay_dodge(EYE);
+                assert_eq!(f.supply.mag[1], 3);
+                f.trigger = true;
+                f.supply.alt = both;
+                f.triggers(
+                    &map,
+                    EYE,
+                    Control {
+                        front: Vec2::X,
+                        ..default()
+                    },
+                );
+                f.trigger = false;
+                assert_eq!(f.choir.spent, if both { 3 } else { 2 });
+                f.supplies(&map, EYE);
+                f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+                let rounds = if both { 1 } else { 2 };
+                assert_eq!(f.supply.mag[1], rounds);
+                f.supply.reload = true;
+                open(&map, &mut f);
+                assert_eq!(f.choir.flying.each_ref().map(Option::is_some), [both, true]);
+                for _ in 0..235 {
+                    f.supplies(&map, EYE);
+                    f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+                }
+                assert_eq!(f.supply.mag[1], if limited { rounds } else { 2 });
+                f.supply.reload = true;
+                open(&map, &mut f);
+                assert!(f.choir.flying.iter().all(Option::is_none));
+            }
+        }
+    }
+
+    #[test]
     fn a_crate_or_dodge_during_the_stroke_keeps_the_original_cases() {
         for reward in 0..3 {
             let (map, mut f) = fire(true);

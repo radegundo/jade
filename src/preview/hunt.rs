@@ -879,6 +879,14 @@ impl Fight {
                 .is_some_and(|(_, at)| front.dot((at - eye.xy()).normalize_or_zero()) > 0.48)
         })
     }
+    // The pawl can still be shot while the hook is going back in.
+    // The blade loses its chance as soon as the head passes the player.
+    pub(super) fn chain_parry_live(&self, i: usize) -> bool {
+        let a = self.hunt.actors[i];
+        self.hunt.id[i] == 11
+            && a.ray.is_some()
+            && (a.locked || (!a.hit && self.sent[i] < machinery::CHAIN_END))
+    }
     pub(super) fn cable_age(&self, i: usize) -> Option<f32> {
         let actor = &self.hunt.actors[i];
         actor.link.map(|_| actor.elapsed)
@@ -1694,6 +1702,27 @@ mod tests {
         assert!(f.hunt.actors[0].ray.is_none());
         assert_eq!(f.hull, 100);
     }
+    #[test]
+    fn welder_plants_its_feet_until_the_short_sweep_ends() {
+        let (m, mut f, eye) = iron(10);
+        let mut p = eye.xy();
+        f.hp[1..].fill(0);
+        // iron() places the sight line 0.4 units above the player for
+        // geometry checks. Deploy at the actual standing height here.
+        f.centers[0].z = trace::ground(&m, f.centers[0].xy()) + specimens::height(10);
+        let start = f.centers[0];
+        let mut count = 0;
+        for _ in 0..85 {
+            f.tick(&m, &mut p, still());
+            if f.sent[0] < 0.63 {
+                assert_eq!(f.centers[0], start);
+                assert!(f.hunt.actors[0].ray.is_some());
+                count += 1;
+            }
+        }
+        assert!(count >= 70);
+    }
+
     #[test]
     fn welder_flame_hits_once_and_cannot_reach_outside_the_lance() {
         let (m, mut f, eye) = iron(10);

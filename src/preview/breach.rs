@@ -53,7 +53,7 @@ const BOOK: [Entry; hunt::COUNT as usize + 1] = [
     ),
     entry(
         "WICK LANTERN",
-        "SHOOT THE LANTERN BEFORE IT FIRES",
+        "HIT THE LANTERN AS THE PAIR FIRES",
         "LIGHTS OUT",
         0.42,
     ),

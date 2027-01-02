@@ -42,15 +42,24 @@ fn action(f: &Fight, i: usize, eye: Vec3, cue: &breach::Cue, lined_up: bool) -> 
         match id {
             3 if f.flight.airborne() => return "CUT IN MIDAIR",
             3 => return "JUMP AND CUT",
+            4 if f.hunt.actors[i].hit => return "CUT THE PIN",
             4 => return "PARRY OR CUT",
             8 => return "PARRY A BOLT",
             9 => return "PARRY THE BEAM",
-            11 => return "PARRY THE CHAIN",
+            11 if f.chain_parry_live(i) => return "PARRY THE CHAIN",
             12 if f.flight.airborne() && eye.z > f.centers[i].z => return "CUT FROM ABOVE",
             12 => return "JUMP ABOVE IT",
             15 => return "CUT THE BASKET",
-            _ => {}
+            14 if f.shutters(i) => return "DRAW FURNACE",
+            _ => return "DRAW TRESTLE",
         }
+    }
+    if f.weapon_slot() == 3 {
+        return if f.shutters(i) {
+            "ROCKET SHUTTERS"
+        } else {
+            "DRAW TRESTLE"
+        };
     }
     // A real hit on the middle of the cable counts even when the mast
     // faces away. For other parts ask the same posed joint as the shot.
@@ -72,18 +81,18 @@ fn action(f: &Fight, i: usize, eye: Vec3, cue: &breach::Cue, lined_up: bool) -> 
         6 => "SHOOT THE BELLY",
         7 if !facing => "USE BRASS CHOIR",
         7 => "SHOOT THE GILLS",
-        8 if !facing => "PARRY A BOLT",
+        8 if !facing => "FACE THE THROAT",
         8 => "SHOOT THE THROAT",
-        9 if !facing => "PARRY THE BEAM",
+        9 if !facing => "FACE THE LENS",
         9 => "FIRE AT LENS",
         10 if !facing => "FLANK FOR TANK",
         10 => "SHOOT REAR TANK",
-        11 if !facing => "PARRY THE CHAIN",
+        11 if !facing => "FLANK FOR PAWL",
         11 => "SHOOT THE PAWL",
         12 if !facing => "DOUBLE JUMP",
         12 => "SHOOT PISTON CAP",
         13 => "SHOOT THE CABLE",
-        14 if f.shutters(i) && (!facing || f.weapon_slot() == 3) => "ROCKET SHUTTERS",
+        14 if f.shutters(i) && !facing => "ROCKET SHUTTERS",
         14 if !facing => "GET BEHIND IT",
         14 => "SHOOT REAR RIBS",
         15 if !facing => "FLANK THE BASKET",
@@ -91,6 +100,25 @@ fn action(f: &Fight, i: usize, eye: Vec3, cue: &breach::Cue, lined_up: bool) -> 
         16 if !facing => "CIRCLE TURRET",
         16 => "SHOOT REAR RING",
         _ => cue.label,
+    }
+}
+
+// The normal pattern and the two-shell choke have different reach.
+// The trigger's tight flag only exists inside the discharge itself.
+#[derive(PartialEq, Eq, Debug)]
+enum Pattern {
+    Normal,
+    Choke,
+    Short,
+}
+
+fn pattern(f: &Fight, near: f32) -> Pattern {
+    if f.weapon_slot() != 1 || near < 31. {
+        Pattern::Normal
+    } else if near < 62. && f.supply.mag[1] >= 2 && f.supply.alt_cool[1] <= 0. {
+        Pattern::Choke
+    } else {
+        Pattern::Short
     }
 }
 
@@ -151,12 +179,19 @@ impl Focus {
         if !held && !words && !painting && !lined_up {
             return;
         }
+        let shot = pattern(f, near);
         let text = if words {
             cue.hint
+        } else if lined_up && shot == Pattern::Choke {
+            "USE CHOKE"
+        } else if lined_up && shot == Pattern::Short {
+            "CLOSE THE GAP"
         } else if cue.armed {
             action(f, i, eye, &cue, lined_up)
         } else if painting {
-            if f.holding_blade() {
+            if f.weapon_slot() == 3 {
+                "DRAW TRESTLE"
+            } else if f.holding_blade() {
                 "WATCH THE BEAM"
             } else {
                 "AIM AT LENS"
@@ -169,7 +204,7 @@ impl Focus {
         let ready = match f.weapon_slot() {
             3 => f.shutters(i),
             sword::SHRIKE => false,
-            1 => lined_up && near < if f.supply.tight { 62. } else { 31. },
+            1 => lined_up && shot != Pattern::Short,
             _ => lined_up,
         };
         d.counter_tag(
@@ -300,6 +335,50 @@ mod tests {
         assert!(!on_part(&f, 0, rear, -n, d - 1.));
         assert!(on_part(&f, 0, rear, -n, d));
         assert_eq!(action(&f, 0, rear, &cue, true), "SHOOT REAR RIBS");
+    }
+
+    #[test]
+    fn grapnel_range_hint_checks_both_shells_and_the_choke_cooldown() {
+        let (_, mut f) = episode::level("nightfall", 0.).unwrap();
+        f.burst = true;
+        f.want = true;
+        f.supply.mag[1] = 2;
+        assert_eq!(f.weapon_slot(), 1);
+        assert_eq!(pattern(&f, 30.99), Pattern::Normal);
+        assert_eq!(pattern(&f, 31.), Pattern::Choke);
+        assert_eq!(pattern(&f, 62.), Pattern::Short);
+        f.supply.alt_cool[1] = 0.1;
+        assert_eq!(pattern(&f, 45.), Pattern::Short);
+        f.supply.alt_cool[1] = 0.;
+        f.supply.mag[1] = 1;
+        assert_eq!(pattern(&f, 45.), Pattern::Short);
+        f.burst = false;
+        f.want = false;
+        assert_eq!(pattern(&f, 45.), Pattern::Normal);
+    }
+
+    #[test]
+    fn switchman_only_invites_the_parry_on_the_outgoing_chain() {
+        let (map, mut f) = episode::level("nightfall", 0.).unwrap();
+        f.set_hunt(&map, 12);
+        f.ready_blade();
+        f.started = true;
+        let eye = f.centers[0] - Vec3::X * 7.;
+        f.hunt.actors[0].rounds = 1;
+        f.hunt.actors[0].ray = Some([f.centers[0], eye]);
+        f.sent[0] = 0.1;
+        let cue = f.breach_cue(0);
+        assert!(cue.armed);
+        assert_eq!(action(&f, 0, eye, &cue, false), "PARRY THE CHAIN");
+        f.sent[0] = 0.19;
+        assert!(f.joint_open(0));
+        assert_eq!(action(&f, 0, eye, &cue, false), "DRAW TRESTLE");
+        f.sent[0] = 0.1;
+        f.hunt.actors[0].hit = true;
+        assert!(!f.chain_parry_live(0));
+        f.rack.mounted = 3;
+        f.rack.draw = 3;
+        assert_eq!(action(&f, 0, eye, &cue, true), "DRAW TRESTLE");
     }
 
     #[test]

@@ -155,7 +155,7 @@ fn hunt_notice(f: &Fight) -> Option<(usize, &'static str)> {
         7 => ("MARKS FLOOR", "ASH ON FLOOR"),
         9 if f.hunt.actors[i].locked => ("BEAM LOCKED", "BEAM FIRED"),
         9 => ("TRACKING", "BEAM FIRED"),
-        10 => ("BEAM HEATING", "BEAM SWEEPS"),
+        10 => ("TORCH HEATING", "TORCH SWEEPS"),
         11 => ("CHAIN READY", "THROWS CHAIN"),
         12 => ("AIMS MORTAR", "MORTAR STRIKE"),
         16 if !round.is_multiple_of(2) => ("SET TO RAM", "RAMS"),
@@ -1312,7 +1312,9 @@ impl Draw<'_> {
             && f.route.sheet.ordinal() == Some(0)
         {
             let near = f.centers.iter().enumerate().any(|(i, c)| {
-                f.active(i) && player.translation.xy().distance(c.xy()) < 15. + RADIUS
+                f.active(i)
+                    && (f.hunt.id[i] == 0 || f.supply.pin[i] > 0.)
+                    && player.translation.xy().distance(c.xy()) < 15. + RADIUS
             });
             self.label(
                 273,

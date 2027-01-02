@@ -471,6 +471,10 @@ pub(super) struct Equipped {
     rounds: u8,
     loading: u16,
     spent: u8,
+    // Loading cups can still be moving after both paid cases have
+    // left the room. Keep their sides independent of the ejector.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    feeding: Option<u8>,
 }
 impl Equipped {
     pub(super) fn capture(f: &Fight) -> Self {
@@ -479,6 +483,7 @@ impl Equipped {
             slot,
             rounds: f.supply.mag[slot],
             loading: f.supply.loading,
+            feeding: (slot == 1 && f.supply.loading > 0).then_some(f.supply.feeding),
             spent: if slot == 1 {
                 f.choir.spent | f.supply.kept_cases
             } else {
@@ -489,6 +494,12 @@ impl Equipped {
 
     pub(super) fn valid(self) -> bool {
         let i = self.slot;
+        if self
+            .feeding
+            .is_some_and(|v| i != 1 || self.loading == 0 || v > 3)
+        {
+            return false;
+        }
         if i == SHRIKE {
             return self.rounds == supply::CLIP[i] && self.loading == 0 && self.spent == 0;
         }
@@ -522,6 +533,9 @@ impl Equipped {
         fresh.choir.spent = self.spent;
         if self.slot == 1 && self.loading > 0 {
             fresh.supply.open_fork(&mut fresh.choir.spent);
+            if let Some(feeding) = self.feeding {
+                fresh.supply.feeding = feeding;
+            }
         }
     }
 }

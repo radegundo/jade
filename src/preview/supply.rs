@@ -576,6 +576,7 @@ mod tests {
             let mut next = Fight::default();
             state.equip(&mut next);
             assert_eq!(next.supply.loading, f.supply.loading);
+            assert_eq!(next.supply.feeding, f.supply.feeding);
             next.supply.reload = elapsed == 0;
             fork_steps(&map, &mut next, LOAD[1] + 1);
             assert_eq!(
@@ -584,6 +585,37 @@ mod tests {
             );
             assert_eq!((next.supply.loading, next.supply.mag[1]), (0, 2));
         }
+    }
+    #[test]
+    fn a_pair_already_in_the_air_stays_out_of_the_fork_after_travel() {
+        let (map, mut f) = fired_grapnel(true);
+        f.supply.crates[0] = Some(EYE.with_z(0.));
+        fork_steps(&map, &mut f, 2);
+        f.supply.reload = true;
+        fork_steps(&map, &mut f, 49);
+        assert!(f.choir.flying.iter().all(Option::is_some));
+        let current = serde_json::to_value(episode::Equipped::capture(&f)).unwrap();
+        assert_eq!(current["feeding"], 3);
+        assert_eq!(current["spent"], 0);
+        let mut old = current.clone();
+        old.as_object_mut().unwrap().remove("feeding");
+        for (c, want) in [(current.clone(), 3), (old, 0)] {
+            let item: episode::Equipped = serde_json::from_value(c).unwrap();
+            assert!(item.valid());
+            let mut arrived = Fight::default();
+            item.equip(&mut arrived);
+            assert_eq!(arrived.supply.feeding, want);
+            assert_eq!(arrived.supply.loading, f.supply.loading);
+            fork_steps(&map, &mut arrived, LOAD[1] + 1);
+            assert!(arrived.choir.flying.iter().all(Option::is_none));
+        }
+        let mut invalid = current;
+        invalid["feeding"] = serde_json::json!(4);
+        assert!(
+            !serde_json::from_value::<episode::Equipped>(invalid)
+                .unwrap()
+                .valid()
+        );
     }
     #[test]
     fn quick_loads_keep_only_the_fired_barrels_for_one_extraction() {

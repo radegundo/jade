@@ -5,7 +5,7 @@ use super::*;
 impl Fight {
     pub(super) fn defer_tell(&self, slot: usize, map: &Map, eye: Vec3) -> bool {
         let mut others = (0..3).filter(|&j| j != slot && self.active(j));
-        if self.hunt.mode < 2 {
+        if self.hunt.mode < 2 && self.express().is_none() {
             return others.any(|j| (0.32..=0.60).contains(&self.timers[j]));
         }
         // At most two demands at the start of a new warning. A volley,

@@ -2,13 +2,18 @@
 //! behind the bridge while the clockwork heron settles on the upper wire.
 use super::*;
 use crate::nightfall::press::{LIVERY, MIST, SUN};
+// The upper departure ticket and the existing High Line row share one
+// destination. Keep the order, key handling and restore dialog in play().
+const FEATURE: &str = "HIGH LINE / LATEST CAMPAIGN";
+const DISTANCE: &str = "3 STATIONS / 72 MACHINES";
+const NAV: &str = "ARROWS MOVE / ENTER OR CLICK";
 pub(in crate::nightfall) fn title_pick(p: Vec2, resumable: bool) -> Option<usize> {
     if !(28.0..289.0).contains(&p.x) {
         return None;
     }
     if (157.0..184.0).contains(&p.y) {
         Some(0)
-    } else if (185.0..211.0).contains(&p.y) {
+    } else if (8.0..40.0).contains(&p.y) || (185.0..211.0).contains(&p.y) {
         Some(7)
     } else if resumable && (212.0..238.0).contains(&p.y) {
         Some(1)
@@ -360,6 +365,20 @@ impl Draw<'_> {
             x += w + 4;
         }
     }
+    fn high_line_ticket(&mut self, selected: bool) {
+        let paper = if selected { press::WINE } else { DUSK };
+        self.rect(28, 8, 261, 32, paper);
+        self.rect(28, 8, 39, 32, press::HONEY);
+        for y in [8, 39] {
+            self.disk(67, y, 3, BLACK);
+        }
+        for y in (14..36).step_by(4) {
+            self.rect(67, y, 1, 2, press::HONEY);
+        }
+        self.print(32, 16, "F7", 2, BLACK);
+        self.print(72, 13, FEATURE, 1, BONE);
+        self.print(72, 27, DISTANCE, 1, press::HONEY);
+    }
     pub(super) fn title(&mut self, b: &profile::Book, opt: &Options) {
         self.poster(if opt.calm { 0. } else { b.clock });
         self.cut(&[(0, 0), (344, 0), (298, 360), (0, 360)], BLACK);
@@ -376,6 +395,9 @@ impl Draw<'_> {
                 );
             }
             return;
+        }
+        if !b.restoring {
+            self.high_line_ticket(b.row == 7);
         }
         self.print(38, 51, "J A D E", 2, MOON);
         for j in 0..3 {
@@ -403,10 +425,11 @@ impl Draw<'_> {
                 self.feather(36, y - 2, 1.);
             }
             self.print(67, y, label, 2, if selected { BONE } else { MOON });
-        }
-        self.print(248, 195, "F7", 1, press::HONEY);
-        if checkpoint.is_none() {
-            self.print(33, 221, "ARROWS MOVE   /   ENTER SELECT", 1, MOON);
+            if row == 7 {
+                self.print(248, y + 4, "F7", 1, press::HONEY);
+            } else {
+                self.print(214, y + 4, "CLASSIC", 1, MOON);
+            }
         }
         if b.restoring {
             self.rect(20, 178, 275, 166, BLACK);
@@ -419,6 +442,15 @@ impl Draw<'_> {
             self.print(166, 296, "ENTER RESTORE", 1, BONE);
             return;
         }
+        // The Continue row occupies the usual help line with a checkpoint.
+        // Leave the sound warning its own line on silent devices.
+        self.print(
+            33,
+            if checkpoint.is_some() { 346 } else { 221 },
+            NAV,
+            1,
+            MOON,
+        );
         if b.content_changed {
             self.print(33, 251, "STATIONS CHANGED / SAVE SAFE", 1, SIGNAL);
         } else if b.backup {
@@ -451,7 +483,7 @@ impl Draw<'_> {
                     3 => "F3  PICK A STATION   /   NO SAVE",
                     4 => "F4  THE HERON LINE",
                     5 => "REMAP KEYS AND MOUSE BUTTONS",
-                    7 => "3 LARGE STATIONS   /   9 CREWS",
+                    7 => "24 CREWS / CLASSIC SAVE INTACT",
                     _ => "RETURN TO THE DESKTOP",
                 },
                 1,
@@ -508,6 +540,22 @@ impl Draw<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn feature_ticket_is_a_high_line_target_in_both_save_states() {
+        for save in [false, true] {
+            for y in [8., 24., 39.] {
+                for x in [28., 63., 151., 288.] {
+                    assert_eq!(title_pick(Vec2::new(x, y), save), Some(7));
+                }
+            }
+            assert_eq!(title_pick(Vec2::new(72., 40.), save), None);
+            assert_eq!(title_pick(Vec2::new(289., 20.), save), None);
+        }
+        for text in [FEATURE, DISTANCE] {
+            assert!(72 + text.len() * 8 <= 289);
+        }
+        assert!(33 + NAV.len() * 8 <= 289);
+    }
     #[test]
     fn title_uses_the_same_inks_and_never_targets_a_missing_checkpoint() {
         assert_eq!(title_pick(Vec2::new(54., 167.), false), Some(0));

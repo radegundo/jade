@@ -1146,11 +1146,12 @@ impl Draw<'_> {
             let wide = 8 * at.len() as i32 + 17;
             self.rect(12, 9, wide, 19, BLACK);
             self.print(19, 15, &at, 1, BONE);
-            for j in 0..3 {
+            let step = wide / 8;
+            for j in 0..8 {
                 self.rect(
-                    12 + j * 23,
+                    12 + j * step,
                     28,
-                    21,
+                    step - 2,
                     2,
                     if (j as usize) < run.crew || (j as usize == run.crew && f.ready_to_leave()) {
                         press::HONEY
@@ -1328,7 +1329,7 @@ impl Draw<'_> {
         }
         let last_call = f.route.sheet.deadline > 0. && f.deadline() - f.elapsed <= 7.;
         let ready = f.dash < 0.00001 && f.dash_age > DASH && f.dash_age < DASH + 0.38;
-        if f.hunt.mode > 1 {
+        if f.hunt.id != [0; 3] {
             if let Some((i, action)) = hunt_notice(f) {
                 self.label(y, &crew_line(f, player, i, action), SIGNAL);
                 return;
@@ -1924,6 +1925,17 @@ mod tests {
             "TO TRAIN  /  AHEAD  /  6 M TO BEND"
         );
     }
+    #[test]
+    fn high_line_captions_use_the_machine_and_the_current_lock() {
+        let (m, mut f) = episode::level("nf_freight", 0.).unwrap();
+        assert!(f.board_line(&m, None));
+        f.timers = [0.1, 2., 3.];
+        f.hunt.id[0] = 9;
+        assert_eq!(hunt_notice(&f), Some((0, "TRACKING")));
+        f.hunt.actors[0].locked = true;
+        assert_eq!(hunt_notice(&f), Some((0, "BEAM LOCKED")));
+    }
+
     #[test]
     fn cover_notice_is_short_and_never_takes_the_parry_prompt() {
         let mut opt = Options::default();

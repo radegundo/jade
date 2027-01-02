@@ -6,7 +6,7 @@ const GRID: f32 = 12.;
 
 pub(in crate::nightfall::hunt) fn relay(f: &Fight, map: &Map) -> [Option<Echo>; 3] {
     let mut heard = [None; 3];
-    if !f.started || f.hunt.mode < 2 {
+    if !f.started || (f.hunt.mode < 2 && f.express().is_none()) {
         return heard;
     }
     for (sender, a) in f.hunt.actors.iter().enumerate() {

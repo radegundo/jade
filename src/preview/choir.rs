@@ -5,10 +5,14 @@ use super::{geo::*, *};
 const RADIUS: f32 = 0.275;
 const MIN_RANGE: f32 = 0.55;
 const RIM: f32 = 31.;
+// Single-sided wall finishes reach 0.19 past the collision plane
+// (station::boiler bands). Keep another 0.01 for depth separation.
+const WALL_FINISH: f32 = 0.20;
 
 // At distance d the spinning hull fits inside a sphere of radius d * slope.
 // Intersect its growing bounds with each finite face in that face's axes.
 // This also catches grazing a corner between the centre and any sample rays.
+#[derive(Clone, Copy)]
 struct Throw {
     eye: Vec3,
     dir: Vec3,
@@ -41,7 +45,7 @@ impl Throw {
         self.range = near;
     }
 
-    fn face(&mut self, map: &Map, wall: &crate::map::LineDef, bottom: f32, top: f32) {
+    fn face(&mut self, map: &Map, wall: &crate::map::LineDef, bottom: f32, top: f32, finish: f32) {
         let a = *wall.start(&map.vertices);
         let edge = *wall.end(&map.vertices) - a;
         let along = edge.normalize_or_zero();
@@ -49,8 +53,8 @@ impl Throw {
         self.clip_box(
             local(self.eye - a.extend(0.)),
             local(self.dir),
-            Vec3::new(0., 0., bottom),
-            Vec3::new(edge.length(), 0., top),
+            Vec3::new(0., -finish, bottom),
+            Vec3::new(edge.length(), finish, top),
         );
     }
 
@@ -65,7 +69,8 @@ impl Throw {
         }
     }
 
-    fn clear_range(mut self, map: &Map) -> f32 {
+    fn clear_range(mut self, map: &Map) -> (f32, f32) {
+        let mut visible = self;
         for room in &map.sectors {
             self.cap(map, &room.walls, room.floor_height);
             self.cap(map, &room.walls, room.ceiling_height);
@@ -73,10 +78,10 @@ impl Throw {
                 if let Some(back) = &w.back_side_def {
                     let other = &map.sectors[back.facing];
                     if room.floor_height < other.floor_height {
-                        self.face(map, w, room.floor_height, other.floor_height);
+                        self.face(map, w, room.floor_height, other.floor_height, 0.);
                     }
                     if room.ceiling_height > other.ceiling_height {
-                        self.face(map, w, other.ceiling_height, room.ceiling_height);
+                        self.face(map, w, other.ceiling_height, room.ceiling_height, 0.);
                     }
                     if let Some(stairs) = crate::stairs::Flight::from_below(map, room, w) {
                         for (lo, hi) in stairs.solid_steps() {
@@ -84,18 +89,19 @@ impl Throw {
                         }
                     }
                 } else {
-                    self.face(map, w, room.floor_height, room.ceiling_height);
+                    self.face(map, w, room.floor_height, room.ceiling_height, 0.);
+                    visible.face(map, w, room.floor_height, room.ceiling_height, WALL_FINISH);
                 }
             }
             for o in &room.obstacles {
                 self.cap(map, &o.edges, o.bottom);
                 self.cap(map, &o.edges, o.top);
                 for w in &o.edges {
-                    self.face(map, w, o.bottom, o.top);
+                    self.face(map, w, o.bottom, o.top, 0.);
                 }
             }
         }
-        self.range
+        (self.range, self.range.min(visible.range))
     }
 }
 
@@ -120,6 +126,7 @@ pub(super) struct Hull {
     pub pos: Vec3,
     bearing: Vec3,
     range: f32,
+    draw_range: f32,
     scale: f32,
     arc: f32,
     focus: Vec3,
@@ -188,7 +195,7 @@ impl Hull {
         let margin = RIM * self.size() * self.arc / free;
         let reach = free.min(self.range + 16. * DT);
         let probe = eye + dir * (reach * (1. + margin));
-        let range = Throw {
+        let (range, visible) = Throw {
             eye,
             dir,
             slope: margin,
@@ -206,6 +213,7 @@ impl Hull {
             return false;
         }
         self.range = range;
+        self.draw_range = visible.min(self.draw_range + 16. * DT);
         self.scale = range / free * self.arc;
         self.pos = next;
         true
@@ -266,9 +274,13 @@ impl Choir {
             side * (0.48 + h.age * if calm { 1. } else { 8. }),
             h.age * 3.,
         );
-        let scale = h.size() * h.scale;
+        // Shorten the depth-tested mesh along its own ray only. The same
+        // factor on its size preserves every projected vertex. Hit depth,
+        // solid sweeps and the minimum live range all use the physical hull.
+        let depth = h.draw_range / h.range;
+        let scale = h.size() * h.scale * depth;
         Some(
-            Transform::from_translation(h.pos)
+            Transform::from_translation(h.pos.lerp(eye, 1. - depth))
                 .with_rotation(rotation)
                 .with_scale(Vec3::splat(scale)),
         )
@@ -312,6 +324,7 @@ impl Fight {
                 pos: eye,
                 bearing: aim,
                 range: 0.81,
+                draw_range: 0.81,
                 scale: 1.,
                 arc: 1.,
                 age: 0.,
@@ -842,6 +855,7 @@ mod tests {
             pos: brass,
             bearing: Vec3::X,
             range: 13.,
+            draw_range: 13.,
             scale: 1.,
             arc: 1.,
             focus: brass,
@@ -1189,6 +1203,54 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn boiler_trim_clears_both_spins_without_moving_the_shot() {
+        let mesh = hull();
+        let eye = Vec3::new(49.75754, 16.65, 1.6);
+        for initial in [Vec3::X, Vec3::NEG_Y] {
+            let (map, mut f) = fire(true);
+            for _ in 0..76 {
+                f.supplies(&map, eye);
+                f.eject(&map, eye, initial, Vec2::ZERO);
+                if f.choir.spent == 0 {
+                    break;
+                }
+            }
+            // Turn along the panels after 66 frames, then withhold the shot
+            // until expiry. Also check a point-blank throw into the wall.
+            for tick in 0..=198 {
+                if tick > 0 {
+                    let aim = if initial == Vec3::X && tick >= 131 {
+                        Vec2::from_angle(-0.35).extend(0.)
+                    } else {
+                        initial
+                    };
+                    f.eject(&map, eye, aim, Vec2::ZERO);
+                }
+                for i in 0..2 {
+                    let h = f.choir.flying[i].unwrap();
+                    if initial == Vec3::X && i == 0 && tick == 186 {
+                        // Original physical centre on capture frame 171.
+                        assert!(h.pos.distance(Vec3::new(52.61961, 16.07358, 1.22107)) < 0.001);
+                    }
+                    for calm in [false, true] {
+                        let pose = f.choir.pose(i, calm, eye).unwrap();
+                        let depth = pose.scale.x / (h.size() * h.scale);
+                        assert!(depth > 0. && depth <= 1.);
+                        let expected = eye + (h.pos - eye) * depth;
+                        assert!(pose.translation.distance(expected) < 1e-5);
+                        for &point in &mesh.pos {
+                            let v = pose.transform_point(Vec3::from_array(point));
+                            assert!(v.y > 16.19, "tick {tick}, case {i}, {v:?}");
+                        }
+                    }
+                }
+            }
+            f.eject(&map, eye, initial, Vec2::ZERO);
+            assert!(f.choir.flying.iter().all(Option::is_none));
         }
     }
 

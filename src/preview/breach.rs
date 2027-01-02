@@ -28,93 +28,98 @@ const fn entry(
 const BOOK: [Entry; hunt::COUNT as usize + 1] = [
     entry("", "", "", 0.),
     entry(
-        "TAIL BELLOWS",
-        "SIDESTEP THE RUSH / HIT ITS TAIL",
+        "STILT TAIL",
+        "SIDESTEP RUSH / SHOOT TAIL BELLOWS",
         "BELLOWS TORN",
         0.57,
     ),
     entry(
-        "STEERING JAW",
-        "HIT THE SIDE JAW AS SPUR COMMITS",
+        "SPUR SIDE JAW",
+        "SHOOT THE SIDE JAW AS SPUR CHARGES",
         "STEERING LOST",
         0.56,
     ),
-    entry("CROWN", "JUMP THE WAVE / HIT THE CROWN", "BELL SPLIT", 0.58),
     entry(
-        "HINGE",
-        "PARRY THE CUT OR HIT THE TOP PIN",
+        "TOLL CROWN",
+        "JUMP THE WAVE / HIT CROWN IN MIDAIR",
+        "BELL SPLIT",
+        0.58,
+    ),
+    entry(
+        "SHEARS TOP PIN",
+        "PARRY THE CUT OR SHOOT THE TOP PIN",
         "BLADES PARTED",
         0.59,
     ),
     entry(
-        "LANTERN",
-        "SHOOT BETWEEN THE FORKED SHOTS",
+        "WICK LANTERN",
+        "SHOOT THE LANTERN BEFORE IT FIRES",
         "LIGHTS OUT",
         0.42,
     ),
     entry(
-        "BELLY SCOOP",
-        "DUCK THE DIVE / SHOOT UNDERNEATH",
+        "NEEDLE SCOOP",
+        "SLIDE UNDER / TURN AND SHOOT BELLY",
         "DIVE BROKEN",
         0.51,
     ),
     entry(
-        "ASH GILLS",
-        "BURST THE GILLS TO CLEAR THE ASH",
+        "SHROUD GILLS",
+        "ASH / HIT GILLS OR USE BRASS CHOIR",
         "ASH PURGED",
         0.52,
     ),
     entry(
-        "THROAT",
-        "RETURN A NOTE OR SHOOT THE HORN",
+        "CHIME THROAT",
+        "PARRY A BOLT OR SHOOT THE THROAT",
         "CHIME SILENCED",
         0.42,
     ),
     entry(
-        "LENS",
-        "HIT THE LOCKED LENS OR PARRY",
+        "SURVEYOR LENS",
+        "AIM AT LENS / FIRE ON LOCK OR PARRY",
         "PRISM SHATTERED",
         0.60,
     ),
     entry(
-        "TORCH TANK",
-        "PASS THE FLAME / SHOOT THE TANK",
+        "WELDER TANK",
+        "FLANK THE FLAME / SHOOT REAR TANK",
         "TANK RUPTURE",
         0.64,
     ),
     entry(
-        "BRAKE PAWL",
+        "SWITCHMAN PAWL",
         "PARRY THE CHAIN OR SHOOT THE PAWL",
         "CHAIN SNAPPED",
         0.52,
     ),
     entry(
-        "PISTON",
-        "GET ABOVE THE MORTAR / HIT THE CAP",
+        "PILE DRIVER",
+        "DOUBLE JUMP / SHOOT THE PISTON CAP",
         "PISTON JAMMED",
         0.66,
     ),
     entry(
-        "MEND CABLE",
-        "CUT THE REPAIR LINE WITH A SHOT",
+        "TENDER CABLE",
+        "WOUND ITS ALLY / SHOOT THE CABLE",
         "CABLE SEVERED",
         0.54,
     ),
     entry(
-        "REAR RIBS",
-        "BLAST THE SHUTTERS OR HIT THE BACK",
+        "LATTICE RIBS",
+        "ROCKET SHUTTERS OR FLANK FOR RIBS",
         "ARMOR STRIPPED",
         0.61,
     ),
     entry(
-        "CATCH BASKET",
-        "FEED IT A ROCKET / HIT THE CLAMP",
+        "MAGPIE BASKET",
+        "BAIT WITH ROCKET / SHOOT THE BASKET",
         "CATCH DETONATED",
         0.52,
     ),
     entry(
-        "RETURN RING",
-        "PASS THE RAM / HIT THE REAR RING",
+        "TURNTABLE RING",
+        "PASS THE RAM / HIT TURRET REAR RING",
         "TURRET SHEARED",
         0.75,
     ),
@@ -176,9 +181,19 @@ impl Fight {
         }
     }
 
+    pub(super) fn stalled_breach(&self) -> bool {
+        self.last_breach
+            .is_some_and(|(_, _, i)| self.active(i) && self.supply.pin[i] > 0.)
+    }
+
     pub(super) fn recent_breach(&self) -> Option<(&'static str, f32)> {
-        let (id, age) = self.last_breach?;
-        let left = 0.84 - (self.age - age);
+        let (id, age, i) = self.last_breach?;
+        let mut left = 0.84 - (self.age - age);
+        // Never announce a kill on a light interrupt. A real finisher
+        // changes the tag to the payoff for the rest of the same beat.
+        if self.active(i) {
+            left = left.min(self.supply.pin[i]);
+        }
         (left > 0.).then_some((BOOK[id as usize].payoff, left))
     }
 
@@ -289,7 +304,7 @@ impl Fight {
             self.hunt.actors[i].rated().saturating_sub(2).max(1)
         };
         self.throw_clutch(i);
-        self.last_breach = Some((id, self.age));
+        self.last_breach = Some((id, self.age, i));
         self.contact[i] = at;
         self.fx
             .burst(at, self.serial.wrapping_add(53), fx::Kind::Hit);

@@ -267,6 +267,8 @@ impl Fight {
         );
     }
     fn deploy(&mut self, map: &Map, mode: u8, crew: Option<[u8; 3]>) {
+        // Slot numbers belong only to this crew.
+        self.last_breach = None;
         let paths = self.hunt.paths.take();
         self.hunt = Hunt {
             mode,

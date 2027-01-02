@@ -231,7 +231,8 @@ pub(super) struct Fight {
     cue_tick: [u8; 32],
     emitter: [u8; 32],
     serial: u32,
-    last_breach: Option<(u8, f32)>,
+    // Machine, time and deployment slot for the latest counter cue.
+    last_breach: Option<(u8, f32, usize)>,
     shell_ticks: [u8; 3],
     shell_origin: [Vec3; 3],
     locked: bool,

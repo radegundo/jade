@@ -115,7 +115,9 @@ fn kestrel_stalls_six_plates_and_trestle_finishes_all_sixteen_once() {
             let bolts = f.shots.len();
             f.shoot(&map, eye, aim);
             let stalled = slot == 0 && matches!(id, 2 | 3 | 4 | 7 | 11 | 12);
-            assert_eq!(f.last_breach, Some((id, f.age)), "{id}, slot {slot}");
+            assert_eq!(f.last_breach, Some((id, f.age, 0)), "{id}, slot {slot}");
+            assert_eq!(f.stalled_breach(), stalled);
+            assert!(f.recent_breach().is_some());
             assert_eq!(f.hp[0], if stalled { 2 } else { 0 }, "{id}, slot {slot}");
             assert_eq!(f.repair_total, if stalled { 0 } else { 20 });
             assert!(f.supply.pin[0] > 0. && !f.breach_cue(0).armed);
@@ -215,4 +217,23 @@ fn a_frontal_furnace_round_breaks_lattice_only_with_raised_shutters() {
         assert_eq!(f.hp[0] == 0, shutters);
         assert_eq!(f.recent_breach().is_some(), shutters);
     }
+}
+
+#[test]
+fn the_finish_prompt_belongs_only_to_the_live_stalled_machine() {
+    let (map, _) = episode::level("nightfall", 0.).unwrap();
+    let mut f = deployed(&map, 2);
+    f.supply.pin[1] = 3.;
+    f.last_breach = Some((2, f.age, 0));
+    assert!(!f.stalled_breach());
+    assert!(f.recent_breach().is_none());
+    f.supply.pin[0] = 0.7;
+    assert!(f.stalled_breach());
+    assert!(f.recent_breach().is_some());
+    f.age += 0.3;
+    f.hp[0] = 0;
+    assert!(!f.stalled_breach());
+    assert!(f.recent_breach().is_some());
+    f.crew_hunt(&map, None, [2, 1, 3]);
+    assert!(f.recent_breach().is_none());
 }

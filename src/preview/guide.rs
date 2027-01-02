@@ -11,10 +11,11 @@ pub(in crate::nightfall) struct Focus {
 enum Mark {
     Watch,
     Open,
+    Stalled,
     Broken,
 }
 
-fn visible(f: &Fight, map: &Map, eye: Vec3, aim: Vec3) -> Option<usize> {
+fn visible(f: &Fight, map: &Map, eye: Vec3, aim: Vec3) -> Option<(usize, f32)> {
     // Use the weapon ray, including altitude, pitch and each machine's own
     // radius. A nearer body wins even if the rear machine has an open part.
     let (i, near) = f.trace_round(map, eye, aim, 220.).1?;
@@ -22,7 +23,75 @@ fn visible(f: &Fight, map: &Map, eye: Vec3, aim: Vec3) -> Option<usize> {
     (f.hunt.id[i] != 0
         && trace::surface(map, eye, hit).is_none()
         && trace::body_exposed(map, hit, f.centers[i]))
-    .then_some(i)
+    .then_some((i, near))
+}
+
+// Gold means the eye ray actually reaches the live part. Looking at the
+// hull from the wrong side must never light up an inset plate. Use the
+// traced distance too, so a covered part cannot borrow a visible hull.
+// Muzzle, weapon spread and recovery still belong to the weapon itself.
+fn on_part(f: &Fight, i: usize, eye: Vec3, aim: Vec3, near: f32) -> bool {
+    f.joint_contact(i, eye, aim).is_some_and(|t| t == near)
+}
+
+// One short instruction takes the place of the name during an opening.
+// The long F1 hint and Practice show how to set it up on the next pass.
+fn action(f: &Fight, i: usize, eye: Vec3, cue: &breach::Cue, lined_up: bool) -> &'static str {
+    let id = f.hunt.id[i];
+    if f.holding_blade() {
+        match id {
+            3 if f.flight.airborne() => return "CUT IN MIDAIR",
+            3 => return "JUMP AND CUT",
+            4 => return "PARRY OR CUT",
+            8 => return "PARRY A BOLT",
+            9 => return "PARRY THE BEAM",
+            11 => return "PARRY THE CHAIN",
+            12 if f.flight.airborne() && eye.z > f.centers[i].z => return "CUT FROM ABOVE",
+            12 => return "JUMP ABOVE IT",
+            15 => return "CUT THE BASKET",
+            _ => {}
+        }
+    }
+    // A real hit on the middle of the cable counts even when the mast
+    // faces away. For other parts ask the same posed joint as the shot.
+    let facing = lined_up
+        || f.joint_contact(i, eye, (cue.point - eye).normalize_or_zero())
+            .is_some();
+    match id {
+        1 if !facing => "SIDESTEP RUSH",
+        1 => "SHOOT THE TAIL",
+        2 if !facing => "FLANK THE JAW",
+        2 => "SHOOT SIDE JAW",
+        3 if !facing => "JUMP THE WAVE",
+        3 => "SHOOT THE CROWN",
+        4 if !facing => "GET ABOVE PIN",
+        4 => "SHOOT TOP PIN",
+        5 if !facing => "FACE THE LAMP",
+        5 => "SHOOT LANTERN",
+        6 if !facing => "SLIDE UNDER",
+        6 => "SHOOT THE BELLY",
+        7 if !facing => "USE BRASS CHOIR",
+        7 => "SHOOT THE GILLS",
+        8 if !facing => "PARRY A BOLT",
+        8 => "SHOOT THE THROAT",
+        9 if !facing => "PARRY THE BEAM",
+        9 => "FIRE AT LENS",
+        10 if !facing => "FLANK FOR TANK",
+        10 => "SHOOT REAR TANK",
+        11 if !facing => "PARRY THE CHAIN",
+        11 => "SHOOT THE PAWL",
+        12 if !facing => "DOUBLE JUMP",
+        12 => "SHOOT PISTON CAP",
+        13 => "SHOOT THE CABLE",
+        14 if f.shutters(i) && (!facing || f.weapon_slot() == 3) => "ROCKET SHUTTERS",
+        14 if !facing => "GET BEHIND IT",
+        14 => "SHOOT REAR RIBS",
+        15 if !facing => "FLANK THE BASKET",
+        15 => "SHOOT THE BASKET",
+        16 if !facing => "CIRCLE TURRET",
+        16 => "SHOOT REAR RING",
+        _ => cue.label,
+    }
 }
 
 impl Focus {
@@ -57,7 +126,11 @@ impl Focus {
             && remaining > 0.
         {
             self.lock = None;
-            d.counter_tag(message, Mark::Broken, false);
+            if f.stalled_breach() {
+                d.counter_tag("STALLED / FINISH", Mark::Stalled, false);
+            } else {
+                d.counter_tag(message, Mark::Broken, false);
+            }
             return;
         }
         let eye = f.player_eye(map, player.translation.xy(), view.eye_height);
@@ -65,38 +138,68 @@ impl Focus {
             .xy()
             .extend(view.pitch)
             .normalize_or_zero();
-        let target = visible(f, map, eye, aim).map(|i| (i, f.hunt.id[i]));
-        let held = self.held(target, f.age);
-        if let Some((i, _)) = target
-            && (held || words)
-        {
-            let cue = f.breach_cue(i);
-            d.counter_tag(
-                if words { cue.hint } else { cue.label },
-                if cue.armed { Mark::Open } else { Mark::Watch },
-                !words,
-            );
+        let target = visible(f, map, eye, aim);
+        let held = self.held(target.map(|(i, _)| (i, f.hunt.id[i])), f.age);
+        let Some((i, near)) = target else {
+            return;
+        };
+        let cue = f.breach_cue(i);
+        let lined_up = cue.armed && on_part(f, i, eye, aim, near);
+        // Surveyor paints for 0.4 s before its 0.2 s lock. Give the
+        // player the lead-in, and never spend half the lock on dwell.
+        let painting = f.hunt.id[i] == 9 && f.timers[i] <= 0.60 && f.hunt.actors[i].ray.is_some();
+        if !held && !words && !painting && !lined_up {
+            return;
         }
+        let text = if words {
+            cue.hint
+        } else if cue.armed {
+            action(f, i, eye, &cue, lined_up)
+        } else if painting {
+            if f.holding_blade() {
+                "WATCH THE BEAM"
+            } else {
+                "AIM AT LENS"
+            }
+        } else {
+            cue.label
+        };
+        // A rocket hits the hull. Only a live shutter takes the special
+        // explosion. The guard sight already owns precise parry timing.
+        let ready = match f.weapon_slot() {
+            3 => f.shutters(i),
+            sword::SHRIKE => false,
+            1 => lined_up && near < if f.supply.tight { 62. } else { 31. },
+            _ => lined_up,
+        };
+        d.counter_tag(
+            text,
+            if ready { Mark::Open } else { Mark::Watch },
+            !words && !cue.armed,
+        );
     }
 }
 
 impl Draw<'_> {
-    // Below captions and left of the scope. Hollow diamond, filled diamond
-    // and check mark keep the three states distinct in every ink edition.
+    // Below captions and left of the scope. A stall gets pause bars,
+    // reserving the check for a completed break in every ink edition.
     fn counter_tag(&mut self, text: &str, mark: Mark, key: bool) {
         let right = 37 + text.len() as i32 * 8 + if key { 26 } else { 0 };
-        let success = mark == Mark::Broken;
+        let success = matches!(mark, Mark::Stalled | Mark::Broken);
         let ink = match mark {
             Mark::Watch => MOON,
             Mark::Open => press::HONEY,
-            Mark::Broken => BLACK,
+            Mark::Stalled | Mark::Broken => BLACK,
         };
         self.cut(
             &[(12, 69), (right + 5, 69), (right - 1, 86), (12, 86)],
             if success { press::HONEY } else { BLACK },
         );
         let at = IVec2::new;
-        if success {
+        if mark == Mark::Stalled {
+            self.rect(18, 73, 3, 9, ink);
+            self.rect(24, 73, 3, 9, ink);
+        } else if success {
             for y in 0..2 {
                 self.line(at(17, 77 + y), at(20, 80 + y), ink);
                 self.line(at(20, 80 + y), at(27, 73 + y), ink);
@@ -150,16 +253,53 @@ mod tests {
         let eye = Vec3::new(52., 29., 1.);
         f.hunt.id = [1, 5, 9];
         f.centers = [eye + Vec3::X * 11., eye + Vec3::X * 3., eye - Vec3::X * 3.];
-        assert_eq!(visible(&f, &map, eye, Vec3::X), Some(1));
+        assert_eq!(visible(&f, &map, eye, Vec3::X).map(|h| h.0), Some(1));
         assert_eq!(visible(&f, &map, eye, Vec3::Z), None);
         f.hp[1] = 0;
         // The low block at x=56 stands between the eye and the far machine.
         assert_eq!(visible(&f, &map, eye, Vec3::X), None);
         f.centers[0].z = 5.;
         let upward = (f.centers[0] - eye).normalize();
-        assert_eq!(visible(&f, &map, eye, upward), Some(0));
+        assert_eq!(visible(&f, &map, eye, upward).map(|h| h.0), Some(0));
         f.hunt.id[0] = 0;
         assert_eq!(visible(&f, &map, eye, upward), None);
+    }
+
+    #[test]
+    fn closed_tags_identify_every_machine_and_share_the_practice_tip() {
+        let mut f = Fight::default();
+        for id in 1..=hunt::COUNT {
+            f.hunt.id[0] = id;
+            let cue = f.breach_cue(0);
+            assert!(cue.label.starts_with(hunt::NAMES[id as usize]));
+            assert!(cue.label.is_ascii() && cue.label.len() <= 14);
+            assert_eq!(cue.hint, breach::hint(id));
+            assert!(cue.hint.is_ascii() && cue.hint.len() <= 35);
+        }
+    }
+
+    #[test]
+    fn shutters_allow_a_rocket_but_the_front_cannot_claim_a_rib_shot() {
+        let (map, _) = episode::level("nightfall", 0.).unwrap();
+        let mut f = Fight {
+            started: true,
+            hull: 50,
+            ..default()
+        };
+        f.set_hunt(&map, 15);
+        f.timers[0] = 0.15;
+        f.sent[0] = 10.;
+        let cue = f.breach_cue(0);
+        let n = rig::weak_parts::normal(&f, 0, f.sensor_calm);
+        let front = cue.point - n * 5.;
+        let rear = cue.point + n * 5.;
+        assert!(cue.armed && f.shutters(0));
+        assert!(!on_part(&f, 0, front, n, 5.));
+        assert_eq!(action(&f, 0, front, &cue, false), "ROCKET SHUTTERS");
+        let d = f.joint_contact(0, rear, -n).unwrap();
+        assert!(!on_part(&f, 0, rear, -n, d - 1.));
+        assert!(on_part(&f, 0, rear, -n, d));
+        assert_eq!(action(&f, 0, rear, &cue, true), "SHOOT REAR RIBS");
     }
 
     #[test]
@@ -170,6 +310,8 @@ mod tests {
                     (Mark::Watch, true, "STEERING PLATE"),
                     (Mark::Open, true, "STEERING PLATE"),
                     (Mark::Broken, false, "BELLOWS RUPTURED"),
+                    (Mark::Stalled, false, "STALLED / FINISH"),
+                    (Mark::Open, false, "SHOOT THE BASKET"),
                     (Mark::Open, false, "HOLD THE LINE AND HIT THE OPEN VENT"),
                 ] {
                     let mut pixels = vec![0; (W * H * 4) as usize];
@@ -182,7 +324,7 @@ mod tests {
                         count += 1;
                         let (x, y) = (n as i32 % W, n as i32 / W);
                         assert!((69..86).contains(&y));
-                        if key || mark == Mark::Broken {
+                        if key || text.len() <= 16 {
                             assert!((x - W / 2).pow(2) + (y - H / 2).pow(2) > 168 * 168);
                         }
                     }

@@ -847,14 +847,54 @@ fn clock(g: &mut Geo, point: Vec3, r: f32) {
     }
     g.mount(m, point, super::rig::basis(PI), r);
 }
-fn boiler(g: &mut Geo) {
+// Air dashes put the eye above the old diagonal trusses. Mount the
+// underside above the contact wire and its 0.26-high ceramic clips.
+// The campaign without Preview retains its original low rafters.
+fn roof_height(ceiling: f32, original: f32) -> f32 {
+    if cfg!(feature = "preview") {
+        ceiling + 0.40
+    } else {
+        original
+    }
+}
+
+// One flat gusset under a rib. The diagonal is pressed into the roof,
+// leaving the entire opening clear for the player, brass and hook.
+fn gusset(g: &mut Geo, x: f32, from: f32, to: f32, z: f32) {
+    let sign = (to - from).signum();
+    let foot = x + 3.8 * sign;
+    rect(g, x - 0.39, x + 0.39, from, to, z - 0.10, BLACK);
+    g.poly(
+        &[
+            [x - 0.34, to],
+            [x + 0.34, to],
+            [foot + 0.34, from],
+            [foot - 0.34, from],
+        ],
+        z - 0.11,
+        DUSK,
+    );
+    for y in [from + 0.5 * sign, to - 0.5 * sign] {
+        rect(g, x - 0.18, x + 0.18, y - 0.17, y + 0.17, z - 0.12, EDGE);
+    }
+}
+fn boiler_roof(g: &mut Geo, ceiling: f32) {
+    let z = roof_height(ceiling, 8.15);
+    canopy(g, 19., 103., 51.7, -36., z);
+    for x in [32., 54., 76., 94.] {
+        if cfg!(feature = "preview") {
+            gusset(g, x, 16., 33., z);
+            rect(g, x - 0.39, x + 0.39, 33., 49., z - 0.10, BLACK);
+        } else {
+            g.slab([x, 32.2, 8.23], [0.76, 33.6, 0.9], 0., BLACK);
+            cord(g, [x, 16., 4.7], [x, 33., 8.14], 0.7, DUSK);
+        }
+    }
+}
+fn boiler(g: &mut Geo, map: &Map) {
     // Cold floor to the right of the roofline, skin of light on the left.
     rect(g, 20., 102., 16., 43., 0.003, SHADE);
-    canopy(g, 19., 103., 51.7, -36., 8.15);
-    for x in [32., 54., 76., 94.] {
-        g.slab([x, 32.2, 8.23], [0.76, 33.6, 0.9], 0., BLACK);
-        cord(g, [x, 16., 4.7], [x, 33., 8.14], 0.7, DUSK);
-    }
+    boiler_roof(g, map.sectors[0].ceiling_height);
     edge(g, 20., 102., 56., -1., 0.);
     rect(g, 20., 102., 79.1, 79.7, 0.021, MOON);
     rect(g, 20., 102., 45.6, 45.72, 0.022, DUSK);
@@ -943,21 +983,34 @@ fn gallery(g: &mut Geo) {
         );
     }
 }
-fn platform(g: &mut Geo) {
-    canopy(g, 33., 74., 50.6, 22.4, 8.15);
-    canopy(g, 98., 151., 55.5, 19.5, 10.65);
-    for (a, b) in [(34., 74.), (98., 150.)] {
-        edge(g, a, b, 44., 1., 0.);
-        edge(g, a, b, 66., -1., 0.);
-        for x in [a + 5., b - 7.] {
+fn platform_roof(g: &mut Geo, west: bool, ceiling: f32) {
+    let (a, b, y, depth, original) = if west {
+        (33., 74., 50.6, 22.4, 8.15)
+    } else {
+        (98., 151., 55.5, 19.5, 10.65)
+    };
+    let z = roof_height(ceiling, original);
+    canopy(g, a, b, y, depth, z);
+    for x in if west { [39., 67.] } else { [103., 143.] } {
+        if cfg!(feature = "preview") {
+            gusset(g, x, 69., 56., z);
+        } else {
             cord(
                 g,
                 [x, 69., 5.9],
-                [x, 56., if a < 90. { 8.24 } else { 10.81 }],
+                [x, 56., if west { 8.24 } else { 10.81 }],
                 0.69,
                 BLACK,
             );
         }
+    }
+}
+fn platform(g: &mut Geo, map: &Map) {
+    platform_roof(g, true, map.sectors[0].ceiling_height);
+    platform_roof(g, false, map.sectors[2].ceiling_height);
+    for (a, b) in [(34., 74.), (98., 150.)] {
+        edge(g, a, b, 44., 1., 0.);
+        edge(g, a, b, 66., -1., 0.);
     }
     overhead(g, Vec3::new(21., 24., -1.2), Vec3::X, 8);
     overhead(g, Vec3::new(154., 81., -1.2), -Vec3::Y, 5);
@@ -1061,9 +1114,9 @@ fn architecture(map: &Map, room: Option<usize>) -> Geo {
     #[cfg(feature = "preview")]
     super::lintel::detail(&mut g, map);
     match room {
-        Some(0) => boiler(&mut g),
+        Some(0) => boiler(&mut g, map),
         Some(1) => gallery(&mut g),
-        Some(2) => platform(&mut g),
+        Some(2) => platform(&mut g, map),
         Some(3) => siding(&mut g),
         #[cfg(feature = "preview")]
         Some(i @ 4..=6) => yards::build(&mut g, i),
@@ -1074,6 +1127,31 @@ fn architecture(map: &Map, room: Option<usize>) -> Geo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "preview")]
+    #[test]
+    fn canopy_ribs_leave_the_full_jump_and_case_path_clear() {
+        for (station, sector) in [(0, 0), (2, 0), (2, 2)] {
+            let (map, _) = episode::level(episode::CHAPTERS[station], 0.).unwrap();
+            let ceiling = map.sectors[sector].ceiling_height;
+            let mut roof = Geo::default();
+            if station == 0 {
+                boiler_roof(&mut roof, ceiling);
+            } else {
+                platform_roof(&mut roof, sector == 0, ceiling);
+            }
+            roof.verify();
+            let lowest = roof
+                .triangles()
+                .flatten()
+                .map(|p| p.z)
+                .fold(f32::INFINITY, f32::min);
+            assert!(
+                (ceiling + 0.26..ceiling + 0.4).contains(&lowest),
+                "station {station} sector {sector}: lowest trim at {lowest}, ceiling at {ceiling}"
+            );
+        }
+    }
+
     #[test]
     fn prepared_light_is_exact_and_modified_geometry_is_always_baked_locally() {
         let fields = Fields::default();

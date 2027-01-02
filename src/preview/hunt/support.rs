@@ -2,8 +2,16 @@
 //! parts and the basket gets one catch. Neither can stall a nearly won fight.
 use super::*;
 
+// The High Line crews spread across a whole yard. Their reel reaches the
+// edge of the cart's existing search radius, with slack only after a catch.
+const SEARCH: f32 = 42.;
+
 impl Fight {
     pub(super) fn patient(&self, i: usize) -> Option<usize> {
+        // Navigation can pursue a wounded ally around cover.
+        self.patient_where(i, |_| true)
+    }
+    fn patient_where(&self, i: usize, reachable: impl Fn(usize) -> bool) -> Option<usize> {
         let a = self.hunt.actors[i];
         if self.hunt.id[i] != 13
             || a.repairs >= 2
@@ -14,28 +22,32 @@ impl Fight {
         {
             return None;
         }
-        // Keep working on one damaged ally. Two targets passing one
-        // another must not restart the cable every other tick.
+        let wounded = |j: usize| j != i && self.active(j) && self.hp[j] < self.hunt.actors[j].full;
+        // Never transfer partial progress to a second ally on a broken line.
         if let Some(j) = a.link {
-            return (self.active(j) && self.hp[j] < self.hunt.actors[j].full).then_some(j);
+            return (wounded(j) && reachable(j)).then_some(j);
         }
+        let d = |j: usize| self.centers[j].distance_squared(self.centers[i]);
         (0..3)
-            .filter(|&j| {
-                j != i
-                    && self.active(j)
-                    && self.hp[j] < self.hunt.actors[j].full
-                    && self.centers[j].distance(self.centers[i]) < 42.
-            })
-            .min_by(|&j, &k| {
-                let d = |t: usize| self.centers[t].distance_squared(self.centers[i]);
-                d(j).total_cmp(&d(k))
-            })
+            .filter(|&j| wounded(j) && d(j) <= SEARCH * SEARCH && reachable(j))
+            .min_by(|&j, &k| d(j).total_cmp(&d(k)))
     }
     pub(super) fn mend(&mut self, i: usize, map: &Map, a: &mut Agent) -> bool {
         let q = self.centers[i];
-        let Some(j) = self.patient(i).filter(|&j| {
-            let reach = if a.link == Some(j) { 15. } else { 13. };
-            q.distance(self.centers[j]) <= reach
+        let (reach, slack, duration) = if self.express().is_some() {
+            (SEARCH, 3., 1.2)
+        } else {
+            (13., 2., 0.8)
+        };
+        let limit = if a.link.is_some() {
+            reach + slack
+        } else {
+            reach
+        };
+        // Choose among clear spans. A nearer patient behind a crate must
+        // not hide a second one whose cable can actually pay out.
+        let Some(j) = self.patient_where(i, |j| {
+            q.distance_squared(self.centers[j]) <= limit * limit
                 && trace::surface(map, q, self.centers[j]).is_none()
         }) else {
             if a.link.take().is_some() {
@@ -54,13 +66,12 @@ impl Fight {
         let end = self.centers[j];
         a.ray = Some([q, end]);
         a.elapsed += DT;
-        if a.elapsed
-            >= if self.route.support.longer_tells {
-                1.6
-            } else {
-                0.8
-            }
-        {
+        let scale = if self.route.support.longer_tells {
+            2.
+        } else {
+            1.
+        };
+        if a.elapsed >= duration * scale {
             self.hp[j] += 1;
             a.link = None;
             a.ray = None;
@@ -153,5 +164,88 @@ impl Fight {
                 dir: aim,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spillway() -> (Map, Fight, Vec3) {
+        let (map, mut f) = episode::express_level(1, 0.).unwrap();
+        let relay = f.route.sheet.exit.unwrap();
+        f.hp.fill(0);
+        f.trip_relay(&map, relay);
+        assert!(f.started);
+        assert_eq!(f.hunt.id, [14, 2, 13]);
+        (map, f, relay.extend(5.6))
+    }
+
+    #[test]
+    fn spillway_tender_needs_a_clear_span_to_a_wounded_ally() {
+        let (m, mut f, eye) = spillway();
+        // Lattice starts behind a low freight crate. A short move left
+        // clears its corner while still over forty units from Tender.
+        let start = f.centers[0];
+        let clear = start - Vec3::X * 6.;
+        let cart = f.centers[2];
+        assert!(trace::surface(&m, cart, start).is_some());
+        assert!(trace::surface(&m, cart, clear).is_none());
+        assert!(cart.distance(clear) > 40.);
+        f.centers[0] = clear;
+        f.hunt_attack(2, &m, eye, Vec2::X);
+        assert!(!f.joint_open(2));
+        f.hp[0] -= 1;
+        f.centers[0] = start;
+        f.hunt_attack(2, &m, eye, Vec2::X);
+        assert!(!f.joint_open(2));
+        f.centers[0] = clear;
+        f.hunt_attack(2, &m, eye, Vec2::X);
+        assert_eq!(f.live_cable(2), Some([cart, clear]));
+        assert!(f.joint_open(2));
+        f.centers[0] = start;
+        f.hunt_attack(2, &m, eye, Vec2::X);
+        assert!(f.live_cable(2).is_none() && !f.joint_open(2));
+        assert_eq!(f.hunt.actors[2].elapsed, 0.);
+        assert_eq!(f.hunt.actors[2].repairs, 0);
+    }
+
+    #[test]
+    fn a_nearer_blocked_patient_cannot_mask_a_clear_one() {
+        for (longer, ticks) in [(false, 144), (true, 288)] {
+            let (m, mut f, eye) = spillway();
+            f.route.support.longer_tells = longer;
+            f.centers[1] = f.centers[0] - Vec3::X * 6.;
+            f.hp[0] -= 1;
+            f.hp[1] -= 1;
+            let before = f.hp;
+            assert_eq!(f.patient(2), Some(0));
+            for _ in 0..ticks - 1 {
+                f.hunt_attack(2, &m, eye, Vec2::X);
+                assert_eq!(f.hunt.actors[2].link, Some(1));
+                assert_eq!(f.hp, before);
+            }
+            // Accumulating DT in f32 can take one extra tick.
+            for _ in 0..2 {
+                f.hunt_attack(2, &m, eye, Vec2::X);
+            }
+            assert!(f.just_repaired(2) && !f.joint_open(2));
+            assert_eq!(f.hp, [before[0], before[1] + 1, before[2]]);
+            assert_eq!(f.hunt.actors[2].repairs, 1);
+        }
+    }
+
+    #[test]
+    fn high_line_slack_only_holds_an_existing_cable() {
+        let (m, mut f, eye) = spillway();
+        let cart = Vec3::new(240., 150., 5.3);
+        f.centers[2] = cart;
+        f.hp[0] -= 1;
+        for (span, open) in [(42.1, false), (42., true), (45., true), (45.1, false)] {
+            f.centers[0] = cart + Vec3::X * span;
+            f.hunt_attack(2, &m, eye, Vec2::X);
+            assert_eq!(f.joint_open(2), open, "span {span}");
+        }
+        assert_eq!(f.cues.iter().filter(|&&c| c == Cue::Tell(2)).count(), 1);
     }
 }

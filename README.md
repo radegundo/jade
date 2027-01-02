@@ -10,11 +10,11 @@
 
 Jade is a first-person shooter built in Rust and Bevy. Fight your way across a railway run by mechanical herons. Catch a bolt on your blade, hitch a ride on a flying machine or fire into the floor to clear a row of boxcars.
 
-**Nightfall Preview opens by default.** Choose **High Line** at the title or press **F7**. Three stations, nine crews, one train to catch.
+**Nightfall Preview opens by default.** Choose **High Line** at the title or press **F7**. Three stations, 24 crews and 72 machines. All 16 enemy types turn up along the way.
 
-| Shrike at Boiler Floor | Encore on the far platform |
+| Draw Spur into a charge | Put a shell through its steering joint |
 | --- | --- |
-| ![Two hands on Shrike, facing the Surveyor under the red moon](docs/preview-shrike.png) | ![Fragments from a shot core striking a machine during a red impact frame](docs/preview-encore.png) |
+| ![Spur lowering its head between the boxcars in Freight Yard](docs/preview-spur.png) | ![The impact frame as Grapnel breaks the side of the jaw](docs/preview-jaw.png) |
 
 ## Play
 
@@ -34,7 +34,7 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 
 ## High Line
 
-![Freight Yard in Nightfall Preview](docs/preview-yard.png)
+![A sword cut as Stilt crosses the red moon in Freight Yard](docs/preview-yard.png)
 
 | Station | A route to try |
 | --- | --- |
@@ -42,7 +42,9 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 | Spillway | Take the high path around the pumps. Cross a gap with the hook, then let go of aim before you jump to set up a slow-motion shot. |
 | Viaduct | Use the long sight lines to pick off a distant guard. Drop behind the piers before Turntable opens up. |
 
-When the third crew falls, follow the train symbol. Press **Enter** after boarding to move on. **Backspace** retries the station. You can practise each stop separately in **F3**. The original campaign keeps its own progress.
+Fight through eight crews at each stop. Follow the train symbol after the eighth. Press **Enter** aboard the train to ride on with the weapon you were holding and the rounds still in it. **Backspace** restarts the station with Shrike. You can practise each stop separately in **F3**. High Line leaves the original campaign save alone.
+
+**Look for the opening.** Hold **F1** over a machine for a tip. Stilt takes six ordinary revolver rounds. One through the bellows under its tail will do it. Let it lunge, dodge sideways and turn as it goes past. See the [16 counters](docs/Preview.md#read-the-attack).
 
 ## Preview controls
 
@@ -53,7 +55,7 @@ A thin red line follows each active machine. Watch the top of the screen when th
 | Move and aim | WASD and mouse |
 | Attack / weapon ability | Left click / right click |
 | Airborne scope | With Trestle, jump first and then hold right click. The ring can start 150 ms after takeoff. Holding aim before the jump keeps normal speed. |
-| Reload | R. Switch weapons to cancel. |
+| Reload | **R**. Trestle loads one round automatically after each shot. Switching away pauses that cycle. |
 | Switch weapons | 1 sword, 2 shotgun, 4 rocket launcher, 7 sniper rifle, 8 revolver. Scroll cycles through those five. Tap Q for the last weapon or hold Q for the wheel. |
 | Draw Shrike | 1, E or the rear mouse thumb button |
 | Parry | With Shrike drawn, tap right click as the bolt reaches you. |
@@ -67,21 +69,21 @@ A thin red line follows each active machine. Watch the top of the screen when th
 
 **Boiler Floor.** Iris closes diagonally while Ash and Slag peel out to different ranges. Watch the feet. Once a bird plants and raises its eye, cut across the sight line. A bird can block a dash. Use a sidestep or jump over its back.
 
-A parry repairs you. A close dodge restores ammunition. Green marks a repair, yellow marks an ammo gain and red means damage.
+A parry repairs you. A close dodge restores ammunition. Green marks a repair, yellow marks an ammo gain and red means damage. Fire Grapnel into a nearby wall or floor to kick away for 6 health. Both barrels give a stronger push. A rocket jump costs 20.
 
 ### Three shots to try
 
 | Trick | How to land it |
 | --- | --- |
-| Brass Choir | Fire Grapnel (**2**), press **R** and wait for the empty shell to leave the gun. Switch to **8**. Fire when a gold tab lights up under the sight. |
+| Brass Choir | Fire Grapnel (**2**), press **R** and wait for the empty shell to leave the gun. Switch to **8**. Keep moving and fire when the gold tab lights up under the sight. |
 | Last Stop | Parry with Shrike, draw Kestrel and shoot the returning bolt. It can punch through two machines. |
 | Encore | From the starting line at Boiler Floor, shoot the middle bird once with Kestrel. Switch to Grapnel and right click. Draw Kestrel again and hit the hot core as it rises out of the wreck. |
 
 The [field guide](docs/Preview.md#trick-shots) covers the double ejection, the return window and how to chain Encore.
 
-**Watch the cylinder.** Press **8** to spin Kestrel into your palm. Fire once, then press **R** to reverse the spin into a reload. **Low Motion** removes the spin and keeps the timing.
+**Watch the cylinder.** Press **8** to spin Kestrel into your palm. Give each shot a third of a second. Hold the sight low for the rising three-shot fan. Press **R** to reverse the spin into a reload. **Low Motion** removes the spin and keeps the timing.
 
-**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Swing once. Watch the four jaws around its lamp close. When they stop, dash across the beam or face the lamp and tap right click with Shrike to send the shot back. The [field guide](docs/Preview.md) covers all 16 machines and each reload.
+**Try the Surveyor.** Press **F3**, **3**, then **Enter** at the title. Swing once. Its mount stays bolted down while the lamp tracks you. As the four jaws close, shoot the locked lens or dash clear. You can also face it with Shrike and parry as it fires.
 
 ## Other ways to play
 
@@ -101,7 +103,7 @@ Use [Jade-ed](https://github.com/radegundo/jade-ed/blob/main/docs/Encounters.md)
 
 The [latest source on master](https://github.com/radegundo/jade/tree/master) launches Preview with `cargo run`. See [GitHub Releases](https://github.com/radegundo/jade/releases) for tagged versions.
 
-The [Choir build](https://github.com/radegundo/jade/tree/4b5ba9c3abfeecfe1a33777e7ec38abd4610b104) keeps the eight-weapon rack. Preview now carries five weapons with the same number keys and saved bindings.
+The [previous High Line build](https://github.com/radegundo/jade/tree/fc78b2a681eab63a78446a559facd813053e2ea8) has the shorter, three-crew stations. The [Choir build](https://github.com/radegundo/jade/tree/4b5ba9c3abfeecfe1a33777e7ec38abd4610b104) keeps the eight-weapon rack. Preview now carries five weapons with the same number keys and saved bindings.
 
 The two older snapshots below predate the shortcut. Extract either ZIP, open its folder and run `cargo run --release --locked -- --nightfall-menu`.
 

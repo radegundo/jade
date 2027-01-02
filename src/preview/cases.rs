@@ -37,10 +37,10 @@ fn dash_and_automatic_fire_match_at_multiple_display_rates() {
         let (p, f, shots) = at_rate(hz, true, true);
         assert!(p.distance(SPAWN + 11.5 * Vec2::X) < 0.0001, "{hz} {p}");
         assert_eq!(f.dash, 0.);
-        // One six-shot cylinder, then a reload rather than shots 7 and 8.
-        assert_eq!(shots, 6);
-        assert!(f.supply.loading > 0);
-        assert_eq!(f.supply.mag[0], 0);
+        // Half a cylinder in the first second, at ticks 0, 40 and 80.
+        assert_eq!(shots, 3);
+        assert_eq!(f.supply.loading, 0);
+        assert_eq!(f.supply.mag[0], 3);
         assert_eq!(f.hp, [3; 3]);
         assert!((f.elapsed - 1.).abs() < 0.0001);
     }
@@ -196,8 +196,11 @@ fn dropped_frame_keeps_ordered_ticks() {
         ..default()
     };
     f.advance(0.25, &map, &mut p, c);
-    assert_eq!(f.serial, 2);
+    assert_eq!(f.serial, 1);
     assert!((f.elapsed - 0.25).abs() < 0.0001);
+    f.advance(0.25, &map, &mut p, c);
+    assert_eq!(f.serial, 2);
+    assert!((f.elapsed - 0.50).abs() < 0.0001);
 }
 #[test]
 fn last_strike_wins_before_incoming_bolt() {

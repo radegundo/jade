@@ -2153,6 +2153,9 @@ mod tests {
                     age: 2.,
                     ..default()
                 };
+                // The two close discharges come from a fan. Switching
+                // while both casings fly must cancel the third round.
+                f.supply.alt = true;
                 let mut pos = SPAWN;
                 let mut step = |f: &mut Fight, ticks, c| {
                     f.advance_frame(f64::from(ticks) / 120., &map, &mut pos, c, &opt);
@@ -2172,7 +2175,7 @@ mod tests {
                 );
                 // A long display frame includes the next shot, which uses a
                 // different slot. Then dash and lower the gun while both fly.
-                step(&mut f, 13, held);
+                step(&mut f, 15, held);
                 assert_eq!(f.serial, 2);
                 f.jump = true;
                 f.equip(true);
@@ -2181,13 +2184,13 @@ mod tests {
                     motion: Vec2::NEG_Y,
                     ..held
                 };
-                for frame in 17..60 {
+                for frame in 19..60 {
                     let a = (frame - 4) as f32 * DT;
                     let want = port + Vec3::new(0.675 * a, 0.94 * a - 3.1 * a * a, 0.17 * a);
                     let shell = shell_pose(&f, 1, false).unwrap();
                     assert!(shell.translation.abs_diff_eq(want * 0.18, 1e-6));
                     assert!(shell_pose(&f, 1, true).is_none());
-                    if frame == 20 {
+                    if frame == 22 {
                         let other_port = display_pose(&f, &opt, moving.front)
                             .transform
                             .transform_point(EJECT_PORT);
@@ -2197,6 +2200,7 @@ mod tests {
                     step(&mut f, 1, moving);
                 }
                 assert!(f.burst && f.dash < DASH && f.dash > 0.);
+                assert_eq!(f.serial, 2);
                 assert!(shell_pose(&f, 1, false).is_none());
             }
         }

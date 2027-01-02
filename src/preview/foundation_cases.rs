@@ -400,7 +400,9 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
     let mut ticks = 24;
     match case {
         Scenario::Nearest => {
-            trigger = true;
+            // Tap Fan at the close pair. All three live rays land on the
+            // nearer guard before it can peel away from the backstop.
+            f.supply.alt = true;
             ticks = 48;
             // Put the nearer sentry after the farther one in data order.
             f.centers[0] = Vec3::new(94., 50., 5.6);
@@ -502,6 +504,7 @@ fn replay(case: Scenario, hz: u32) -> Vec<Observation> {
     match case {
         Scenario::Nearest => {
             assert_eq!(first.actors, [3, 0, 3]);
+            assert_eq!(count(Cue::Shot), 3);
             assert_eq!(first.hull, 100);
             assert_eq!(count(Cue::Hit), 3);
             assert_eq!(count(Cue::Repair), 1);
@@ -829,7 +832,7 @@ fn weapon_lane(map: &Map, burst: bool, distance: f32) -> (Fight, Vec2, Control) 
 fn weapon_range_and_recovery_bound_the_number_of_ticks_to_kill() {
     let map = step_room();
     for burst in [false, true] {
-        let recovery = if burst { 78 } else { 16 };
+        let recovery = if burst { 78 } else { 40 };
         for distance in [3., 8., 12., 15., 16., 17., 22., 30., 32., 33., 42.] {
             let (mut f, mut pos, held) = weapon_lane(&map, burst, distance);
             // Isolate weapon falloff and recovery from the bird closing the range.
@@ -897,7 +900,7 @@ fn held_fire_keeps_the_previous_recovery_across_fast_and_slow_swaps() {
                     assert_eq!(f.burst, requested);
                     assert!(f.swap_age >= tool::LOCK);
                     if let Some(&(time, was_kiln)) = shots.last() {
-                        assert!(tick - time >= if was_kiln { 78 } else { 16 });
+                        assert!(tick - time >= if was_kiln { 78 } else { 40 });
                     }
                     shots.push((tick, f.burst));
                 }

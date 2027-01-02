@@ -78,7 +78,7 @@ fn held_fire_obeys_each_cycle_and_releasing_does_not_queue_another_shot() {
         hold: true,
         ..forward()
     };
-    for (slot, cycle) in [16, 78, 16, 90, 53, 47, 127].into_iter().enumerate() {
+    for (slot, cycle) in [40, 78, 16, 90, 53, 47, 127].into_iter().enumerate() {
         let mut f = armed(slot);
         let mut p = SPAWN;
         f.tick(&map, &mut p, held);
@@ -92,6 +92,139 @@ fn held_fire_obeys_each_cycle_and_releasing_does_not_queue_another_shot() {
             f.tick(&map, &mut p, forward());
         }
         assert_eq!(f.serial, 2, "shot after release in slot {slot}");
+    }
+}
+
+#[test]
+fn kestrel_holds_the_same_rhythm_through_a_reload_at_every_display_rate() {
+    let map = boiler();
+    for hz in [30, 60, 120, 165, 240] {
+        for fan in [false, true] {
+            let mut f = armed(KESTREL);
+            f.supply.alt = fan;
+            let mut p = SPAWN;
+            let held = Control {
+                front: Vec2::NEG_X,
+                hold: true,
+                ..forward()
+            };
+            let mut shots = Vec::new();
+            for _ in 0..3 * hz {
+                let start = f.combat_ticks;
+                f.cues.clear();
+                f.advance(1. / f64::from(hz), &map, &mut p, held);
+                for (i, cue) in f.cues.iter().enumerate() {
+                    if *cue == Cue::Shot {
+                        shots.push(start + u32::from(f.cue_tick[i]));
+                    }
+                }
+            }
+            let expected = if fan {
+                [0, 18, 36, 96, 136, 176, 243, 283, 323]
+            } else {
+                [0, 40, 80, 120, 160, 200, 267, 307, 347]
+            };
+            assert_eq!(shots, expected, "{hz} Hz, fan={fan}");
+            assert_eq!(f.supply.mag[KESTREL], 3);
+        }
+    }
+}
+
+#[test]
+fn kestrel_fan_rises_off_a_distant_target_and_can_be_steered_back() {
+    let map = boiler();
+    for (distance, steer, hits) in [
+        (6., false, 3),
+        (15., false, 2),
+        (25., false, 1),
+        (25., true, 3),
+    ] {
+        let mut f = armed(KESTREL);
+        let mut p = SPAWN;
+        f.hp = [8, 0, 0];
+        f.centers[0] = f.player_eye(&map, p, crate::EYE_OFFSET) + Vec3::X * distance;
+        f.supply.pin[0] = 3.;
+        f.supply.alt = true;
+        for tick in 0..=36 {
+            let mut c = forward();
+            if steer {
+                c.pitch = -f.supply.fan.first().copied().unwrap_or_default();
+            }
+            f.tick(&map, &mut p, c);
+            if tick == 0 {
+                assert_eq!(f.landed, 1);
+                assert_eq!(f.supply.fan, &[0.08, 0.15]);
+            }
+        }
+        assert_eq!(f.serial, 3);
+        assert_eq!(f.landed, hits, "distance={distance}, steer={steer}");
+        assert!(f.supply.fan.is_empty());
+    }
+}
+
+#[test]
+fn kestrel_reserves_only_loaded_rounds_and_rearms_fan_on_tick_150() {
+    let map = boiler();
+    for rounds in 1..=3 {
+        let mut f = armed(KESTREL);
+        let mut p = SPAWN;
+        f.supply.mag[KESTREL] = rounds;
+        f.supply.alt = true;
+        let miss = Control {
+            front: Vec2::NEG_X,
+            ..forward()
+        };
+        f.tick(&map, &mut p, miss);
+        assert_eq!(f.supply.fan.len(), usize::from(rounds - 1));
+        if rounds > 1 {
+            assert_eq!(f.supply.fan[0], 0.08);
+        }
+        f.pay_dodge(p.extend(crate::EYE_OFFSET));
+        for _ in 1..150 {
+            f.supply.alt = true;
+            f.tick(&map, &mut p, miss);
+        }
+        assert_eq!(f.serial, u32::from(rounds));
+        assert_eq!(f.supply.mag[KESTREL], 3);
+        assert!(f.supply.alt_cool[KESTREL] > 0.);
+        f.supply.alt = true;
+        f.tick(&map, &mut p, miss);
+        assert_eq!(f.serial, u32::from(rounds) + 1);
+        assert_eq!(f.supply.fan.len(), 2);
+    }
+}
+
+#[test]
+fn cancelling_kestrel_fan_keeps_the_last_rounds_recovery() {
+    let map = boiler();
+    let held = Control {
+        front: Vec2::NEG_X,
+        hold: true,
+        ..forward()
+    };
+    for switch in [true, false] {
+        let mut f = armed(KESTREL);
+        let mut p = SPAWN;
+        f.supply.alt = true;
+        f.tick(&map, &mut p, held);
+        if switch {
+            f.choose_slot(GRAPNEL);
+        } else {
+            f.supply.reload = true;
+        }
+        for _ in 1..60 {
+            f.tick(&map, &mut p, held);
+            assert!(f.supply.fan.is_empty());
+            assert_eq!(f.serial, 1);
+        }
+        f.tick(&map, &mut p, held);
+        if switch {
+            assert_eq!((f.weapon_slot(), f.serial), (GRAPNEL, 2));
+            assert_eq!(f.supply.mag[KESTREL], 5);
+        } else {
+            assert!(f.supply.loading > 0);
+            assert_eq!(f.serial, 1);
+        }
     }
 }
 

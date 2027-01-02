@@ -16,6 +16,13 @@ pub(super) fn is_gun(i: usize) -> bool {
 pub(super) fn guns() -> impl Iterator<Item = usize> {
     (0..SHRIKE).filter(|&i| available(i))
 }
+// Kestrel. The first shot follows the dot. Each later round rises from
+// the player's current sight line, so pulling down can tame the climb.
+const FAN_RISE: &[f32] = &[0., 0.08, 0.15];
+const FAN_STEP: f32 = 18. * DT;
+const FAN_RECOVERY: f32 = 60. * DT;
+const FAN_COOLDOWN: f32 = 150. * DT;
+
 pub(super) const TRAILS: usize = 28;
 pub(super) const FLYING: usize = 8;
 pub(super) const RINGS: usize = 5;
@@ -627,10 +634,15 @@ impl Fight {
             }
         }
         let special = alt && self.supply.alt_cool[i] <= 0. && matches!(i, 0..=3 | 5);
-        if self.fire > 1e-5
-            || self.supply.loading != 0
-            || !(held || special || self.supply.burst > 0)
-        {
+        // Only a committed fan may bypass normal recovery. Stowing or
+        // reloading clears the queue and keeps the last shot's full lock.
+        let queued = !self.supply.fan.is_empty();
+        let cycling = if queued {
+            self.fire_age + 1e-5 < FAN_STEP
+        } else {
+            self.fire > 1e-5
+        };
+        if cycling || self.supply.loading != 0 || !(held || special || queued) {
             return;
         }
         let cost = if special && i == 1 {
@@ -641,25 +653,34 @@ impl Fight {
             1
         };
         if self.supply.mag[i] < cost {
-            self.supply.burst = 0;
+            self.supply.fan = &[];
             if self.supply.age > 0.34 || self.supply.flash != supply::Flash::Empty {
                 self.supply.reload = true;
             }
             return;
+        }
+        if special && i == 0 {
+            // A pickup during the fan cannot add a round to a short cylinder.
+            let count = usize::from(self.supply.mag[0]).min(FAN_RISE.len());
+            self.supply.fan = &FAN_RISE[..count];
         }
         self.supply.mag[i] -= cost;
         if i == 1 {
             self.choir.spent |= ((1 << cost) - 1) << self.supply.mag[1];
         }
         self.supply.seated = 0.;
-        if special && i == 0 {
-            self.supply.burst = self.supply.mag[0].min(2);
-        } else {
-            self.supply.burst = self.supply.burst.saturating_sub(1);
-        }
         self.supply.tight = special && i == 1;
         self.supply.rivet = special && i == 2;
-        let round = if i == 6 {
+        let fan = self.supply.fan.split_first();
+        let round = if let Some((&rise, rest)) = fan {
+            self.supply.fan = rest;
+            if rise == 0. {
+                aim
+            } else {
+                let side = Vec3::Z.cross(aim).try_normalize().unwrap_or(Vec3::Y);
+                (aim + aim.cross(side) * rise).normalize_or_zero()
+            }
+        } else if i == 6 {
             self.aimed_trigger
                 .take()
                 .unwrap_or_else(|| self.rifle_direction(aim))
@@ -672,11 +693,11 @@ impl Fight {
         }
         self.supply.tight = false;
         self.supply.rivet = false;
-        if self.supply.burst != 0 {
-            self.fire = 6. * DT;
+        if fan.is_some() {
+            self.fire = FAN_RECOVERY;
         }
         if special {
-            self.supply.alt_cool[i] = [0.8, 0.84, 1., 0.12, 0., 0.12, 0., 0.][i];
+            self.supply.alt_cool[i] = [FAN_COOLDOWN, 0.84, 1., 0.12, 0., 0.12, 0., 0.][i];
             if i == 1 {
                 self.fire = 0.82;
                 self.rack.ring(self.muzzle, aim, 0.84);

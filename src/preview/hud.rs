@@ -21,6 +21,17 @@ use bevy::{
 };
 use settings::Action::*;
 pub(super) use title::title_pick;
+
+// Show the longest outstanding lock, rounded up to tenths. A tap during
+// the last combat tick is still too early, even at a high display rate.
+fn fan_wait(f: &Fight) -> f32 {
+    let remaining = f.supply.alt_cool[0]
+        .max(f.fire)
+        .max(f32::from(f.supply.loading) * DT)
+        .max(tool::LOCK - f.swap_age);
+    ((remaining - 1e-5) * 10.).ceil().max(0.) / 10.
+}
+
 // Only advertise a live, forward crossing in the approach lane. Use the
 // viewer's heading, never a hard-coded screen direction for the waking eye.
 pub(super) fn gate_hint(f: &Fight, player: &Transform) -> Option<(&'static str, bool)> {
@@ -517,10 +528,17 @@ impl Draw<'_> {
         }
         let cooldown = if i == SHRIKE {
             f32::from(f.guard.cooldown) * DT
+        } else if i == 0 {
+            fan_wait(f)
         } else {
             s.alt_cool[i]
         };
-        let ability = status(Ability, rack::MOVES[i], cooldown);
+        let empty = i == 0 && s.mag[0] == 0 && s.loading == 0;
+        let ability = if empty {
+            format!("{} EMPTY", k(Ability))
+        } else {
+            status(Ability, rack::MOVES[i], cooldown)
+        };
         let x = 622 - 8 * (ability.len() + hook.len()) as i32 - 18;
         self.rect(x - 7, 304, 639 - x, 19, BLACK);
         self.print(
@@ -535,7 +553,11 @@ impl Draw<'_> {
             310,
             &ability,
             1,
-            if cooldown > 0. { MOON } else { press::HONEY },
+            if empty || cooldown > 0. {
+                MOON
+            } else {
+                press::HONEY
+            },
         );
         if s.age < 0.7 && s.flash != Flash::Parry {
             let text = match s.flash {
@@ -1764,6 +1786,16 @@ pub(super) fn paint(
         }
         if !scoped {
             d.aim(&f, opt.calm);
+            // A small open notch predicts the next fanned round without
+            // moving the camera or covering the shot with a second dot.
+            if let Some(&rise) = f.supply.fan.first() {
+                let lens = H as f32 * 0.5 / (0.5 * vfx::camera_fov(&f, &opt)).tan();
+                let y = 179 - (rise * lens).round() as i32;
+                for x in [314, 322] {
+                    d.rect(x - 1, y - 1, 6, 4, BLACK);
+                    d.rect(x, y, 4, 2, press::HONEY);
+                }
+            }
             // Two copper prongs point at the actual catch, including
             // the small correction onto a nearby overhead wire.
             if let Some(offset) = f.rack.anchor_sight {
@@ -1802,6 +1834,22 @@ pub(super) fn paint(
 mod tests {
     use super::*;
     use std::f32::consts::PI;
+    #[test]
+    fn fan_label_waits_for_the_slowest_lock_and_never_advertises_zero_early() {
+        let mut f = Fight::default();
+        assert_eq!(fan_wait(&f), 0.);
+        f.supply.alt_cool[0] = DT;
+        assert_eq!(fan_wait(&f), 0.1);
+        f.swap_age = 0.;
+        assert_eq!(fan_wait(&f), 0.4);
+        f.fire = 60. * DT;
+        assert_eq!(fan_wait(&f), 0.5);
+        f.supply.loading = supply::LOAD[0];
+        assert_eq!(fan_wait(&f), 0.6);
+        f.supply.alt_cool[0] = 150. * DT;
+        assert_eq!(fan_wait(&f), 1.3);
+    }
+
     #[test]
     fn boarding_distance_stays_on_the_train_in_a_straight_lane() {
         let player = Transform::default();

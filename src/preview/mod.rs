@@ -93,7 +93,7 @@ const DT: f32 = 1. / 120.;
 // edges, enemy tells and counter windows in real time.
 // At 120 Hz a straight input advances exactly one quarter of a map unit.
 const RUN_SPEED: f32 = 30.;
-const FIRE_PERIOD: f32 = 16. * DT;
+const FIRE_PERIOD: f32 = 40. * DT;
 const DASH: f32 = 105. * DT;
 const BURST: f32 = 15. * DT;
 const DASH_RANGE: f32 = 11.5;

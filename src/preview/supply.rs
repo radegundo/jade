@@ -39,7 +39,8 @@ pub(super) struct Supply {
     rush: Option<(usize, Vec2, Vec2)>,
     ground: Option<GroundStrike>,
     paid: bool,
-    pub burst: u8,
+    // Pending Kestrel rounds, in order, as slopes above the current aim.
+    pub fan: &'static [f32],
     pub aim_held: bool,
     /// Time spent looking through the glass, capped when the sight settles.
     pub braced: f32,
@@ -129,7 +130,7 @@ impl Default for Supply {
             rush: None,
             ground: None,
             paid: false,
-            burst: 0,
+            fan: &[],
             aim_held: false,
             braced: 0.,
             tight: false,
@@ -192,7 +193,7 @@ impl Supply {
         self.seated = 0.;
         self.reload = false;
         self.alt = false;
-        self.burst = 0;
+        self.fan = &[];
     }
     pub(super) fn flash(&mut self, kind: Flash, n: u8) {
         // Keep the gain separate from messages. A later hook or empty click
@@ -357,6 +358,14 @@ impl Fight {
         {
             *x = (*x - DT).max(0.);
         }
+        // Match the trigger tolerance at the exact end of a Kestrel cycle.
+        // Otherwise 150 subtractions leave FAN locked for one extra tick.
+        if s.alt_cool[0] <= 1e-5 {
+            s.alt_cool[0] = 0.;
+        }
+        if i == 0 && self.fire <= 1e-5 {
+            self.fire = 0.;
+        }
         for k in 0..CRATES {
             let Some(pos) = s.crates[k] else { continue };
             if s.dry[k] > 0.
@@ -443,7 +452,7 @@ impl Fight {
             } else {
                 s.loading = LOAD[i];
                 s.seated = 0.;
-                s.burst = 0;
+                s.fan = &[];
                 self.cues.push(Cue::Eject);
             }
         }
@@ -760,7 +769,7 @@ mod tests {
             assert!(f.rack.line.is_none());
             match i {
                 0 => {
-                    for _ in 0..16 {
+                    for _ in 0..36 {
                         f.tick(&m, &mut p, player());
                     }
                     assert_eq!(f.serial, 3);

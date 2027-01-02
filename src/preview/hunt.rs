@@ -4,6 +4,7 @@ use super::*;
 #[cfg(test)]
 mod anchors;
 mod cadence;
+mod climb;
 mod elevation;
 mod gait;
 #[cfg(test)]
@@ -97,6 +98,7 @@ pub(super) struct Agent {
     pub base: f32,
     roost: Vec2,
     elevation: elevation::Elevation,
+    leap: Option<climb::Leap>,
     pub goal: Vec2,
     pub seen: bool,
     last: Vec3,
@@ -513,6 +515,19 @@ impl Fight {
                 a.walk_velocity = Vec2::ZERO;
                 a.recoil = None;
                 self.hunt.actors[i] = a;
+                continue;
+            }
+            if matches!(id, 1 | 4)
+                && let Some(next) = self.pursue_up(map, i, eye, &mut a)
+            {
+                self.facing[i] = turn(
+                    self.facing[i],
+                    a.last.xy() - p,
+                    gait::Gait::for_body(id).yaw,
+                );
+                self.timers[i] = self.timers[i].max(0.76);
+                self.hunt.actors[i] = a;
+                self.centers[i] = next;
                 continue;
             }
             let side = wing(i, a.rounds);
@@ -1102,7 +1117,15 @@ impl Fight {
         } else {
             eye
         };
-        let viable = if id == 12 {
+        // A runner below the player's bridge should spring or chase an
+        // access point, never spend its wind-up cutting into the underside.
+        let below = matches!(id, 1 | 4)
+            && !a.locked
+            && self.flight.deck > 0.
+            && self.sole(eye) - self.flight.height > q.z - a.base + 3.45;
+        let viable = if below {
+            false
+        } else if id == 12 {
             mortar && machinery::lob(map, q, mark).is_some()
         } else if id == 9 && a.locked {
             // Fire at the committed lane even if the player took cover.

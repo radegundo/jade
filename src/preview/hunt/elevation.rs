@@ -18,6 +18,12 @@ impl Elevation {
             ..default()
         }
     }
+    pub(super) fn in_transit(z: f32) -> Self {
+        Self {
+            top: Some(z),
+            ..default()
+        }
+    }
     pub(super) fn raised(self) -> bool {
         self.top.is_some()
     }
@@ -89,6 +95,9 @@ impl Span {
             }
         }
         spans
+    }
+    pub(super) fn allows(&self, foot: Vec3, height: f32) -> bool {
+        foot.z + 0.001 >= self.top || foot.z + height < self.bottom || !self.near(foot.xy(), 1.3)
     }
     fn near(&self, p: Vec2, gap: f32) -> bool {
         p.x >= self.lo.x - gap

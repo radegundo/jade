@@ -71,7 +71,7 @@ impl Fight {
         }
     }
 
-    fn sole(&self, eye: Vec3) -> f32 {
+    pub(super) fn sole(&self, eye: Vec3) -> f32 {
         eye.z - crate::EYE_OFFSET + (self.flight.deck + self.flight.height - self.flight.offset())
     }
 

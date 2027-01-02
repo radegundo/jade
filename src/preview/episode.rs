@@ -500,7 +500,7 @@ impl Equipped {
         };
         self.rounds <= maximum
             && self.loading <= supply::LOAD[i]
-            && (self.loading == 0 || self.rounds < clip)
+            && (self.loading == 0 || self.rounds < clip || i == 1)
             && (self.spent == 0 || i == 1 && self.spent < 1 << maximum)
     }
 

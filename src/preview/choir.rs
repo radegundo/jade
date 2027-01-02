@@ -173,9 +173,12 @@ impl Fight {
                 *entry = None;
             }
         }
-        // A supply pickup can fill empty chambers before the next reload.
-        c.spent &= !((1 << self.supply.mag[1]) - 1);
+        // A pickup before a reload has already seated a fresh round.
+        // During the stroke, the spent hulls belong to the moving fork.
         let left = self.supply.loading;
+        if left == 0 || self.rack.mounted != 1 {
+            c.spent &= !((1 << self.supply.mag[1]) - 1);
+        }
         if c.spent == 0
             || left == 0
             || self.weapon_slot() != 1
@@ -373,6 +376,35 @@ mod tests {
         open(map, f);
         for _ in 0..91 {
             f.eject(map, EYE, Vec3::X, Vec2::ZERO);
+        }
+    }
+
+    #[test]
+    fn a_crate_or_dodge_during_the_stroke_keeps_the_original_cases() {
+        for reward in 0..3 {
+            let (map, mut f) = fire(true);
+            f.supply.crates.fill(None);
+            let mut first = None;
+            for tick in 0..95 {
+                if tick == 6 {
+                    match reward {
+                        1 => f.supply.crates[0] = Some(EYE - Vec3::Z * EYE.z),
+                        2 => f.pay_dodge(EYE),
+                        _ => {}
+                    }
+                }
+                f.supplies(&map, EYE);
+                f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+                if first.is_none() && f.choir.flying.iter().all(Option::is_some) {
+                    first = Some(tick);
+                }
+            }
+            assert_eq!(f.supply.collected, u32::from(reward == 1));
+            assert_eq!(f.supply.dodges, u32::from(reward == 2));
+            assert_eq!(f.supply.mag[1], 2);
+            assert_eq!(f.choir.spent, 0);
+            assert_eq!(f.choir.flying.iter().flatten().count(), 2);
+            assert!((36..=40).contains(&first.unwrap()));
         }
     }
 

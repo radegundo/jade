@@ -294,7 +294,7 @@ impl Fight {
         s.paid = true;
         s.ground = None;
         s.rush = None;
-        if i == self.rack.mounted && s.mag[i] >= CLIP[i] {
+        if i == self.rack.mounted && s.mag[i] >= CLIP[i] && i != 1 {
             s.loading = 0;
         }
         s.flash(Flash::Dodge, added + extra);
@@ -400,7 +400,10 @@ impl Fight {
             if add > 0 {
                 s.dry[k] = 18.;
                 s.collected = s.collected.saturating_add(1);
-                if i != 6 {
+                // A pickup can top off a Grapnel mid-stroke. Let the paid
+                // cases clear the breech on time. refill() counts only the
+                // rounds still missing, even if the crate filled both.
+                if !matches!(i, 1 | 6) {
                     s.loading = 0;
                 }
                 s.flash(Flash::Pickup, add);

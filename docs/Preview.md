@@ -12,19 +12,23 @@ For an optimized build, use `cargo run --release --locked`. Preview uses the `pr
 
 ## Take the High Line
 
-Press **F7** at the title or click **High Line**. Move past the approach or attack to start. There are eight fights at each stop. After each of the first seven, walk into the gold signal to call in the next three machines. The **CREW** counter tracks your progress.
+Press **F7** at the title or click **High Line**. Move past the approach or attack to start. Each stop has eight fights and 64 machines. Watch the upper left for the station, fight number and enemies left. When the yard is clear, step into the gold signal to call the next crew.
 
-Each station spans twice its former width and length. That gives you four times the map area for a running start, a swing over cover or a long shot. Watch the skyline for a route back to the next signal.
+**Look up before you cross.** Seven to nine machines share the yard. Two or three start on the upper decks. Look for the split lights on the lip, then double jump or hook a wire. You can run underneath the steel to break a sight line. It stops your shots, too. The shadow on the track marks the span.
 
-| Stop | Where to move | Last crew |
+**Keep moving on the roof.** Stilt and Shears can jump up after you. Break their view before takeoff, shoot them in the air or step away from the landing. Surveyor stays bolted to its firing position. Watch for the lock and line up the lens.
+
+The compass marks live machines with a bar near your height, an up triangle above you and a down triangle below you. A machine outside your field of view leaves a mark at the edge. The eight strokes under the station name track your progress.
+
+| Stop | Where to move | Machines in rounds 1–8 |
 | --- | --- | --- |
-| Freight Yard | The boxcar roofs open a second route through the loading lanes. Slide out of cover, double jump, then dash across. | Surveyor, Needle, Stilt |
-| Spillway | Take a high angle on the pump hall. Aim at distant scenery and tap **F** to reel yourself across. | Surveyor, Tender, Chime |
-| Viaduct | Dash between the piers. Land behind cover to recharge the slow-motion scope before the long crossing. | Surveyor, Turntable, Needle |
+| Freight Yard | Slide between boxcars. Jump to the brass lip, then dash across the loading lanes. | 7 · 7 · 8 · 8 · 8 · 8 · 9 · 9 |
+| Spillway | Swing over the pumps. Release aim before you jump, then hold it again in the air to slow time with Trestle. | 7 · 8 · 8 · 7 · 8 · 9 · 8 · 9 |
+| Viaduct | Use the long sight lines to pick off a distant guard. Drop behind a pier when the laser tracks you. | 7 · 8 · 8 · 9 · 7 · 8 · 8 · 9 |
 
 If you lose the gate on a roof, follow the compass to a clear edge. The next turn appears as you drop. After the eighth crew, walk up to the train and press **Enter**. You start the next station holding the same weapon with its remaining rounds. A reload in progress can finish on the other side. The same handoff works on the original campaign route.
 
-**Backspace** retries the current station with Shrike. High Line leaves the campaign save alone. To practise one stop, open **F3** and select a High Line station. The crew you pick in Practice stays on duty for all eight fights.
+**Backspace** retries the current station with Shrike. High Line leaves the campaign save alone. To practise one stop, open **F3** and select a High Line station. Practice keeps the three machines you pick for all eight fights. Saved workshop encounters also keep their three authored machines.
 
 ## Try a hunt
 

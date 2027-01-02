@@ -10,11 +10,11 @@
 
 Jade is a first-person shooter built in Rust and Bevy. Fight your way across a railway run by mechanical herons. Catch a bolt on your blade, hitch a ride on a flying machine or fire into the floor to clear a row of boxcars.
 
-**Nightfall Preview opens by default.** Choose **High Line** at the title or press **F7**. Three stations, 24 crews and 72 machines. All 16 enemy types turn up along the way.
+**Nightfall Preview opens by default.** Choose **High Line** at the title or press **F7**. Fight seven to nine machines at once, from the tracks to the overhead walkways. Three stations, 24 fights, 192 machines. You’ll meet all 16 enemy types along the way.
 
-| Draw Spur into a charge | Put a shell through its steering joint |
+| Shears spots you on the loading deck | Half a second later, mid-reload |
 | --- | --- |
-| ![Spur lowering its head between the boxcars in Freight Yard](docs/preview-spur.png) | ![The impact frame as Grapnel breaks the side of the jaw](docs/preview-jaw.png) |
+| ![Shears just below the rim with two other machines on the left](docs/preview-takeoff.png) | ![Shears vaulting up to the revolver against the red moon](docs/preview-leap.png) |
 
 ## Play
 
@@ -34,7 +34,9 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 
 ## High Line
 
-![A sword cut as Stilt crosses the red moon in Freight Yard](docs/preview-yard.png)
+Every round starts with two or three machines on high ground. Cut under the steel to break a sight line. Jump twice to reach a lit edge or hook a wire and swing over it. If Stilt or Shears sees you go up, keep moving. They jump to where they last saw you.
+
+![A view across the tiers of the High Line](docs/preview-terraces.png)
 
 | Station | A route to try |
 | --- | --- |
@@ -42,7 +44,7 @@ Combat has rapid flashes and camera movement. Press **V** at the title for **Low
 | Spillway | Take the high path around the pumps. Cross a gap with the hook, then let go of aim before you jump to set up a slow-motion shot. |
 | Viaduct | Use the long sight lines to pick off a distant guard. Drop behind the piers before Turntable opens up. |
 
-Fight through eight crews at each stop. Follow the train symbol after the eighth. Press **Enter** aboard the train to ride on with the weapon you were holding and the rounds still in it. **Backspace** restarts the station with Shrike. You can practise each stop separately in **F3**. High Line leaves the original campaign save alone.
+Each stop has eight crews and 64 machines. Check the counter in the upper left. On the compass, an upward triangle means a machine is above you, a downward triangle means it’s below. A short bar means it’s close to your height. Follow the train symbol after the eighth. Press **Enter** aboard the train to ride on with the weapon you were holding and the rounds still in it. **Backspace** restarts the station with Shrike. You can practise each stop separately in **F3**. High Line leaves the original campaign save alone.
 
 **Look for the opening.** Hold **F1** over a machine for a tip. Stilt takes six ordinary revolver rounds. One through the bellows under its tail will do it. Let it lunge, dodge sideways and turn as it goes past. See the [16 counters](docs/Preview.md#read-the-attack).
 
@@ -103,7 +105,7 @@ Use [Jade-ed](https://github.com/radegundo/jade-ed/blob/main/docs/Encounters.md)
 
 The [latest source on master](https://github.com/radegundo/jade/tree/master) launches Preview with `cargo run`. See [GitHub Releases](https://github.com/radegundo/jade/releases) for tagged versions.
 
-The [previous High Line build](https://github.com/radegundo/jade/tree/fc78b2a681eab63a78446a559facd813053e2ea8) has the shorter, three-crew stations. The [Choir build](https://github.com/radegundo/jade/tree/4b5ba9c3abfeecfe1a33777e7ec38abd4610b104) keeps the eight-weapon rack. Preview now carries five weapons with the same number keys and saved bindings.
+The [three-machine fights](https://github.com/radegundo/jade/tree/6ff30aa8bc0acef4fed4d7eb3e885779a0fa322c) are still available. The [first High Line build](https://github.com/radegundo/jade/tree/fc78b2a681eab63a78446a559facd813053e2ea8) has the shorter, three-crew stations. The [Choir build](https://github.com/radegundo/jade/tree/4b5ba9c3abfeecfe1a33777e7ec38abd4610b104) keeps the eight-weapon rack. Preview now carries five weapons with the same number keys and saved bindings.
 
 The two older snapshots below predate the shortcut. Extract either ZIP, open its folder and run `cargo run --release --locked -- --nightfall-menu`.
 

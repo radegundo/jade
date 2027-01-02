@@ -570,7 +570,7 @@ impl Fight {
             let attack =
                 a.recoil.is_none() && self.sent[i] >= STEP_IN && self.sent[i] < STEP_IN + time;
             let frozen =
-                self.supply.pin[i] > 0. || self.hurt[i] < 0.11 || id == 0 && a.settling(self, i);
+                self.supply.pin[i] > 0. || id == 0 && (self.hurt[i] < 0.11 || a.settling(self, i));
             let braced = a.braced(self, i);
             let too_close = visible && range < 4.2;
             let steering = if ground
@@ -814,7 +814,7 @@ impl Fight {
             if age >= STEP_IN + period {
                 return None;
             }
-            let free = self.hurt[i] + f32::from(tick) * DT >= 0.11;
+            let free = id != 0 || self.hurt[i] + f32::from(tick) * DT >= 0.11;
             if free && age >= STEP_IN && drive(id, age) {
                 at += self.actor_step(i, center, eye, dir * speed * DT);
             }

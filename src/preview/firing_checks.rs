@@ -1176,3 +1176,76 @@ fn a_scoped_press_retains_its_line_across_a_render_frame_without_a_tick() {
     f.press_fire(Vec3::X);
     assert!(f.aimed_trigger.is_none());
 }
+
+#[test]
+fn carving_a_closed_housing_cannot_pin_the_drive_or_refund_a_trade() {
+    let map = boiler();
+    let mut f = armed(SHRIKE);
+    f.set_hunt(&map, 10); // Surveyor, lens closed
+    let from = eye(50., 50.);
+    f.centers[0] = from + Vec3::X * 4.;
+    f.hp[1..].fill(0);
+    f.hull = 40;
+    f.started = true;
+    f.timers[0] = 2.;
+    f.hunt.actors[0].locked = true;
+    for n in 0..=11 {
+        f.trigger = n == 0;
+        f.sweep(&map, from, forward());
+    }
+    assert_eq!(f.sword.cuts, 1);
+    assert_eq!(f.hp[0], 8);
+    assert!(f.hunt.actors[0].locked);
+    assert_eq!(f.supply.pin[0], 0.);
+    assert_eq!(f.last_breach, None);
+    // A follow-up still has the full stroke to finish the last two points.
+    f.hp[0] = 2;
+    f.trigger = false;
+    for _ in 0..38 {
+        f.sweep(
+            &map,
+            from,
+            Control {
+                hold: true,
+                ..forward()
+            },
+        );
+    }
+    assert_eq!(f.hp[0], 0);
+    assert_eq!(f.hull, 40);
+    assert_eq!(f.repair_total, 0);
+    assert!(f.wreck.stills[0].is_some());
+}
+
+#[test]
+fn a_closed_plate_counts_barrels_before_the_first_pellet_bites() {
+    let map = boiler();
+    for (hp, tight, pin, choir, cost) in [
+        (6, false, false, false, 1),
+        (6, true, false, false, 2),
+        (6, false, true, false, 3),
+        (6, false, false, true, 3),
+        (3, false, false, false, 1),
+        (3, true, false, false, 2),
+        (2, false, false, false, 2),
+    ] {
+        let mut f = armed(GRAPNEL);
+        f.set_hunt(&map, 2);
+        f.hp[0] = hp;
+        f.supply.tight = tight;
+        f.supply.pin[0] = if pin { 0.4 } else { 0. };
+        f.started = true;
+        f.timers[0] = 2.;
+        f.hull = 40;
+        let to = f.centers[0];
+        let kind = if choir {
+            breach::Impact::Choir
+        } else {
+            breach::Impact::Shot
+        };
+        assert!(f.impacts_from([Some((0, 6., to, 14)); 9], to - Vec3::X * 6., kind));
+        assert_eq!(f.hp[0], hp - cost);
+        assert!(f.last_breach.is_none());
+        assert_eq!(f.hull, 40);
+    }
+}

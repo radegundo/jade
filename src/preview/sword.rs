@@ -185,13 +185,18 @@ impl Fight {
                 count,
                 eye.distance(point),
             ) {
-                self.hit_machine(i, point, eye, count);
+                // Keep the full arc and the heavy follow-through on an
+                // exposed engine. A glancing cut cannot cancel an attack.
+                let bites = if self.plated(i) { 1 } else { count };
+                self.hit_machine(i, point, eye, bites);
             }
             if self.hp[i] < hp {
                 if let Some(hold) = &mut self.wreck.stills[i] {
                     hold.cut = if rising { 1. } else { -1. };
                 }
-                self.supply.pin[i] = self.supply.pin[i].max(0.18);
+                if self.hunt.id[i] == 0 {
+                    self.supply.pin[i] = self.supply.pin[i].max(0.18);
+                }
                 connected = true;
                 for s in [-1., 1.] {
                     let end = point + tangent * (s * 1.67);

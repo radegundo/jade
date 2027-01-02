@@ -368,6 +368,11 @@ impl Fight {
     fn ended(&self) -> bool {
         matches!(self.stage(), Stage::Cleared | Stage::Lost)
     }
+    // A counter or successful parry exposes the chassis to a follow-up.
+    // The last two points are the engine. A worn hull can still attack.
+    fn plated(&self, i: usize) -> bool {
+        !self.drill && self.hunt.id[i] != 0 && self.supply.pin[i] <= 0. && self.hp[i] > 2
+    }
     fn strike(&mut self, i: usize, d: f32) {
         self.damage_at(i, d, &[]);
     }
@@ -383,7 +388,11 @@ impl Fight {
         if amount == 0 {
             return;
         }
-        self.apply_wound(i, excess, amount, d < 15.);
+        // Walking up and trading repeated blows against a plated machine
+        // cannot refund the damage it just dealt. A close counter still
+        // pays, including a deliberate finish during the opening.
+        let close = d < 15. && (self.hunt.id[i] == 0 || self.supply.pin[i] > 0.);
+        self.apply_wound(i, excess, amount, close);
     }
     fn apply_wound(&mut self, i: usize, excess: &[Vec3], amount: u8, close_kill: bool) {
         self.hp[i] = self.hp[i].saturating_sub(amount);

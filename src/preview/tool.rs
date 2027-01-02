@@ -249,18 +249,29 @@ impl Fight {
                 );
             }
         }
+        // Resolve resistance once per discharge. A pellet stripping the
+        // last plate cannot turn its siblings into a free second shot.
+        // Choke spends both barrels. A caught case keeps the full fan.
+        let groups: [usize; 3] = std::array::from_fn(|i| {
+            let hits = total[i].div_ceil(3);
+            if kind == breach::Impact::Shot && self.plated(i) {
+                hits.min(1 + usize::from(self.supply.tight))
+            } else {
+                hits
+            }
+        });
         let mut contacts = [0; 3];
         for (i, d, point, seed) in hits.into_iter().flatten() {
             if opened[i] {
                 continue;
             }
             contacts[i] += 1;
-            if matches!(contacts[i], 1 | 4 | 7) {
+            if contacts[i] <= groups[i] * 3 && matches!(contacts[i], 1 | 4 | 7) {
                 self.contact[i] = point;
                 self.fx.burst(point, seed, fx::Kind::Hit);
                 // Only an unused group on this same target is excess
                 // force. Keep the actual order and position of every hit.
-                if total[i] >= contacts[i] + 3 {
+                if groups[i] * 3 >= contacts[i] + 3 {
                     self.damage_at(i, d, &sites[i][..total[i]]);
                 } else {
                     self.strike(i, d);

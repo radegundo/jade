@@ -285,7 +285,15 @@ impl Fight {
                 damage,
                 eye.distance(contact),
             ) {
-                self.hit_machine(i, contact, eye, damage);
+                // Keep the blast broad. A direct, armed shutter counter
+                // resolves above, before the housing absorbs the shock.
+                // A Magpie holding your first round has already unfolded.
+                let shock = if self.plated(i) && !self.hunt.actors[i].stolen {
+                    damage.min(2)
+                } else {
+                    damage
+                };
+                self.hit_machine(i, contact, eye, shock);
             }
             landed = true;
         }

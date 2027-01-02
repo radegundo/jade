@@ -90,19 +90,24 @@ impl Stroke {
                     -0.83 * o - 0.32 * flick + 0.21 * lock,
                 ],
             ),
-            // Grapnel. Lift the stock as the fork falls, then throw it shut.
-            1 => (
-                [
-                    -60. * o,
-                    42. * o + 21. * flick - 18. * lock,
-                    -18. * draw + 19. * k,
-                ],
-                [
-                    0.22 * o + 0.17 * flick - 0.22 * lock,
-                    0.10 * o,
-                    -0.50 * o + 0.14 * lock,
-                ],
-            ),
+            // Grapnel. Break it high, then drop the stock out from
+            // under the right case as both rims leave the extractor.
+            // Use the fork clock so the loading hand follows at any speed.
+            1 => {
+                let clear = ease((self.fork() - 0.116) / 0.109) * tail(self.fork() - 0.246, 0.098);
+                (
+                    [
+                        -60. * o,
+                        42. * o + 21. * flick - 18. * lock - 92. * clear,
+                        -18. * draw + 19. * k,
+                    ],
+                    [
+                        0.22 * o + 0.17 * flick - 0.22 * lock - 0.12 * clear,
+                        0.10 * o,
+                        -0.50 * o + 0.14 * lock,
+                    ],
+                )
+            }
             // Riveter. Rotate the feed rail up to accept the strip from the left.
             2 => (
                 [-20. * o, 23. * o - 8. * k, 26. * o - 13. * lock],

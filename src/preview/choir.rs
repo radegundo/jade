@@ -526,6 +526,52 @@ mod tests {
         }
         assert_eq!(f.choir.spent, 0);
     }
+    #[test]
+    fn both_live_cases_clear_the_receiver_on_the_release_tick() {
+        let (map, mut f) = fire(true);
+        f.age = 2.;
+        for _ in 0..50 {
+            f.supplies(&map, EYE);
+            f.eject(&map, EYE, Vec3::X, Vec2::ZERO);
+            if f.choir.spent == 0 {
+                break;
+            }
+        }
+        let opt = Options::default();
+        let stroke = reload::Stroke::current(&f, &opt).unwrap();
+        let gun = rig::display_pose(&f, &opt, Vec2::X).transform;
+        let cases = f.choir.flying.map(|h| {
+            let v = h.unwrap().pos - EYE;
+            Vec2::new(-v.y, v.z) / v.x
+        });
+        // The camera-local model is uniformly shortened. Projection is
+        // unchanged by that scale. Test the actual moving triangles.
+        for group in works::GROUPS
+            .iter()
+            .filter(|g| g.slot == 1 && g.name != "hook")
+        {
+            let pose = gun.mul_transform(stroke.part(group));
+            for face in group.shape().triangles() {
+                let [a, b, c] = face.map(|v| {
+                    let p = pose.transform_point(v);
+                    p.xy() / -p.z
+                });
+                for point in cases {
+                    let edges = [
+                        (b - a).perp_dot(point - a),
+                        (c - b).perp_dot(point - b),
+                        (a - c).perp_dot(point - c),
+                    ];
+                    assert!(
+                        edges.iter().any(|e| *e > 0.) && edges.iter().any(|e| *e < 0.),
+                        "{} over {point:?}",
+                        group.name
+                    );
+                }
+            }
+        }
+    }
+
     fn crossing(map: &Map, f: &mut Fight) {
         open(map, f);
         for _ in 0..91 {
